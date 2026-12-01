@@ -525,6 +525,96 @@ export async function createApp(options = {}) {
     send(res, { plans: records });
   });
 
+  const readChangelog = async () => {
+    try { const list = JSON.parse(await fsPromises.readFile(path.join(here, 'changelog.json'), 'utf8')); return Array.isArray(list) ? list : []; }
+    catch { return []; }
+  };
+  app.get('/api/changelog', auth, asyncRoute(async (req, res) => {
+    const entries = await readChangelog();
+    const lastSeenAt = req.user.changelogSeenAt || null;
+    const unread = lastSeenAt ? entries.filter(item => item.committedAt > lastSeenAt) : entries;
+    send(res, { entries, lastSeenAt, unread: unread.slice(0, 12), unreadCount: unread.length });
+  }));
+  app.post('/api/changelog/seen', auth, asyncRoute(async (req, res) => {
+    await store.transaction(data => {
+      const target = data.users.find(item => item.id === req.user.id);
+      if (target) target.changelogSeenAt = now();
+    });
+    send(res, { seenAt: now() });
+  }));
+
+  app.get('/api/topics', auth, (req, res) => {
+    const nameOf = id => store.data.subjects.find(item => item.id === id)?.name || null;
+    const topics = (store.data.topics || [])
+      .filter(item => req.user.role === 'ADMIN' || item.status !== 'ARCHIVED')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map(topic => ({ ...topic, subjectName: nameOf(topic.subjectId) }));
+    send(res, topics);
+  });
+  app.post('/api/topics', auth, adminOnly, asyncRoute(async (req, res) => {
+    const name = text(req.body.name, 60);
+    if (!name) fail(400, '请填写专题名称', 'MISSING_NAME');
+    if (req.body.subjectId && !store.data.subjects.find(item => item.id === req.body.subjectId)) fail(400, '科目不存在', 'INVALID_SUBJECT');
+    const id = uid('topic');
+    await store.transaction(data => {
+      data.topics ||= [];
+      data.topics.push({ id, name, description: text(req.body.description, 300), subjectId: req.body.subjectId || null, status: 'ACTIVE', createdBy: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'TOPIC_CREATED', 'TOPIC', id, '创建专题', null, { name });
+    });
+    send(res, store.data.topics.find(item => item.id === id), 201);
+  }));
+  app.put('/api/topics/:id', auth, adminOnly, asyncRoute(async (req, res) => {
+    const topic = (store.data.topics || []).find(item => item.id === req.params.id);
+    if (!topic) fail(404, '专题不存在', 'NOT_FOUND');
+    const name = text(req.body.name, 60) || topic.name;
+    if (req.body.subjectId && !store.data.subjects.find(item => item.id === req.body.subjectId)) fail(400, '科目不存在', 'INVALID_SUBJECT');
+    await store.transaction(data => {
+      const target = data.topics.find(item => item.id === topic.id);
+      const before = { ...target };
+      target.name = name;
+      target.description = text(req.body.description, 300);
+      target.subjectId = req.body.subjectId || null;
+      if (req.body.status === 'ARCHIVED') target.status = 'ARCHIVED';
+      addAudit(data, req.user.id, 'TOPIC_UPDATED', 'TOPIC', topic.id, '编辑专题', before, { ...target });
+    });
+    send(res, store.data.topics.find(item => item.id === topic.id));
+  }));
+  app.delete('/api/topics/:id', auth, adminOnly, asyncRoute(async (req, res) => {
+    const topic = (store.data.topics || []).find(item => item.id === req.params.id);
+    if (!topic) fail(404, '专题不存在', 'NOT_FOUND');
+    const bound = (store.data.tasks || []).filter(item => item.topicId === topic.id).length;
+    if (bound) fail(409, `该专题下还有 ${bound} 个任务，请先处理后再删除专题`, 'TOPIC_IN_USE');
+    await store.transaction(data => {
+      data.topics = data.topics.filter(item => item.id !== topic.id);
+      addAudit(data, req.user.id, 'TOPIC_DELETED', 'TOPIC', topic.id, '删除专题', { ...topic }, null);
+    });
+    send(res, { id: topic.id, deleted: true });
+  }));
+
+  app.get('/api/score-lines', auth, (req, res) => {
+    const raw = store.data.scoreLines || {};
+    const round1 = value => Math.round(value * 10) / 10;
+    const subjects = store.data.subjects.filter(item => item.status === 'ENABLED' && raw[item.id]).map(item => ({ id: item.id, name: item.name, fullScore: item.fullScore, lines: raw[item.id] }));
+    const total = subjects.length ? ['aPlus', 'a', 'bPlus', 'b'].reduce((acc, key) => { acc[key] = round1(subjects.reduce((sum, item) => sum + Number(item.lines[key] || 0), 0)); return acc; }, {}) : null;
+    send(res, { subjects, total: total ? { ...total, fullScore: round1(subjects.reduce((sum, item) => sum + item.fullScore, 0)) } : null, note: raw.note || null });
+  });
+  app.put('/api/score-lines', auth, adminOnly, asyncRoute(async (req, res) => {
+    const subject = store.data.subjects.find(item => item.id === req.body.subjectId);
+    if (!subject) fail(404, '科目不存在', 'NOT_FOUND');
+    const lines = {};
+    for (const key of ['aPlus', 'a', 'bPlus', 'b']) {
+      const value = Number(req.body[key]);
+      if (!Number.isFinite(value) || value < 0 || value > subject.fullScore) fail(400, `分数线需在 0 到 ${subject.fullScore} 之间`, 'INVALID_LINE');
+      lines[key] = value;
+    }
+    await store.transaction(data => {
+      data.scoreLines ||= {};
+      data.scoreLines[subject.id] = lines;
+      addAudit(data, req.user.id, 'SCORE_LINES_UPDATED', 'SUBJECT', subject.id, '更新中考分数线', null, lines);
+    });
+    send(res, { subjectId: subject.id, lines });
+  }));
+
   const taskUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 4 }, fileFilter: (req, file, callback) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
     callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '仅支持 JPG、PNG、WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
@@ -532,11 +622,18 @@ export async function createApp(options = {}) {
   const taskVisibleTo = (task, user) => {
     if (user.role === 'ADMIN') return true;
     if (user.role !== 'STUDENT') return false;
+    if (task.kind === 'PERSONAL') return true;
     return !task.recipients?.length || task.recipients.includes(user.id);
   };
-  const taskStudentsOf = task => store.data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE' && (!task.recipients?.length || task.recipients.includes(user.id)));
+  const progressPercentOf = record => {
+    if (!record) return 0;
+    if (typeof record.percent === 'number') return record.percent;
+    return record.status === 'DONE' ? 100 : record.status === 'SUBMITTED' ? 50 : 0;
+  };
+  const taskStudentsOf = task => store.data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE' && (task.kind === 'PERSONAL' ? user.id === task.ownerId : (!task.recipients?.length || task.recipients.includes(user.id))));
   const taskSummary = task => {
     const subject = store.data.subjects.find(item => item.id === task.subjectId);
+    const progress = (store.data.taskStatuses || []).filter(item => item.taskId === task.id).map(item => ({ userId: item.userId, percent: progressPercentOf(item), note: item.note || '', updatedAt: item.updatedAt, completedAt: item.completedAt || (progressPercentOf(item) >= 100 ? item.updatedAt : null) }));
     return {
       ...task,
       subject: subject ? { id: subject.id, name: subject.name, color: subject.color } : null,
@@ -544,37 +641,81 @@ export async function createApp(options = {}) {
         const subItem = subject?.subItems.find(item => item.id === id);
         return subItem ? { id: subItem.id, name: subItem.name } : null;
       }).filter(Boolean),
-      statuses: (store.data.taskStatuses || []).filter(item => item.taskId === task.id).map(item => ({ userId: item.userId, status: item.status, updatedAt: item.updatedAt, submittedAt: item.submittedAt || null, files: item.files || [] })),
+      kind: task.kind || 'PUBLIC',
+      owner: task.ownerId ? publicUser(store.data.users.find(user => user.id === task.ownerId)) : null,
+      progress,
       students: taskStudentsOf(task).map(user => publicUser(user))
     };
   };
-  app.post('/api/tasks', auth, adminOnly, taskUpload.array('files', 4), asyncRoute(async (req, res) => {
-    const subject = store.data.subjects.find(item => item.id === req.body.subjectId);
-    if (!subject) fail(400, '请选择有效科目', 'INVALID_SUBJECT');
+  app.post('/api/tasks', auth, taskUpload.array('files', 4), asyncRoute(async (req, res) => {
+    const isPersonal = req.user.role !== 'ADMIN';
+    let subject = null;
+    if (req.body.subjectId) {
+      subject = store.data.subjects.find(item => item.id === req.body.subjectId);
+      if (!subject) fail(400, '请选择有效科目', 'INVALID_SUBJECT');
+    }
     let subItemIds = [];
     try { subItemIds = JSON.parse(req.body.subItemIds || '[]'); } catch { subItemIds = []; }
-    const validSubItems = Array.isArray(subItemIds) ? subItemIds.filter(id => subject.subItems.some(item => item.id === id && item.status === 'ENABLED')) : [];
-    if (!req.files?.length) fail(400, '请上传任务题目图片', 'MISSING_FILE');
+    const validSubItems = Array.isArray(subItemIds) && subject ? subItemIds.filter(id => subject.subItems.some(item => item.id === id && item.status === 'ENABLED')) : [];
+    if (isPersonal && !text(req.body.note, 300)) fail(400, '请填写个人任务说明', 'MISSING_NOTE');
+    let topic = null;
+    const topicId = text(req.body.topicId, 40);
+    if (topicId && !isPersonal) {
+      topic = (store.data.topics || []).find(item => item.id === topicId && item.status === 'ACTIVE');
+      if (!topic) fail(400, '请选择有效专题', 'INVALID_TOPIC');
+    }
+    if (topic?.subjectId) {
+      const topicSubject = store.data.subjects.find(item => item.id === topic.subjectId);
+      if (topicSubject) subject = topicSubject;
+    }
     const deadlineRaw = text(req.body.deadline, 30);
     const deadline = deadlineRaw ? new Date(deadlineRaw) : null;
-    if (!deadline || Number.isNaN(deadline.getTime())) fail(400, '请设置有效的截止时间', 'INVALID_DEADLINE');
+    if (deadlineRaw && (!deadline || Number.isNaN(deadline.getTime()))) fail(400, '截止时间无效', 'INVALID_DEADLINE');
+    if (!isPersonal && !deadline && !topic) fail(400, '请设置有效的截止时间（专题任务可不设）', 'INVALID_DEADLINE');
     let recipients = [];
     try { recipients = JSON.parse(req.body.recipients || '[]'); } catch { recipients = []; }
     recipients = Array.isArray(recipients) ? recipients.filter(id => store.data.users.some(user => user.id === id && user.role === 'STUDENT')) : [];
+    if (isPersonal) recipients = [req.user.id];
     const id = uid('task');
     const savedFiles = [];
-    for (const file of req.files) {
+    for (const file of req.files || []) {
       const extension = file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
       const storedName = `${id}_${crypto.randomUUID()}${extension}`;
       await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), file.buffer);
       savedFiles.push({ storedName, originalName: file.originalname, size: file.size, mimeType: file.mimetype, sort: savedFiles.length + 1 });
     }
+    const record = { id, kind: isPersonal ? 'PERSONAL' : 'PUBLIC', ownerId: req.user.id, subjectId: subject?.id || null, topicId: !isPersonal && topic ? topic.id : null, subItemIds: validSubItems, note: text(req.body.note, 300), deadline: deadline ? deadline.toISOString() : null, recipients, files: savedFiles, createdBy: req.user.id, createdAt: now() };
     await store.transaction(data => {
       data.tasks ||= [];
-      data.tasks.push({ id, subjectId: subject.id, subItemIds: validSubItems, note: text(req.body.note, 300), deadline: deadline.toISOString(), recipients, files: savedFiles, createdBy: req.user.id, createdAt: now() });
-      addAudit(data, req.user.id, 'TASK_PUBLISHED', 'TASK', id, text(req.body.note, 120) || '发布任务', null, { subjectId: subject.id, subItems: validSubItems.length, recipients: recipients.length || '全部学生', deadline: deadline.toISOString() });
+      data.tasks.push(record);
+      addAudit(data, req.user.id, 'TASK_PUBLISHED', 'TASK', id, topic ? '发布专题任务' : isPersonal ? '发布个人任务' : '发布公共任务', isPersonal ? req.user.id : null, { kind: record.kind, topicId: record.topicId, subjectId: record.subjectId, subItems: validSubItems.length, recipients: recipients.length || '全部学生', deadline: record.deadline });
     });
     send(res, taskSummary(store.data.tasks.find(item => item.id === id)), 201);
+  }));
+  app.put('/api/tasks/:id', auth, adminOnly, asyncRoute(async (req, res) => {
+    const task = store.data.tasks.find(item => item.id === req.params.id);
+    if (!task) fail(404, '任务不存在', 'NOT_FOUND');
+    let deadline = task.deadline;
+    if ('deadline' in req.body) {
+      const raw = text(req.body.deadline, 30);
+      if (raw) {
+        const parsed = new Date(raw);
+        if (!parsed || Number.isNaN(parsed.getTime())) fail(400, '截止时间无效', 'INVALID_DEADLINE');
+        deadline = parsed.toISOString();
+      } else deadline = null;
+      if (!deadline && !task.topicId) fail(400, '公共任务需要截止时间（专题任务可不设）', 'INVALID_DEADLINE');
+    }
+    let recipients = task.recipients || [];
+    if (Array.isArray(req.body.recipients)) recipients = req.body.recipients.filter(id => store.data.users.some(user => user.id === id && user.role === 'STUDENT'));
+    const before = { deadline: task.deadline, note: task.note, recipients: task.recipients };
+    await store.transaction(data => {
+      const target = data.tasks.find(item => item.id === task.id);
+      if ('deadline' in req.body) target.deadline = deadline;
+      if (req.body.note !== undefined) target.note = text(req.body.note, 300);
+      if (Array.isArray(req.body.recipients)) target.recipients = recipients;
+      addAudit(data, req.user.id, 'TASK_UPDATED', 'TASK', task.id, '编辑任务', before, { deadline: target.deadline, note: target.note, recipients: target.recipients });
+    });
+    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id)));
   }));
   app.get('/api/tasks', auth, (req, res) => {
     const records = store.data.tasks.filter(task => taskVisibleTo(task, req.user))
@@ -590,76 +731,39 @@ export async function createApp(options = {}) {
     res.setHeader('Cache-Control', 'private, no-store');
     res.sendFile(path.join(store.directory, 'uploads', file.storedName));
   });
-  app.post('/api/tasks/:id/submission', auth, taskUpload.array('files', 4), asyncRoute(async (req, res) => {
+  app.post('/api/tasks/:id/progress', auth, asyncRoute(async (req, res) => {
     const task = store.data.tasks.find(item => item.id === req.params.id);
-    if (!task || !taskVisibleTo(task, req.user) || req.user.role !== 'STUDENT') fail(404, '任务不存在或无权操作', 'NOT_FOUND');
-    if (!req.files?.length) fail(400, '请上传答案图片', 'MISSING_FILE');
-    const savedFiles = [];
-    for (const file of req.files) {
-      const extension = file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
-      const storedName = `${task.id}_${req.user.id}_${crypto.randomUUID()}${extension}`;
-      await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), file.buffer);
-      savedFiles.push({ storedName, originalName: file.originalname, size: file.size, mimeType: file.mimetype });
-    }
-    let oldFiles = [];
-    let record = null;
+    if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权操作', 'NOT_FOUND');
+    if (task.kind === 'PERSONAL' && task.ownerId !== req.user.id) fail(403, '只能更新自己的个人任务进度', 'FORBIDDEN');
+    if (task.kind !== 'PERSONAL' && !(req.user.role === 'ADMIN' || !task.recipients?.length || task.recipients.includes(req.user.id))) fail(403, '不在任务接收范围内', 'FORBIDDEN');
+    const percent = Number(req.body.percent);
+    if (!Number.isInteger(percent) || percent < 0 || percent > 100) fail(400, '完成比例需为 0-100 的整数', 'INVALID_PERCENT');
+    const note = text(req.body.note, 200);
+    const status = percent === 0 ? '未开始' : percent >= 100 ? '已完成' : '正在完成中';
     await store.transaction(data => {
       data.taskStatuses ||= [];
       const existing = data.taskStatuses.find(item => item.taskId === task.id && item.userId === req.user.id);
       if (existing) {
-        oldFiles = existing.files || [];
-        existing.status = 'SUBMITTED';
-        existing.files = savedFiles;
-        existing.submittedAt = now();
+        existing.percent = percent;
+        if (note) existing.note = note;
         existing.updatedAt = now();
-        record = existing;
+        existing.completedAt = percent >= 100 ? (existing.completedAt || now()) : null;
       } else {
-        record = { taskId: task.id, userId: req.user.id, status: 'SUBMITTED', files: savedFiles, submittedAt: now(), updatedAt: now() };
-        data.taskStatuses.push(record);
+        data.taskStatuses.push({ taskId: task.id, userId: req.user.id, percent, note, updatedAt: now(), completedAt: percent >= 100 ? now() : null });
       }
-      addAudit(data, req.user.id, 'TASK_SUBMISSION', 'TASK', task.id, '提交任务答案', null, { files: savedFiles.length });
+      addAudit(data, req.user.id, 'TASK_PROGRESS', 'TASK', task.id, `更新完成比例 ${percent}%`, req.user.id, { percent });
     });
-    await Promise.all(oldFiles.map(file => fsPromises.rm(path.join(store.directory, 'uploads', file.storedName), { force: true })));
-    send(res, { taskId: task.id, userId: req.user.id, status: 'SUBMITTED', files: savedFiles, submittedAt: record.submittedAt });
+    send(res, { taskId: task.id, userId: req.user.id, percent, status, updatedAt: now() });
   }));
-  app.get('/api/tasks/:id/answers/:userId/:fileIndex', auth, (req, res) => {
-    const task = store.data.tasks.find(item => item.id === req.params.id);
-    if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
-    const record = (store.data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === req.params.userId);
-    if (!record) fail(404, '该用户还没有提交答案', 'NOT_FOUND');
-    if (req.user.role !== 'ADMIN' && req.user.id !== req.params.userId) fail(403, '只能查看自己的答案', 'FORBIDDEN');
-    const file = record.files?.[Number(req.params.fileIndex)];
-    if (!file) fail(404, '答案图片不存在', 'NOT_FOUND');
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.sendFile(path.join(store.directory, 'uploads', file.storedName));
-  });
-  app.post('/api/tasks/:id/grade', auth, adminOnly, asyncRoute(async (req, res) => {
+  app.delete('/api/tasks/:id', auth, asyncRoute(async (req, res) => {
     const task = store.data.tasks.find(item => item.id === req.params.id);
     if (!task) fail(404, '任务不存在', 'NOT_FOUND');
-    const targetUser = store.data.users.find(item => item.id === req.body.userId);
-    if (!targetUser || targetUser.role !== 'STUDENT') fail(400, '判卷对象无效', 'INVALID_USER');
-    const result = req.body.result;
-    if (!['DONE', 'PENDING'].includes(result)) fail(400, '判卷结果无效', 'INVALID_RESULT');
-    await store.transaction(data => {
-      data.taskStatuses ||= [];
-      const existing = data.taskStatuses.find(item => item.taskId === task.id && item.userId === targetUser.id);
-      if (existing) {
-        existing.status = result;
-        existing.updatedAt = now();
-      } else {
-        data.taskStatuses.push({ taskId: task.id, userId: targetUser.id, status: result, updatedAt: now() });
-      }
-      addAudit(data, req.user.id, 'TASK_GRADED', 'TASK', task.id, result === 'DONE' ? '判卷：答对了' : '判卷：退回待完成', targetUser.id, { result });
-    });
-    send(res, { taskId: task.id, userId: targetUser.id, status: result });
-  }));
-  app.delete('/api/tasks/:id', auth, adminOnly, asyncRoute(async (req, res) => {
-    const task = store.data.tasks.find(item => item.id === req.params.id);
-    if (!task) fail(404, '任务不存在', 'NOT_FOUND');
+    const allowed = req.user.role === 'ADMIN' || (task.kind === 'PERSONAL' && task.ownerId === req.user.id);
+    if (!allowed) fail(403, '无权删除该任务', 'FORBIDDEN');
     await store.transaction(data => {
       data.tasks = data.tasks.filter(item => item.id !== task.id);
       data.taskStatuses = (data.taskStatuses || []).filter(item => item.taskId !== task.id);
-      addAudit(data, req.user.id, 'TASK_DELETED', 'TASK', task.id, '删除任务', null, { subjectId: task.subjectId });
+      addAudit(data, req.user.id, 'TASK_DELETED', 'TASK', task.id, task.kind === 'PERSONAL' ? '删除个人任务' : '删除公共任务', task.kind === 'PERSONAL' ? task.ownerId : null, { subjectId: task.subjectId });
     });
     await Promise.all((task.files || []).map(file => fsPromises.rm(path.join(store.directory, 'uploads', file.storedName), { force: true })));
     send(res, { id: task.id, deleted: true });

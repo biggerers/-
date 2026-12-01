@@ -7,3 +7,5 @@ data/exports/
 .env
 *.log
 .DS_Store
+__pycache__/
+.deploy/

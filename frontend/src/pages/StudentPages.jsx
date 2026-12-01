@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Target, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, downloadFile, getToken } from '../api.js';
 import { cn, compressImage, date, difficultyName, percent, score, sourceName, statusName, today } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, ErrorState, Field, InlineLink, MetricCard, Modal, PageLoading, PlanImage, ProgressBar, SectionHeader, StatusBadge, SubjectIcon } from '../components/UI.jsx';
 import GapTrendCard from '../components/GapTrendCard.jsx';
+import ScoreLineCard from '../components/ScoreLineCard.jsx';
 
 export function ScoreRequestModal({ subject, onClose, onSuccess }) {
   const [form, setForm] = useState({ subItemScores: Object.fromEntries((subject.subItems || []).map(item => [item.id, item.current ?? ''])), occurredAt: today(), note: '' });
@@ -31,9 +32,9 @@ export function ScoreRequestModal({ subject, onClose, onSuccess }) {
   </Modal>;
 }
 
-function ProgressRing({ value }) {
+function ProgressRing({ value, tone, note }) {
   const normalized = Math.max(0, Math.min(100, value || 0)); const circumference = 2 * Math.PI * 53;
-  return <div className="progress-ring"><svg viewBox="0 0 124 124"><circle className="ring-bg" cx="62" cy="62" r="53" /><circle className="ring-value" cx="62" cy="62" r="53" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - normalized / 100)} /></svg><div><strong>{value == null ? '—' : score(value)}<small>%</small></strong><span>总目标达成</span></div></div>;
+  return <div className={cn('progress-ring', tone === 'ahead' && 'ring-ahead', tone === 'behind' && 'ring-behind')}><svg viewBox="0 0 124 124"><circle className="ring-bg" cx="62" cy="62" r="53" /><circle className="ring-value" cx="62" cy="62" r="53" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - normalized / 100)} /></svg><div><strong>{value == null ? '—' : score(value)}<small>%</small></strong><span>{note || '总目标达成'}</span></div></div>;
 }
 
 export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) {
@@ -51,7 +52,7 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
     <section className="hero-grid">
       <article className="goal-hero">
         <div className="hero-decoration" /><div className="hero-label"><Target size={16} />我的期末目标地图<Badge tone="glass">第 14 周</Badge></div>
-        <div className="hero-main"><ProgressRing value={data.summary.displayRate} /><div className="hero-score"><span>当前总分 <i>口径：已录入 {data.subjects.length} 科</i></span><div><strong>{score(data.summary.current)}</strong><small>/ {score(data.summary.target)} 目标分</small></div><p>期中基准 {score(data.summary.baseline)} 分 <span>·</span> 距目标还差 <b>{score(data.summary.gap)}</b> 分</p></div></div>
+        <div className="hero-main"><ProgressRing value={data.summary.displayRate} tone={data.killLine?.ahead == null ? null : data.killLine.ahead ? 'ahead' : 'behind'} note={data.killLine?.ahead == null ? undefined : data.killLine.ahead ? '总目标达成 · 领先计划' : '总目标达成 · 正在被斩杀'} /><div className="hero-score"><span>当前总分 <i>口径：已录入 {data.subjects.length} 科</i></span><div><strong>{score(data.summary.current)}</strong><small>/ {score(data.summary.target)} 目标分</small></div><p>期中基准 {score(data.summary.baseline)} 分 <span>·</span> 距目标还差 <b>{score(data.summary.gap)}</b> 分</p></div></div>
         <div className="hero-footer"><div><span>较期中已提升</span><strong>{data.summary.current == null ? '—' : `+${score(Math.max(0, data.summary.current - data.summary.baseline))}`} 分</strong></div><div><span>目标差距</span><strong>{score(data.summary.gap)} 分</strong></div><button onClick={() => navigate('scores')}>查看目标明细<ArrowUpRight size={16} /></button></div>
       </article>
       <article className="weekly-card card must-tasks-card">
@@ -60,7 +61,7 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
           <b>{task.subjectName}</b>
           <span className="must-task-sub">{task.subItemNames.length ? task.subItemNames.join('、') : '通用练习'}</span>
           <Badge tone={new Date(task.deadline) < new Date() ? 'danger' : 'warning'}><Clock3 size={12} />{remainingLabel(task.deadline)}</Badge>
-          <Badge tone={task.myStatus === 'DONE' ? 'success' : task.myStatus === 'PENDING' ? 'muted' : 'blue'}>{taskStatusName(task.myStatus)}</Badge>
+          <Badge tone={task.myStatus === 'DONE' ? 'success' : task.myStatus === 'PENDING' ? 'muted' : 'blue'}>{taskStatusName(task.myStatus)} · {task.percent}%</Badge>
         </div>)}</div> : <EmptyState icon={ListChecks} title="暂无必做任务" description="老师发布任务后会出现在这里。" />}
       </article>
     </section>
@@ -98,6 +99,7 @@ export function ScoresPage({ bootstrap, openScore }) {
     {error && <div className="form-error"><Info size={16} />{error}<button onClick={() => setError('')}><X size={14} /></button></div>}
     {tab === 'mine' ? <>
       <section className="score-summary-strip card"><div><span>期中基准</span><strong>{score(dashboard.summary.baseline)}</strong><small>分</small></div><ChevronRight size={20} /><div><span>当前有效总分</span><strong>{score(dashboard.summary.current)}</strong><small>分</small></div><ChevronRight size={20} /><div><span>期末目标</span><strong>{score(dashboard.summary.target)}</strong><small>分</small></div><div className="summary-gap"><span>剩余差距</span><b>{score(dashboard.summary.gap)} 分</b></div></section>
+      <ScoreLineCard scoreTrend={dashboard.scoreTrend} />
       <div className="subject-tabs">{dashboard.subjects.map(subject => <button key={subject.subjectId} className={selectedSubject === subject.subjectId ? 'active' : ''} onClick={() => setSelectedSubject(subject.subjectId)}><span style={{ background: subject.color }} />{subject.name}<b>{score(subject.current)}</b></button>)}</div>
       {activeSubject && <section className="score-detail-grid"><article className="card subject-detail-card"><div className="subject-card-head"><SubjectIcon subject={activeSubject} size="lg" /><div><h2>{activeSubject.name}目标详情</h2><p>结构版本 V{activeSubject.targetVersion || 1} · 满分 {activeSubject.fullScore}</p></div><Button size="sm" onClick={() => openScore(activeSubject)}>申请更新成绩</Button></div><div className="score-formula"><div><span>期中基准 M</span><strong>{score(activeSubject.baseline)}</strong></div><span>→</span><div><span>当前有效 C</span><strong>{score(activeSubject.current)}</strong></div><span>→</span><div><span>期末目标 T</span><strong>{score(activeSubject.target)}</strong></div><div className="formula-result"><span>目标达成率</span><strong>{activeSubject.maintenance ? '保持目标' : percent(activeSubject.rate)}</strong></div></div><ProgressBar value={activeSubject.displayRate} color={activeSubject.color} /><div className="formula-caption">P =（当前有效分 C − 期中基准 M）÷（目标分 T − 期中基准 M）× 100%。超出目标后主视图封顶 100%，负值表示较期中退步。</div><h3>分项结构</h3><div className="subitem-list">{activeSubject.subItems.map((item, index) => <div key={item.id}><span><i>{String(index + 1).padStart(2, '0')}</i>{item.name}</span><span>满分 <b>{item.fullScore}</b></span><Badge tone="muted">分项目标待录入</Badge></div>)}</div></article>
       <aside className="card score-side"><h3>本科数据口径</h3><dl><div><dt>成绩来源</dt><dd>{sourceName(activeSubject.source)}</dd></div><div><dt>考试 / 作答日期</dt><dd>{date(activeSubject.occurredAt)}</dd></div><div><dt>最近入账时间</dt><dd>{date(activeSubject.updatedAt, true)}</dd></div><div><dt>评估比较组</dt><dd>{activeSubject.comparisonGroup || '—'}</dd></div><div><dt>目标版本</dt><dd>V{activeSubject.targetVersion || '—'}</dd></div></dl><div className="soft-note"><ShieldCheck size={16} /><p>历史评估不可覆盖。更正会创建新记录，并保留审核人、时间和原因。</p></div></aside></section>}
@@ -233,7 +235,14 @@ const weekRangeLabel = weekStart => {
   const fmt = value => `${String(value.getUTCMonth() + 1).padStart(2, '0')}.${String(value.getUTCDate()).padStart(2, '0')}`;
   return `${fmt(start)} — ${fmt(end)}`;
 };
-export const taskStatusName = value => ({ PENDING: '待完成', SUBMITTED: '审核中', DONE: '答对了', STUCK: '不会', REVIEW: '完成需复习' }[value] || value || '待完成');
+export const thisSaturday = () => {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const saturday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + (6 - today.getDay() + 7) % 7);
+  return `${saturday.getFullYear()}-${String(saturday.getMonth() + 1).padStart(2, '0')}-${String(saturday.getDate()).padStart(2, '0')}`;
+};
+export const progressStatus = percent => percent == null || percent <= 0 ? 'PENDING' : percent >= 100 ? 'DONE' : 'DOING';
+export const taskStatusName = value => ({ PENDING: '未开始', DOING: '完成中', DONE: '已完成', SUBMITTED: '审核中', STUCK: '不会', REVIEW: '完成需复习' }[value] || value || '未开始');
 export const remainingLabel = deadline => {
   const ms = new Date(deadline) - Date.now();
   if (ms <= 0) return '已超期';
@@ -269,117 +278,168 @@ function TaskImage({ taskId, index }) {
   </>;
 }
 
-function AnswerImage({ taskId, userId, index, alt = '任务答案图片' }) {
-  const [url, setUrl] = useState(null);
-  const [zoom, setZoom] = useState(false);
-  useEffect(() => {
-    let active = true;
-    fetch(`/api/tasks/${taskId}/answers/${userId}/${index}`, { headers: { Authorization: `Bearer ${getToken()}` } })
-      .then(response => response.ok ? response.blob() : Promise.reject(new Error('答案加载失败')))
-      .then(blob => { if (active) setUrl(URL.createObjectURL(blob)); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [taskId, userId, index]);
-  useEffect(() => {
-    if (!zoom) return;
-    const onKey = event => { if (event.key === 'Escape') setZoom(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [zoom]);
-  return <>
-    {url ? <img className="plan-image zoomable" src={url} alt={alt} onClick={() => setZoom(true)} /> : <div className="plan-image loading" />}
-    {zoom && url && createPortal(<div className="image-viewer" onClick={() => setZoom(false)}>
-      <img src={url} alt={alt} onClick={event => event.stopPropagation()} />
-      <button className="image-viewer-close" onClick={() => setZoom(false)} aria-label="关闭大图"><X size={22} /></button>
-    </div>, document.body)}
-  </>;
-}
-
 export function TaskPage({ bootstrap, notify }) {
   const me = bootstrap.user;
+  const subjects = bootstrap.subjects || [];
   const [tasks, setTasks] = useState(null);
-  const [answers, setAnswers] = useState({});
-  const [previews, setPreviews] = useState({});
-  const [submitting, setSubmitting] = useState(null);
+  const [topics, setTopics] = useState([]);
+  const [drafts, setDrafts] = useState({});
+  const [saving, setSaving] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+  const [pSubject, setPSubject] = useState('');
+  const [pNote, setPNote] = useState('');
+  const [pDeadline, setPDeadline] = useState(thisSaturday());
+  const [pFileCount, setPFileCount] = useState(0);
+  const [publishing, setPublishing] = useState(false);
   const load = useCallback(async () => {
-    try { setTasks(await api('/api/tasks')); }
+    try {
+      const [taskList, topicList] = await Promise.all([api('/api/tasks'), api('/api/topics')]);
+      setTasks(taskList); setTopics(topicList);
+    }
     catch (err) { notify(err.message, 'error'); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  const statusOf = (task, userId) => (task.statuses || []).find(item => item.userId === userId)?.status || 'PENDING';
-  const recordOf = (task, userId) => (task.statuses || []).find(item => item.userId === userId) || null;
-  const pickAnswers = (taskId, fileList) => {
-    const files = Array.from(fileList || []).slice(0, 4);
-    setAnswers(current => ({ ...current, [taskId]: files }));
-    setPreviews(current => ({ ...current, [taskId]: files.map(file => URL.createObjectURL(file)) }));
+  const nowTs = Date.now();
+  const [detailId, setDetailId] = useState(null);
+  const [showExpired, setShowExpired] = useState(false);
+  const detailTask = (tasks || []).find(task => task.id === detailId) || null;
+  const allTasks = (tasks || []).slice().sort((a, b) => {
+    const rank = task => task.kind === 'PUBLIC' ? 0 : task.ownerId === me.id ? 1 : 2;
+    const ka = rank(a), kb = rank(b);
+    if (ka !== kb) return ka - kb;
+    if (ka === 2) return (a.owner?.displayName || '').localeCompare(b.owner?.displayName || '', 'zh-Hans-CN') || new Date(a.deadline || 0) - new Date(b.deadline || 0);
+    return new Date(a.deadline || 0) - new Date(b.deadline || 0);
+  });
+  const activeTasks = allTasks.filter(task => !task.deadline || new Date(task.deadline) >= nowTs);
+  const expiredTasks = allTasks.filter(task => task.deadline && new Date(task.deadline) < nowTs).reverse();
+  const kindBadge = task => task.kind === 'PERSONAL'
+    ? <Badge tone="blue" >个</Badge>
+    : task.topicId ? <Badge tone="warning">专</Badge> : <Badge tone="soft">共</Badge>;
+  const topicNameOf = task => task.topicId ? (topics.find(item => item.id === task.topicId)?.name || '专题') : null;
+  const percentOf = (task, userId) => {
+    const record = (task.progress || []).find(item => item.userId === userId);
+    if (!record) return 0;
+    if (typeof record.percent === 'number') return record.percent;
+    return record.status === 'DONE' ? 100 : 0;
   };
-  const submitAnswers = async task => {
-    const files = answers[task.id];
-    if (!files?.length) { notify('请选择答案图片（1-4 张）', 'error'); return; }
-    setSubmitting(task.id);
+  const saveProgress = async task => {
+    const percent = Number(drafts[task.id] ?? percentOf(task, me.id));
+    if (!Number.isInteger(percent) || percent < 0 || percent > 100) { notify('完成比例需为 0-100 的整数', 'error'); return; }
+    setSaving(task.id);
     try {
-      const compressed = await Promise.all(files.map(file => compressImage(file)));
+      const result = await api(`/api/tasks/${task.id}/progress`, { method: 'POST', body: { percent } });
+      setTasks(current => current.map(item => item.id === task.id ? { ...item, progress: [...(item.progress || []).filter(p => p.userId !== me.id), { userId: me.id, percent: result.percent, note: '', updatedAt: result.updatedAt }] } : item));
+      setDrafts(current => { const next = { ...current }; delete next[task.id]; return next; });
+      notify(`进度已更新：${result.percent}%（${result.status}）`);
+    } catch (err) { notify(err.message, 'error'); } finally { setSaving(null); }
+  };
+  const publishPersonal = async event => {
+    event.preventDefault();
+    if (!pNote.trim()) { notify('请填写任务说明', 'error'); return; }
+    setPublishing(true);
+    try {
       const body = new FormData();
-      compressed.forEach(file => body.append('files', file));
-      const result = await api(`/api/tasks/${task.id}/submission`, { method: 'POST', body });
-      setTasks(current => current.map(item => item.id === task.id ? { ...item, statuses: [...(item.statuses || []).filter(s => s.userId !== me.id), { userId: me.id, status: 'SUBMITTED', files: result.files, submittedAt: result.submittedAt, updatedAt: result.submittedAt }] } : item));
-      setAnswers(current => { const next = { ...current }; delete next[task.id]; return next; });
-      setPreviews(current => { const next = { ...current }; delete next[task.id]; return next; });
-      notify('答案已提交，等待管理员判卷');
-    } catch (err) { notify(err.message, 'error'); } finally { setSubmitting(null); }
+      if (pSubject) body.append('subjectId', pSubject);
+      body.append('note', pNote);
+      if (pDeadline) body.append('deadline', new Date(pDeadline).toISOString());
+      const input = document.getElementById('personal-task-file-input');
+      Array.from(input?.files || []).slice(0, 4).forEach(file => body.append('files', file));
+      await api('/api/tasks', { method: 'POST', body });
+      setPSubject(''); setPNote(''); setPDeadline(thisSaturday()); setPFileCount(0); setShowForm(false);
+      if (input) input.value = '';
+      await load();
+      notify('个人任务已发布，同伴可以看到你的完成情况');
+    } catch (err) { notify(err.message, 'error'); } finally { setPublishing(false); }
   };
-  const active = (tasks || []).filter(task => new Date(task.deadline) >= new Date());
-  const history = (tasks || []).filter(task => new Date(task.deadline) < new Date()).slice().reverse();
-  const groups = [];
-  {
-    const map = new Map();
-    for (const task of active) {
-      const key = task.subject?.name || '通用任务';
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(task);
-    }
-    map.forEach((list, name) => groups.push({ name, list }));
-  }
-  const renderTask = (task, overdue = false) => {
-    const myStatus = statusOf(task, me.id);
-    const myRecord = recordOf(task, me.id);
-    const picked = answers[task.id] || [];
-    const previewList = previews[task.id] || [];
-    const statusBadge = <Badge tone={myStatus === 'DONE' ? 'success' : myStatus === 'SUBMITTED' ? 'blue' : 'muted'}>我的状态：{taskStatusName(myStatus)}</Badge>;
-    return <article className={cn('task-row', overdue && 'overdue')} key={task.id}>
-      <div className="task-row-head">
-        {overdue && <b>{task.subject?.name}</b>}
-        {task.subItems.map(item => <Badge key={item.id} tone="blue">{item.name}</Badge>)}
-        {overdue ? <Badge tone="danger">已截止 · {date(task.deadline)}</Badge> : <Badge tone="warning"><Clock3 size={12} />{remainingLabel(task.deadline)}</Badge>}
-        {statusBadge}
+  const deleteTask = async task => {
+    if (!window.confirm('确定删除这个任务吗？进度记录会一并删除。')) return;
+    try { await api(`/api/tasks/${task.id}`, { method: 'DELETE' }); setDetailId(null); await load(); notify('任务已删除'); }
+    catch (err) { notify(err.message, 'error'); }
+  };
+  const doneRankOf = task => {
+    const done = (task.progress || []).filter(item => item.completedAt).sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt));
+    return new Map(done.map((item, index) => [item.userId, index + 1]));
+  };
+  const peerChips = task => {
+    const rankOf = doneRankOf(task);
+    return task.students.filter(student => student.id !== me.id).map(peer => {
+      const pct = percentOf(task, peer.id);
+      const record = (task.progress || []).find(item => item.userId === peer.id);
+      const rank = rankOf.get(peer.id);
+      return <span key={peer.id} className={cn('peer-chip', `st-${progressStatus(pct)}`)}><Avatar user={peer} size="sm" /><b>{peer.displayName}</b><i className="progress-track"><i style={{ width: `${pct}%` }} /></i><em>{pct}%</em>{rank && <small className="chip-done-note">第 {rank} 名 · {date(record.completedAt, true)}</small>}</span>;
+    });
+  };
+  const progressEditor = task => {
+    const current = drafts[task.id] ?? percentOf(task, me.id);
+    const status = progressStatus(current);
+    const myRecord = (task.progress || []).find(item => item.userId === me.id);
+    return <div className="progress-control-wrap">
+      <div className="progress-control">
+        <Badge tone={status === 'DONE' ? 'success' : status === 'DOING' ? 'blue' : 'muted'}>{taskStatusName(status)} · {current}%</Badge>
+        <input type="range" min="0" max="100" step="5" value={current} onChange={e => setDrafts(current => ({ ...current, [task.id]: Number(e.target.value) }))} aria-label="完成比例" />
+        <Button size="sm" variant="secondary" loading={saving === task.id} disabled={drafts[task.id] === undefined} onClick={() => saveProgress(task)}>更新进度</Button>
       </div>
-      <div className="plan-images">{task.files.map((file, index) => <TaskImage key={file.storedName} taskId={task.id} index={index} />)}</div>
-      {task.note && <p className="plan-note">{task.note}</p>}
-      {myRecord?.files?.length ? <div className="answer-block"><div className="answer-block-title"><FileCheck2 size={14} />我的答案（{myRecord.files.length} 张{myStatus === 'DONE' ? ' · 已判对' : myStatus === 'SUBMITTED' ? ' · 审核中' : ' · 已退回，可重新提交'}）</div><div className="plan-images">{myRecord.files.map((file, index) => <AnswerImage key={file.storedName} taskId={task.id} userId={me.id} index={index} />)}</div></div> : null}
-      {myStatus !== 'DONE' && <div className="answer-submit">
-        <label className="plan-file-input"><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => pickAnswers(task.id, e.target.files)} /><span>{picked.length ? `已选择 ${picked.length} 张（最多 4 张，自动压缩）` : myStatus === 'SUBMITTED' ? '重新上传答案图片（1-4 张）' : '上传答案图片（1-4 张）'}</span></label>
-        {previewList.length > 0 && <div className="plan-images">{previewList.map((url, index) => <img key={url} className="plan-image" src={url} alt={`预览 ${index + 1}`} />)}</div>}
-        <Button size="sm" variant="secondary" disabled={!picked.length} loading={submitting === task.id} onClick={() => submitAnswers(task)}>{myStatus === 'SUBMITTED' ? '重新提交答案' : '提交答案'}</Button>
-      </div>}
-      {!overdue && <div className="task-peers">
-        {task.students.filter(student => student.id !== me.id).map(peer => {
-          const peerStatus = statusOf(task, peer.userId);
-          return <span key={peer.userId} className={cn('peer-chip', `st-${peerStatus}`)}><Avatar user={peer} size="sm" />{peer.displayName} · {taskStatusName(peerStatus)}</span>;
-        })}
-      </div>}
-    </article>;
+      {myRecord?.completedAt && <small className="chip-done-note">我于 {date(myRecord.completedAt, true)} 完成</small>}
+    </div>;
   };
+  const taskTable = list => <div className="table-scroll"><table className="task-table">
+    <thead><tr>
+      <th>科目</th>
+      <th>类型</th>
+      <th>进度</th>
+      <th>任务说明</th>
+    </tr></thead>
+    <tbody>{list.map((task, index) => {
+      const pct = percentOf(task, task.kind === 'PERSONAL' ? task.ownerId : me.id);
+      const overdue = task.deadline && new Date(task.deadline) < nowTs && pct < 100;
+      const prev = index > 0 ? list[index - 1] : null;
+      const showPeerRow = task.kind === 'PERSONAL' && task.ownerId !== me.id && task.owner && (!prev || prev.ownerId !== task.ownerId);
+      const row = <tr key={task.id} className={cn(overdue && 'overdue', 'clickable')} onClick={() => setDetailId(task.id)}>
+        <td><b className="subject-label">{task.subject?.name || '通用'}</b><small className="table-sub">{task.deadline ? date(task.deadline) : '无截止'}</small></td>
+        <td className="type-cell">{kindBadge(task)}<small className="table-sub">{task.topicId ? `专题 · ${topicNameOf(task)}` : task.kind === 'PERSONAL' && task.owner && task.owner.id === me.id ? '我发布' : ''}</small></td>
+        <td><b className={cn('progress-value', `pv-${overdue ? 'OVERDUE' : progressStatus(pct)}`)}>{pct}%</b></td>
+        <td className="note-cell" title={task.note || '点击查看详情'}>{task.note || '查看详情'}</td>
+      </tr>;
+      return showPeerRow ? <Fragment key={task.id}>
+        <tr className="owner-row"><td colSpan="4"><div><Avatar user={task.owner} size="sm" />{task.owner.displayName} 的个人任务</div></td></tr>
+        {row}
+      </Fragment> : row;
+    })}</tbody>
+  </table></div>;
   return <div className="page-enter">
-    <div className="page-title-row"><div><h1>任务 · 本周必做</h1><p>查看题目、上传答案提交，管理员判卷后标记「答对了」；被打回可重新提交。</p></div><Badge tone="soft"><ListChecks size={14} />{active.length} 个进行中</Badge></div>
-    {tasks === null ? <PageLoading /> : tasks.length === 0 ? <EmptyState icon={ListChecks} title="暂无任务" description="有新任务发布后会出现在这里。" /> : <>
-      {groups.map(group => <section className="card" key={group.name}>
-        <SectionHeader title={group.name} description={`共 ${group.list.length} 个进行中任务`} action={<ListChecks size={21} className="accent-icon" />} />
-        <div className="task-student-list">{group.list.map(task => renderTask(task))}</div>
-      </section>)}
+    <div className="page-title-row"><div><h1>任务 · 公共与个人</h1><p>本周任务在前，过期任务默认收起；点「查看」看题目详情并更新进度。</p></div><Badge tone="soft"><ListChecks size={14} />进行中 {activeTasks.length} · 过期 {expiredTasks.length}</Badge></div>
+    {tasks === null ? <PageLoading /> : <>
+      {showForm && <section className="card">
+        <SectionHeader title="发布个人任务" description="给自己定一个小目标；可选科目与截止日期（默认最近的一个周六），可附图片，发布后同伴可以看到。" action={<ListChecks size={21} className="accent-icon" />} />
+        <form className="form-grid" onSubmit={publishPersonal}>
+          <Field label="科目（可选）"><select value={pSubject} onChange={e => setPSubject(e.target.value)}>
+            <option value="">通用任务</option>
+            {subjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></Field>
+          <Field label="任务说明" required><textarea rows="2" value={pNote} onChange={e => setPNote(e.target.value)} placeholder="例如：每天背 20 个单词，本周完成 140 个。" /></Field>
+          <Field label="截止日期" hint="默认最近的一个周六"><input type="date" value={pDeadline} onChange={e => setPDeadline(e.target.value)} /></Field>
+          <label className="plan-file-input"><input id="personal-task-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => setPFileCount(Array.from(e.target.files || []).length)} /><span>{pFileCount ? `已选择 ${pFileCount} 张（最多 4 张）` : '附上题目/资料图片（可选，最多 4 张）'}</span></label>
+          <div className="form-actions"><Button type="submit" loading={publishing} icon={ListChecks}>发布个人任务</Button><Button type="button" variant="ghost" onClick={() => setShowForm(false)}>取消</Button></div>
+        </form>
+      </section>}
       <section className="card">
-        <SectionHeader title="历史任务" description="已截止的任务归档；仍可提交答案等待判卷。" action={<History size={21} className="accent-icon" />} />
-        {history.length ? <div className="task-student-list">{history.map(task => renderTask(task, true))}</div> : <EmptyState icon={History} title="还没有历史任务" description="任务截止后会归档到这里。" />}
+        <SectionHeader title="任务列表" description="公共任务与个人任务统一列表；点「查看」更新完成比例，同伴进度实时可见。" action={<Button size="sm" variant="secondary" icon={Plus} onClick={() => setShowForm(true)}>发布个人任务</Button>} />
+        <div className="week-group-label"><b>本周 · 进行中（{activeTasks.length}）</b><i /></div>
+        {activeTasks.length ? taskTable(activeTasks) : <EmptyState icon={ListChecks} title="暂无进行中任务" description="新发布的任务会出现在这里。" />}
+        {expiredTasks.length > 0 && <div className="week-group-label expired"><button type="button" className="expired-toggle" onClick={() => setShowExpired(current => !current)}>
+          {showExpired ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          <b>已过期任务（{expiredTasks.length}）</b>
+          <span>{showExpired ? '收起' : '展开查看'}</span>
+        </button><i /></div>}
+        {showExpired && expiredTasks.length > 0 && taskTable(expiredTasks)}
       </section>
+      {detailTask && <Modal title={`任务详情 · ${detailTask.subject?.name || '通用'}`} description={detailTask.deadline ? `${date(detailTask.deadline)}${new Date(detailTask.deadline) < nowTs ? ' · 已截止' : ` · ${remainingLabel(detailTask.deadline)}`}` : '未设截止时间'} onClose={() => setDetailId(null)} footer={<><Button variant="ghost" onClick={() => setDetailId(null)}>关闭</Button>{detailTask.kind === 'PERSONAL' && detailTask.ownerId === me.id && <Button tone="danger" variant="ghost" icon={Trash2} onClick={() => deleteTask(detailTask)}>删除任务</Button>}</>}>
+        <div className="plan-images">{(detailTask.files || []).map((file, index) => <TaskImage key={file.storedName} taskId={detailTask.id} index={index} />)}</div>
+        {detailTask.note && <p className="plan-note">{detailTask.note}</p>}
+        {detailTask.kind === 'PERSONAL' && detailTask.owner && <p className="plan-note"><b>{detailTask.owner.id === me.id ? '我的个人任务' : `${detailTask.owner.displayName} 的个人任务`}</b></p>}
+        {detailTask.kind === 'PERSONAL' ? (detailTask.ownerId === me.id ? progressEditor(detailTask) : <div className="peer-progress"><span className={cn('peer-chip', `st-${progressStatus(percentOf(detailTask, detailTask.ownerId))}`)}><b>{detailTask.owner?.displayName}</b> · {taskStatusName(progressStatus(percentOf(detailTask, detailTask.ownerId)))} · {percentOf(detailTask, detailTask.ownerId)}%</span></div>) : progressEditor(detailTask)}
+        <div className="task-peers">{peerChips(detailTask)}</div>
+      </Modal>}
     </>}
   </div>;
 }

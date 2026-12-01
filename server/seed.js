@@ -173,6 +173,14 @@ export function createSeedData() {
     pointRequests: [],
     tasks: [],
     taskStatuses: [],
+    topics: [],
+    scoreLines: {
+      note: '2026 年深圳中考单科等级线；物理 = 物化合卷(140)等级线 × 50% 换算',
+      sub_chinese: { aPlus: 102, a: 95, bPlus: 88, b: 76 },
+      sub_math: { aPlus: 94, a: 85, bPlus: 77, b: 45 },
+      sub_english: { aPlus: 97, a: 91, bPlus: 80, b: 51 },
+      sub_physics: { aPlus: 68, a: 60.5, bPlus: 60, b: 45 }
+    },
     exams: [
       {
         id: 'exam_demo_1', userId: 'user_wang', subjectId: 'sub_math', source: 'PRACTICE', occurredAt: '2026-11-18',

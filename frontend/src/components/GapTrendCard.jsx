@@ -24,7 +24,7 @@ export default function GapTrendCard({ trend, highlightUserId }) {
   return <article className="card gap-trend-card">
     <SectionHeader title="全员差距追上比例趋势对比" description="按天为颗粒度，曲线每天向右生长一个点；周是曲线上的大节点，录分当天即可看到跳升。" action={<TrendingUp size={21} className="accent-icon" />} />
     <div className="trend-legend">
-      <span><i className="reference" />计划参考线（按天）</span>
+      <span><i className="reference" />斩杀线（按天）</span>
       <span><i className="week-node" />周节点</span>
       {series.map(student => <span key={student.userId} className={cn(highlightUserId === student.userId && 'self')}><i style={{ background: student.color }} />{student.displayName}{highlightUserId === student.userId ? '（我）' : ''}{student.last ? ` · 最新 ${student.last.percent}%` : ''}</span>)}
     </div>
@@ -33,8 +33,8 @@ export default function GapTrendCard({ trend, highlightUserId }) {
       {weekNodes.map(point => <g key={`weekline-${point.date}`}><line className="trend-weekline" x1={point.x} x2={point.x} y1={top} y2={bottom} /><text className="trend-label" x={point.x} y={bottom + 24} textAnchor={point.x < left + 40 ? 'start' : point.x > width - right - 40 ? 'end' : 'middle'}>{point.isExamWeek ? '期末' : point.label}</text></g>)}
       {todayIndex >= 0 && <g><line className="trend-today-line" x1={xAt(todayIndex)} x2={xAt(todayIndex)} y1={top} y2={bottom} /><text className="trend-today-label" x={xAt(todayIndex)} y={top - 8} textAnchor="middle">今天</text></g>}
       <path className="trend-reference-line" d={referenceLine} />
-      {reference.filter(point => !point.week).map(point => <circle key={`ref-${point.date}`} className="trend-dot reference" cx={point.x} cy={point.y} r={1.6}><title>{`${point.date} · 计划追上 ${point.percent}%`}</title></circle>)}
-      {weekNodes.map(point => <circle key={`week-${point.date}`} className="trend-dot reference week" cx={point.x} cy={point.y} r={point.isExamWeek ? 5.5 : 4.4}><title>{`${point.label} · 计划追上 ${point.percent}%`}</title></circle>)}
+      {reference.filter(point => !point.week).map(point => <circle key={`ref-${point.date}`} className="trend-dot reference" cx={point.x} cy={point.y} r={1.6}><title>{`${point.date} · 斩杀线 ${point.percent}%`}</title></circle>)}
+      {weekNodes.map(point => <circle key={`week-${point.date}`} className="trend-dot reference week" cx={point.x} cy={point.y} r={point.isExamWeek ? 5.5 : 4.4}><title>{`${point.label} · 斩杀线 ${point.percent}%`}</title></circle>)}
       {series.map(student => {
         const line = student.positions.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
         const highlighted = highlightUserId === student.userId;
@@ -46,6 +46,6 @@ export default function GapTrendCard({ trend, highlightUserId }) {
         </g>;
       })}
     </svg>
-    <p className="burn-footnote"><Info size={14} />比例 =（当前分数 − 期中分数）÷（期末目标 − 期中分数）× 100%，按成绩入账日期逐天绘制；大圆点为每周一节点，小圆点为比例发生变化的日期，虚线参考线从第 1 周线性提升到期末 100%。</p>
+    <p className="burn-footnote"><Info size={14} />比例 =（当前分数 − 期中分数）÷（期末目标 − 期中分数）× 100%，按成绩入账日期逐天绘制；大圆点为每周一节点，小圆点为比例发生变化的日期，斩杀线从第 1 周线性提升到期末 100%，当天在线上方即领先计划，线下方即正在被斩杀。</p>
   </article>;
 }

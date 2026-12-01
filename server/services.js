@@ -86,21 +86,27 @@ function buildBurnDown(data, userId, summary) {
   if (!plan) return null;
   const subjects = data.subjects.filter(item => item.status === 'ENABLED');
   const targets = new Map(subjects.map(subject => [subject.id, activeTarget(data, userId, subject.id)]));
+  const subjectBaselines = new Map(subjects.map(subject => {
+    const baseline = baselineAssessment(data, userId, subject.id);
+    const target = targets.get(subject.id);
+    return [subject.id, baseline ? Number(baseline.score) : (target?.baselineScore != null ? Number(target.baselineScore) : null)];
+  }));
   const today = new Date();
   const points = plan.points.map(point => {
     if (new Date(point.weekStart) > today) return { ...point, actualGap: null, actualPercent: null, rawActualPercent: null };
     let actualGap = 0; let baselineTotal = 0; let currentTotal = 0; let targetTotal = 0; let complete = true;
     for (const subject of subjects) {
       const target = targets.get(subject.id);
-      if (!target || target.baselineScore == null || target.targetScore == null) { complete = false; break; }
+      const baselineScore = subjectBaselines.get(subject.id);
+      if (!target || baselineScore == null || target.targetScore == null) { complete = false; break; }
       const latest = data.assessments
         .filter(item => item.userId === userId && item.subjectId === subject.id && item.status === 'EFFECTIVE' && item.kind !== 'BASELINE')
         .filter(item => new Date(item.occurredAt) <= new Date(`${point.weekStart}T23:59:59.000Z`))
         .sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt) || new Date(b.createdAt) - new Date(a.createdAt))[0];
-      const score = latest?.score ?? target.baselineScore;
+      const score = latest?.score ?? baselineScore;
       if (!Number.isFinite(Number(score))) { complete = false; break; }
       actualGap += Math.max(0, Number(target.targetScore) - Number(score));
-      baselineTotal += Number(target.baselineScore);
+      baselineTotal += baselineScore;
       currentTotal += Number(score);
       targetTotal += Number(target.targetScore);
     }
@@ -125,6 +131,9 @@ function buildBurnDown(data, userId, summary) {
 
 export function buildDashboard(data, userId) {
   const user = data.users.find(item => item.id === userId);
+  const gapTrendData = buildGapTrend(data);
+  const referenceToday = gapTrendData.reference.find(item => item.date === gapTrendData.today)?.percent ?? null;
+  const myToday = (gapTrendData.students.find(item => item.userId === userId)?.points || []).filter(point => point.percent != null).at(-1)?.percent ?? null;
   const subjects = data.subjects.filter(item => item.status === 'ENABLED').sort((a, b) => a.sort - b.sort);
   const rows = subjects.map(subject => subjectProgress(data, userId, subject));
   const summary = totalProgress(rows);
@@ -169,18 +178,21 @@ export function buildDashboard(data, userId) {
     });
   const actions = weeklyRows;
   const mustTasks = (data.tasks || [])
-    .filter(task => (!task.recipients?.length || task.recipients.includes(userId)) && new Date(task.deadline) >= new Date())
+    .filter(task => (task.kind || 'PUBLIC') === 'PUBLIC' && (!task.recipients?.length || task.recipients.includes(userId)) && task.deadline && new Date(task.deadline) >= new Date())
     .sort((a, b) => new Date(a.deadline) - new Date(b.deadline))
     .map(task => {
       const subject = data.subjects.find(item => item.id === task.subjectId);
+      const myPercent = (data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === userId);
+      const percent = typeof myPercent?.percent === 'number' ? myPercent.percent : myPercent?.status === 'DONE' ? 100 : 0;
       return {
         id: task.id,
-        subjectName: subject?.name || task.subjectId,
+        subjectName: subject?.name || '通用任务',
         subItemNames: (task.subItemIds || []).map(id => subject?.subItems.find(item => item.id === id)?.name).filter(Boolean),
         note: task.note || '',
         deadline: task.deadline,
         fileCount: task.files?.length || 0,
-        myStatus: (data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === userId)?.status || 'PENDING'
+        percent,
+        myStatus: percent === 0 ? 'PENDING' : percent >= 100 ? 'DONE' : 'DOING'
       };
     });
   return {
@@ -190,13 +202,82 @@ export function buildDashboard(data, userId) {
     subjects: rows,
     weekly: { previousGap, currentGap: summary.gap, shrinkRate, closureCount: postedCount + 1, weekStart: snapshot?.weekStart ?? null },
     burnDown,
-    gapTrend: buildGapTrend(data),
+    gapTrend: gapTrendData,
+    killLine: {
+      today: gapTrendData.today,
+      referencePercent: referenceToday,
+      myPercent: myToday,
+      ahead: myToday != null && referenceToday != null ? myToday >= referenceToday : null,
+      diff: myToday != null && referenceToday != null ? round1(myToday - referenceToday) : null
+    },
     focusSubject: lowestProgressRow ? { subjectId: lowestProgressRow.subjectId, name: lowestProgressRow.name, color: lowestProgressRow.color, rate: lowestProgressRow.rate, weakSubItem: lowestProgressRow.weakSubItem } : null,
     actions,
     mustTasks,
     pendingRequests: data.scoreRequests.filter(item => item.userId === userId && item.status === 'PENDING').length,
     recentAssessments: data.assessments.filter(item => item.userId === userId && item.kind !== 'BASELINE').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6),
+    scoreTrend: buildScoreTrend(data, userId),
     generatedAt: new Date().toISOString()
+  };
+}
+
+export function buildScoreTrend(data, userId) {
+  const raw = data.scoreLines || {};
+  const subjects = data.subjects.filter(item => item.status === 'ENABLED' && raw[item.id]);
+  if (!subjects.length) return null;
+  const shanghaiDay = value => new Date(new Date(value).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const today = shanghaiDay(new Date());
+  const gradeOf = (score, line) => !line ? null : score >= line.aPlus ? 'A+' : score >= line.a ? 'A' : score >= line.bPlus ? 'B+' : score >= line.b ? 'B' : 'B 以下';
+  const lines = {};
+  for (const subject of subjects) lines[subject.id] = { ...raw[subject.id] };
+  const round1 = value => Math.round(value * 10) / 10;
+  lines.total = ['aPlus', 'a', 'bPlus', 'b'].reduce((acc, key) => { acc[key] = round1(subjects.reduce((sum, item) => sum + Number(raw[item.id][key] || 0), 0)); return acc; }, {});
+  const totalFull = round1(subjects.reduce((sum, item) => sum + Number(item.fullScore), 0));
+  lines.total.fullScore = totalFull;
+  const weekPoints = (gapBurnDownPlan(100, {
+    startDate: data.group.gapPlanStart || '2026-11-20',
+    totalWeeks: data.group.gapPlanWeeks || 9,
+    examWeekEnd: data.group.examWeekEnd || '2027-01-17'
+  })?.points || []).map(point => ({ date: point.weekStart, label: point.label, isExamWeek: point.isExamWeek }));
+  const scoreOn = (subjectId, asOf) => {
+    const latest = data.assessments
+      .filter(item => item.userId === userId && item.subjectId === subjectId && item.status === 'EFFECTIVE' && item.kind !== 'BASELINE' && item.occurredAt && item.occurredAt.slice(0, 10) <= asOf)
+      .sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))[0];
+    return latest ? Number(latest.score) : null;
+  };
+  const dayScores = date => {
+    const scores = {}; let complete = true; let totalScore = 0;
+    for (const subject of subjects) {
+      const value = scoreOn(subject.id, date);
+      scores[subject.id] = value;
+      if (value == null) complete = false; else totalScore += value;
+    }
+    scores.total = complete ? round1(totalScore) : null;
+    return scores;
+  };
+  const weeks = weekPoints.map(point => {
+    const endMs = new Date(`${point.date}T00:00:00Z`).getTime() + 6 * 86400000;
+    const asOf = new Date(endMs).toISOString().slice(0, 10) > today ? today : new Date(endMs).toISOString().slice(0, 10);
+    const scores = dayScores(asOf);
+    const grades = {};
+    for (const key of Object.keys(scores)) grades[key] = scores[key] == null ? null : gradeOf(scores[key], key === 'total' ? lines.total : raw[key]);
+    return { ...point, asOf, scores, grades };
+  });
+  const days = [];
+  if (weekPoints.length && today >= weekPoints[0].date) {
+    const span = Math.min(400, Math.round((new Date(`${today}T00:00:00Z`) - new Date(`${weekPoints[0].date}T00:00:00Z`)) / 86400000));
+    for (let index = 0; index <= span; index++) {
+      const date = new Date(new Date(`${weekPoints[0].date}T00:00:00Z`).getTime() + index * 86400000).toISOString().slice(0, 10);
+      days.push({ date, scores: dayScores(date) });
+    }
+  }
+  return {
+    subjects: subjects.map(item => ({ id: item.id, name: item.name, fullScore: item.fullScore })),
+    lines,
+    weeks,
+    days,
+    today,
+    totalFull,
+    note: raw.note || null
   };
 }
 
@@ -223,6 +304,11 @@ export function buildGapTrend(data) {
   const students = data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE').map(user => {
     const subjects = data.subjects.filter(item => item.status === 'ENABLED');
     const targets = new Map(subjects.map(subject => [subject.id, activeTarget(data, user.id, subject.id)]));
+    const subjectBaselines = new Map(subjects.map(subject => {
+      const baseline = baselineAssessment(data, user.id, subject.id);
+      const target = targets.get(subject.id);
+      return [subject.id, baseline ? Number(baseline.score) : (target?.baselineScore != null ? Number(target.baselineScore) : null)];
+    }));
     return {
       userId: user.id,
       displayName: user.displayName,
@@ -232,13 +318,14 @@ export function buildGapTrend(data) {
         let baselineTotal = 0; let currentTotal = 0; let targetTotal = 0; let complete = true;
         for (const subject of subjects) {
           const target = targets.get(subject.id);
-          if (!target || target.baselineScore == null || target.targetScore == null) { complete = false; break; }
+          const baselineScore = subjectBaselines.get(subject.id);
+          if (!target || baselineScore == null || target.targetScore == null) { complete = false; break; }
           const latest = data.assessments
             .filter(item => item.userId === user.id && item.subjectId === subject.id && item.status === 'EFFECTIVE' && item.kind !== 'BASELINE' && shanghaiDay(item.createdAt) <= day.date)
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-          const score = latest?.score ?? target.baselineScore;
+          const score = latest?.score ?? baselineScore;
           if (!Number.isFinite(Number(score))) { complete = false; break; }
-          baselineTotal += Number(target.baselineScore);
+          baselineTotal += baselineScore;
           currentTotal += Number(score);
           targetTotal += Number(target.targetScore);
         }

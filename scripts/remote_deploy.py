@@ -41,6 +41,19 @@ def run(client, command, timeout=1200):
     return out
 
 
+def generate_changelog():
+    script = ROOT / 'scripts' / 'generate-changelog.mjs'
+    if not script.exists():
+        print('未找到 generate-changelog.mjs，跳过更新日志生成', flush=True)
+        return
+    import subprocess
+    result = subprocess.run(['node', str(script)], cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    print((result.stdout or '').strip(), flush=True)
+    if result.returncode:
+        print((result.stderr or '').strip(), file=sys.stderr, flush=True)
+        raise RuntimeError('更新日志生成失败')
+
+
 def mkdir(sftp, directory):
     parts = directory.strip('/').split('/')
     current = ''
@@ -76,19 +89,22 @@ def main():
     client = connect()
     try:
         if mode == 'inspect':
-            run(client, 'echo HOST=$(hostname); echo USER=$(whoami); uname -a; command -v docker || true; docker --version 2>/dev/null || true; docker compose version 2>/dev/null || true; docker info 2>/dev/null | grep -E "Server Version|Storage Driver" || true; ss -ltn | grep ":3005" || true; df -h /; free -h')
+            run(client, 'echo HOST=$(hostname); echo USER=$(whoami); uname -a; command -v docker || true; docker --version 2>/dev/null || true; docker compose version 2>/dev/null || true; docker info 2>/dev/null | grep -E "Server Version|Storage Driver" || true; ss -ltn | grep -E ":80 |:3005" || true; df -h /; free -h')
         elif mode == 'deploy':
+            generate_changelog()
             upload(client)
             run(client, 'docker info >/dev/null 2>&1 || sudo -n docker info >/dev/null')
             unit = f'tongchuang-deploy-{int(time.time())}'
             run(client, f"sudo -n systemd-run --unit={unit} --collect --working-directory={REMOTE_DIR} sh -c 'rm -f deploy.log deploy.exit; docker compose up -d --build > deploy.log 2>&1; echo $? > deploy.exit'")
             print(f'远端构建任务：{unit}', flush=True)
         elif mode == 'status':
-            run(client, f"cd {REMOTE_DIR}; if test -f deploy.exit; then echo BUILD_EXIT=$(cat deploy.exit); else echo BUILD_IN_PROGRESS; fi; tail -n 35 deploy.log 2>/dev/null || true; echo BUILD_PROCESSES; pgrep -af 'docker compose|apk|buildkit' || true; sudo -n docker compose ps; curl -fsS http://127.0.0.1:3005/api/health 2>/dev/null || true")
+            run(client, f"cd {REMOTE_DIR}; if test -f deploy.exit; then echo BUILD_EXIT=$(cat deploy.exit); else echo BUILD_IN_PROGRESS; fi; tail -n 35 deploy.log 2>/dev/null || true; echo BUILD_PROCESSES; pgrep -af 'docker compose|apk|buildkit' || true; sudo -n docker compose ps; curl -fsS http://127.0.0.1:80/api/health 2>/dev/null || true")
         elif mode == 'health':
-            run(client, f'cd {REMOTE_DIR} && sudo -n docker compose ps && curl -fsS http://127.0.0.1:3005/api/health')
+            run(client, f'cd {REMOTE_DIR} && sudo -n docker compose ps && curl -fsS http://127.0.0.1:80/api/health')
+        elif mode == 'exec':
+            run(client, ' '.join(sys.argv[2:]))
         else:
-            raise RuntimeError('mode 仅支持 inspect、deploy、status 或 health')
+            raise RuntimeError('mode 仅支持 inspect、deploy、status、health 或 exec')
     finally:
         client.close()
 
