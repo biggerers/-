@@ -115,7 +115,10 @@
 .changelog-body{flex:1;min-width:0}
 .changelog-meta{display:flex;align-items:center;gap:8px}
 .changelog-meta small{color:#9aa7b1;font-size:9px;letter-spacing:.4px}
-.changelog-body p{font-size:12px;color:#3c5465;margin-top:5px;line-height:1.7;word-break:break-all}
+.changelog-meta b{font-size:12px;color:#22415a;font-weight:600}
+.changelog-details{margin:6px 0 0;padding-left:16px;display:flex;flex-direction:column;gap:3px}
+.changelog-details li{font-size:11px;color:#4a6274;line-height:1.7}
+.changelog-details li::marker{color:#0b8f87}
 .peer-chip{flex-wrap:wrap;row-gap:2px}
 .chip-done-note{flex-basis:100%;font-size:9px;color:#0b8f87;font-weight:600}
 .progress-control-wrap{display:flex;flex-direction:column;gap:6px}

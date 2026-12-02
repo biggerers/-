@@ -296,13 +296,17 @@ export async function createApp(options = {}) {
     const subject = store.data.subjects.find(item => item.id === req.body.subjectId && item.status === 'ENABLED');
     if (!subject) fail(404, '科目不存在', 'NOT_FOUND');
     const error = validateScore(req.body.score, subject.fullScore); if (error) fail(400, error, 'INVALID_SCORE');
-    if (!text(req.body.occurredAt)) fail(400, '请填写作答日期', 'MISSING_SOURCE');
+    const occurredAt = text(req.body.occurredAt, 30);
+    if (!occurredAt) fail(400, '请填写作答日期', 'MISSING_SOURCE');
     const id = uid('request');
+    const assessmentId = uid('assessment');
+    const subItemScores = normalizeSubItemScores(subject, req.body.subItemScores, Number(req.body.score));
     await store.transaction(data => {
-      data.scoreRequests.push({ id, userId: req.user.id, subjectId: subject.id, requestedScore: Number(req.body.score), subItemScores: normalizeSubItemScores(subject, req.body.subItemScores, Number(req.body.score)), source: text(req.body.source, 40) || 'STAGE_EXAM', occurredAt: text(req.body.occurredAt, 30), comparisonGroup: text(req.body.comparisonGroup || req.body.source, 80) || 'STAGE_EXAM', note: text(req.body.note, 500), status: 'PENDING', version: 1, createdAt: now() });
-      addAudit(data, req.user.id, 'SCORE_CHANGE_SUBMITTED', 'SCORE_REQUEST', id, '学生提交成绩变更申请', null, { subjectId: subject.id, requestedScore: Number(req.body.score) });
+      data.scoreRequests.push({ id, userId: req.user.id, subjectId: subject.id, requestedScore: Number(req.body.score), subItemScores, source: text(req.body.source, 40) || 'STAGE_EXAM', occurredAt, comparisonGroup: text(req.body.comparisonGroup || req.body.source, 80) || 'STAGE_EXAM', note: text(req.body.note, 500), status: 'APPROVED', version: 1, createdAt: now(), reviewedAt: now(), reviewReason: '提交即生效' });
+      data.assessments.push({ id: assessmentId, userId: req.user.id, subjectId: subject.id, subjectVersion: subject.version, score: Number(req.body.score), fullScore: subject.fullScore, subItemScores, source: text(req.body.source, 40) || 'STAGE_EXAM', kind: 'CURRENT', status: 'EFFECTIVE', occurredAt: new Date(occurredAt).toISOString(), createdAt: now(), comparisonGroup: text(req.body.comparisonGroup || req.body.source, 80) || 'STAGE_EXAM', note: text(req.body.note, 500), scoreRequestId: id });
+      addAudit(data, req.user.id, 'SCORE_POSTED', 'SCORE_REQUEST', id, '学生提交成绩，直接生效', null, { subjectId: subject.id, score: Number(req.body.score), assessmentId });
     });
-    send(res, store.data.scoreRequests.find(item => item.id === id), 201);
+    send(res, { ...store.data.scoreRequests.find(item => item.id === id), assessmentId }, 201);
   }));
   app.post('/api/score-requests/:id/withdraw', auth, asyncRoute(async (req, res) => {
     const request = store.data.scoreRequests.find(item => item.id === req.params.id);

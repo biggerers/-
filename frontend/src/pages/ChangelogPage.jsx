@@ -19,8 +19,8 @@ export default function ChangelogPage({ notify }) {
         {data.entries.map((item, index) => <div className="changelog-item" key={`${item.id}-${index}`}>
           <span className="changelog-dot"><GitCommitVertical size={15} /></span>
           <div className="changelog-body">
-            <div className="changelog-meta"><Badge tone="soft">{date(item.committedAt)}</Badge><small>{item.id}</small></div>
-            <p>{item.message}</p>
+            <div className="changelog-meta"><Badge tone="soft">{date(item.committedAt)}</Badge><b>{item.title || item.message}</b></div>
+            {item.details?.length ? <ul className="changelog-details">{item.details.map((detail, detailIndex) => <li key={detailIndex}>{detail}</li>)}</ul> : null}
           </div>
         </div>)}
       </div> : <EmptyState icon={History} title="还没有更新日志" description="提交代码并部署后会自动生成。" />}

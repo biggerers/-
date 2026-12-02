@@ -80,17 +80,13 @@ test('端到端：权限、成绩申请审核、去重 PDF、偏好和 AI 复核
     return actual.every((point, index, list) => index === 0 || point.percent >= list[index - 1].percent);
   }));
 
-  const requestResult = await request(base, '/api/score-requests', { token: student, method: 'POST', body: { subjectId: 'sub_math', score: 90, source: 'PRACTICE', occurredAt: '2026-11-19', note: '集成测试申请' } });
+  const requestResult = await request(base, '/api/score-requests', { token: student, method: 'POST', body: { subjectId: 'sub_math', score: 90, source: 'PRACTICE', occurredAt: '2026-11-19', note: '集成测试成绩' } });
 
   assert.equal(requestResult.status, 201, JSON.stringify(requestResult.body));
-  const requestId = requestResult.body.data.id;
-  const beforeReview = await request(base, '/api/dashboard', { token: student });
-  assert.equal(beforeReview.body.data.subjects.find(item => item.code === 'MATH').current, 91);
-  const approved = await request(base, `/api/score-requests/${requestId}/review`, { token: admin, method: 'POST', body: { decision: 'APPROVE', reason: '集成测试复核' } });
-  assert.equal(approved.status, 200, JSON.stringify(approved.body));
-  const afterReview = await request(base, '/api/dashboard', { token: student });
-  assert.equal(afterReview.body.data.subjects.find(item => item.code === 'MATH').current, 90);
-  const duplicateReview = await request(base, `/api/score-requests/${requestId}/review`, { token: admin, method: 'POST', body: { decision: 'APPROVE' } });
+  assert.equal(requestResult.body.data.status, 'APPROVED');
+  const afterPost = await request(base, '/api/dashboard', { token: student });
+  assert.equal(afterPost.body.data.subjects.find(item => item.code === 'MATH').current, 90);
+  const duplicateReview = await request(base, `/api/score-requests/${requestResult.body.data.id}/review`, { token: admin, method: 'POST', body: { decision: 'APPROVE' } });
   assert.equal(duplicateReview.status, 409);
 
   const available = await request(base, '/api/practice/available', { token: student, method: 'POST', body: { subjectId: 'sub_math' } });

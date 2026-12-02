@@ -4,7 +4,7 @@ import { api, getToken, setToken } from './api.js';
 import { cn, date } from './utils.js';
 import { Avatar, Badge, BrandMark, Button, IconButton, Modal, PageLoading, Toast } from './components/UI.jsx';
 import Login from './Login.jsx';
-import { DashboardPage, GrowthPage, PracticePage, ScoreRequestModal, ScoresPage, SettingsPage, TaskPage, UploadPage, WeeklyPlanPage } from './pages/StudentPages.jsx';
+import { DashboardPage, GrowthPage, PracticePage, ScoreRequestModal, ScoresPage, SettingsPage, TaskPage, UploadPage } from './pages/StudentPages.jsx';
 import TopicsPage from './pages/TopicsPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import UsersPage from './pages/UsersPage.jsx';
@@ -24,7 +24,6 @@ const studentNav = [
   // { id: 'practice', label: '练习中心', icon: WandSparkles },
   // { id: 'upload', label: '试卷上传', icon: UploadCloud },
   // { id: 'growth', label: '错题与互助', icon: BookMarked, badge: 'P1' },
-  { id: 'weekly', label: '每周计划', icon: CalendarDays, mobileHidden: true },
   { id: 'task', label: '任务', icon: ListChecks },
   { id: 'topics', label: '专题', icon: Layers },
   { id: 'settings', label: '个人设置', icon: Settings, mobileHidden: true }
@@ -80,7 +79,7 @@ export default function App() {
   const logout = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* 本地仍退出 */ } setToken(null); setBootstrap(null); setPage('dashboard'); };
   const navigate = id => { setPage(id); setPageKey(key => key + 1); setMobileOpen(false); setNotificationsOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const openPractice = subjectId => { setPracticePreset({ subjectId, at: Date.now() }); navigate('practice'); };
-  const scoreSaved = async () => { setScoreSubject(null); notify('成绩变更申请已提交；管理员复核后才会更新正式成绩。'); await loadBootstrap(); setPageKey(key => key + 1); };
+  const scoreSaved = async () => { setScoreSubject(null); notify('成绩已更新并立即生效，变更记录可在审计日志追溯。'); await loadBootstrap(); setPageKey(key => key + 1); };
   if (checking) return <div className="app-loading"><BrandMark /><PageLoading label="正在进入同窗进阶…" /></div>;
   if (!bootstrap) return <Login onLogin={login} />;
   const { user, group } = bootstrap;
@@ -93,7 +92,6 @@ export default function App() {
     case 'practice': content = <PracticePage {...common} presetSubject={practicePreset?.subjectId} />; break;
     case 'upload': content = <UploadPage {...common} />; break;
     case 'growth': content = <GrowthPage {...common} />; break;
-    case 'weekly': content = <WeeklyPlanPage {...common} />; break;
     case 'task': content = <TaskPage {...common} />; break;
     case 'topics': content = <TopicsPage {...common} />; break;
     case 'settings': content = <SettingsPage {...common} onUserChange={updated => setBootstrap(current => ({ ...current, user: updated }))} />; break;
@@ -118,7 +116,7 @@ export default function App() {
       <div className="sidebar-principle"><ShieldCheck size={18} /><div><b>进步，而非排名</b><p>只比较同口径数据<br />AI 建议必须人工复核</p></div></div>
       <div className="sidebar-user"><Avatar user={user} /><div><b>{user.displayName}</b><span>{user.role === 'ADMIN' ? '小组管理员' : '学生账号'}</span></div><IconButton icon={LogOut} label="退出登录" onClick={logout} /></div>
     </aside>
-    <div className="app-main"><header className="topbar"><div className="topbar-left"><IconButton icon={Menu} label="打开导航" className="mobile-menu" onClick={() => setMobileOpen(true)} /><span>三人共学共同体</span><ChevronDown size={13} /><b>{pageTitles[page]}</b></div><div className="topbar-right"><IconButton icon={LogOut} label="退出登录" className="mobile-logout" onClick={logout} /><span className="term-chip">{group.term}</span><div className="notification-wrap"><IconButton icon={Bell} label="查看通知" onClick={() => setNotificationsOpen(!notificationsOpen)} />{user.role === 'STUDENT' && bootstrap.dashboard?.pendingRequests > 0 && <i className="notification-dot" />}{notificationsOpen && <div className="notification-panel"><div><h3>状态提醒</h3><Badge tone="soft">不推送排名</Badge></div>{user.role === 'STUDENT' ? <><button onClick={() => navigate('scores')}><ClipboardCheck size={18} /><span><b>成绩申请</b><small>{bootstrap.dashboard?.pendingRequests ? `${bootstrap.dashboard.pendingRequests} 条申请正在等待审核` : '没有待审核申请'}</small></span></button><button onClick={() => navigate('upload')}><FileCheck2 size={18} /><span><b>试卷进度</b><small>AI 建议复核后才会更新成绩</small></span></button></> : <><button onClick={() => navigate('adminScores')}><ClipboardCheck size={18} /><span><b>成绩审核</b><small>核对学生申请的来源与日期</small></span></button><button onClick={() => navigate('reviews')}><SparkleIcon /><span><b>判卷审核</b><small>低置信结果需重点复核</small></span></button></>}</div>}</div><Avatar user={user} size="sm" /></div></header>
+    <div className="app-main"><header className="topbar"><div className="topbar-left"><IconButton icon={Menu} label="打开导航" className="mobile-menu" onClick={() => setMobileOpen(true)} /><span>三人共学共同体</span><ChevronDown size={13} /><b>{pageTitles[page]}</b></div><div className="topbar-right"><IconButton icon={LogOut} label="退出登录" className="mobile-logout" onClick={logout} /><span className="term-chip">{group.term}</span><div className="notification-wrap"><IconButton icon={Bell} label="查看通知" onClick={() => setNotificationsOpen(!notificationsOpen)} />{user.role === 'STUDENT' && bootstrap.dashboard?.pendingRequests > 0 && <i className="notification-dot" />}{notificationsOpen && <div className="notification-panel"><div><h3>状态提醒</h3><Badge tone="soft">不推送排名</Badge></div>{user.role === 'STUDENT' ? <><button onClick={() => navigate('scores')}><ClipboardCheck size={18} /><span><b>成绩记录</b><small>提交即生效，全部变更可追溯</small></span></button><button onClick={() => navigate('upload')}><FileCheck2 size={18} /><span><b>试卷进度</b><small>AI 建议复核后才会更新成绩</small></span></button></> : <><button onClick={() => navigate('adminScores')}><ClipboardCheck size={18} /><span><b>成绩管理</b><small>学生提交即时生效，可查变更记录</small></span></button><button onClick={() => navigate('reviews')}><SparkleIcon /><span><b>判卷审核</b><small>低置信结果需重点复核</small></span></button></>}</div>}</div><Avatar user={user} size="sm" /></div></header>
       <main className="content-area" key={`${page}-${pageKey}`}>{content}</main>
       <nav className="mobile-bottom-nav">{nav.filter(item => !item.mobileHidden).slice(0, 4).map(item => <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => navigate(item.id)}><item.icon size={20} /><span>{item.label.replace('学习', '').replace('管理', '')}</span></button>)}<button onClick={() => setMobileOpen(true)}><Menu size={20} /><span>全部</span></button></nav>
     </div>
@@ -127,8 +125,8 @@ export default function App() {
       <div className="changelog-list">{changelog.unread.map((item, index) => <div className="changelog-item" key={`${item.id}-${index}`}>
         <span className="changelog-dot"><GitCommitVertical size={15} /></span>
         <div className="changelog-body">
-          <div className="changelog-meta"><Badge tone="soft">{date(item.committedAt)}</Badge><small>{item.id}</small></div>
-          <p>{item.message}</p>
+          <div className="changelog-meta"><Badge tone="soft">{date(item.committedAt)}</Badge><b>{item.title || item.message}</b></div>
+          {item.details?.length ? <ul className="changelog-details">{item.details.map((detail, detailIndex) => <li key={detailIndex}>{detail}</li>)}</ul> : null}
         </div>
       </div>)}</div>
     </Modal>}
