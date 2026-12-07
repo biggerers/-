@@ -1,4 +1,4 @@
-"""通过 SSH/SFTP 部署当前工程；凭据只从环境变量读取，不写入磁盘。"""
+"""通过 SSH/SFTP 部署当前工程；凭据优先读环境变量，缺失时读项目根 .env（已忽略提交）。"""
 import os
 import pathlib
 import posixpath
@@ -10,16 +10,34 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-HOST = os.environ.get('DEPLOY_HOST', '111.230.228.102')
-USER = os.environ.get('DEPLOY_USER', 'ubuntu')
-PASSWORD = os.environ.get('DEPLOY_PASSWORD')
-REMOTE_DIR = os.environ.get('DEPLOY_DIR', '/home/ubuntu/tongchuang-credit-system')
+
+def load_env_file(path):
+    values = {}
+    if not path.exists():
+        return values
+    for raw in path.read_text(encoding='utf-8').splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+ENV_FILE = load_env_file(ROOT / '.env')
+
+def env_value(key, default=None):
+    return os.environ.get(key) or ENV_FILE.get(key) or default
+
+HOST = env_value('DEPLOY_HOST', '111.230.228.102')
+USER = env_value('DEPLOY_USER', 'ubuntu')
+PASSWORD = env_value('DEPLOY_PASSWORD')
+REMOTE_DIR = env_value('DEPLOY_DIR', '/home/ubuntu/tongchuang-credit-system')
 EXCLUDED = {'node_modules', 'dist', 'data', '.git', '.deploy', '__pycache__'}
 
 
 def connect():
     if not PASSWORD:
-        raise RuntimeError('请通过 DEPLOY_PASSWORD 环境变量提供 SSH 密码')
+        raise RuntimeError('请在环境变量或项目根 .env 中提供 DEPLOY_PASSWORD')
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     client.connect(HOST, port=22, username=USER, password=PASSWORD, timeout=20)

@@ -113,7 +113,7 @@ npm run build
 docker compose up --build
 ```
 
-Docker 默认访问 `http://localhost:3005`（宿主机 3005 映射容器 3000），业务数据挂载到本机 `data/`。远端部署可使用 `scripts/remote_deploy.py`，SSH 密码仅通过 `DEPLOY_PASSWORD` 环境变量传入，不写入工程文件。
+Docker 默认访问 `http://localhost:3005`（宿主机 3005 映射容器 3000），业务数据挂载到本机 `data/`。远端部署可使用 `scripts/remote_deploy.py`，SSH 密码优先读 `DEPLOY_PASSWORD` 环境变量，未设置时自动读取项目根 `.env`；`.env` 已由 `.gitignore` 忽略，不会提交到仓库。
 
 ## AI 与生产部署边界
 
