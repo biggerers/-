@@ -211,7 +211,7 @@ test('PDF 试卷解析、切题和答案预填', { timeout: 20000 }, async t => 
   assert.equal(data.questions.every(item => item.subItemId && item.type && item.fullScore > 0), true);
 });
 
-test('首页必做任务与任务页待完成任务口径一致', async t => {
+test('首页必做任务排除已过期任务且保留未过期口径', async t => {
   const { base, app } = await startServer(t);
   const student = await login(base, 'wangsy', '1');
   const day = 86400000;
@@ -223,6 +223,7 @@ test('首页必做任务与任务页待完成任务口径一致', async t => {
   });
   app.locals.store.data.tasks.push(
     task('task_own_personal', { kind: 'PERSONAL', ownerId: 'user_wang', createdBy: 'user_wang', note: '自己的个人任务' }),
+    task('task_own_expired', { kind: 'PERSONAL', ownerId: 'user_wang', createdBy: 'user_wang', deadline: iso(-day), note: '自己已过期的个人任务' }),
     task('task_peer_active', { kind: 'PERSONAL', ownerId: 'user_zhang', createdBy: 'user_zhang', note: '同伴的个人任务' }),
     task('task_peer_expired', { kind: 'PERSONAL', ownerId: 'user_zhang', createdBy: 'user_zhang', deadline: iso(-day), note: '同伴已过期个人任务' }),
     task('task_public_expired', { deadline: iso(-day), note: '已过期公共任务' }),
@@ -239,6 +240,7 @@ test('首页必做任务与任务页待完成任务口径一致', async t => {
   assert.equal(taskPage.status, 200);
   const visibleIds = taskPage.body.data.map(item => item.id);
   assert.ok(visibleIds.includes('task_own_personal'));
+  assert.ok(visibleIds.includes('task_own_expired'));
   assert.ok(visibleIds.includes('task_peer_active'));
   assert.equal(visibleIds.includes('task_peer_expired'), false);
   assert.ok(visibleIds.includes('task_public_expired'));
@@ -249,8 +251,9 @@ test('首页必做任务与任务页待完成任务口径一致', async t => {
   const mustIds = dashboard.body.data.mustTasks.map(item => item.id);
   assert.ok(mustIds.includes('task_own_personal'), JSON.stringify(mustIds));
   assert.ok(mustIds.includes('task_peer_active'), JSON.stringify(mustIds));
-  assert.ok(mustIds.includes('task_public_expired'), JSON.stringify(mustIds));
   assert.ok(mustIds.includes('task_no_deadline'), JSON.stringify(mustIds));
+  assert.equal(mustIds.includes('task_own_expired'), false);
+  assert.equal(mustIds.includes('task_public_expired'), false);
   assert.equal(mustIds.includes('task_public_done'), false);
   assert.equal(mustIds.includes('task_peer_expired'), false);
 });

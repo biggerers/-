@@ -218,6 +218,7 @@ export function buildDashboard(data, userId) {
       };
     })
     .filter(task => task.percent < 100)
+    .filter(task => deadlineTime(task.deadline) >= Date.now())
     .sort((a, b) => deadlineTime(a.deadline) - deadlineTime(b.deadline));
   return {
     user: publicUser(user),
