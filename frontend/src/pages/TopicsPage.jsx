@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Circle, Layers, Pencil, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { api } from '../api.js';
-import { cn, date } from '../utils.js';
+import { cn, date, endOfDayIso } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, Field, Modal, PageLoading, ProgressBar, SectionHeader } from '../components/UI.jsx';
 import { progressStatus, taskStatusName } from './StudentPages.jsx';
 import { TaskImage } from './AdminTasksPage.jsx';
@@ -87,7 +87,7 @@ export default function TopicsPage({ bootstrap, notify }) {
     if (!draft.scopeAll && !draft.recipients.length) { notify('指定学生时请至少选择一人', 'error'); return; }
     setSavingTask(true);
     try {
-      await api(`/api/tasks/${detailTask.id}`, { method: 'PUT', body: { deadline: draft.deadline || '', note: draft.note, recipients: draft.scopeAll ? [] : draft.recipients } });
+      await api(`/api/tasks/${detailTask.id}`, { method: 'PUT', body: { deadline: draft.deadline ? endOfDayIso(draft.deadline) : '', note: draft.note, recipients: draft.scopeAll ? [] : draft.recipients } });
       setDetailId(null);
       await load();
       notify('任务已更新');

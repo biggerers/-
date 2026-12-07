@@ -6,6 +6,20 @@ export function publicUser(user) {
   return safe;
 }
 
+export function taskVisibleToUser(task, user) {
+  if (!user) return false;
+  if (user.role === 'ADMIN') return true;
+  if (user.role !== 'STUDENT') return false;
+  if ((task.kind || 'PUBLIC') === 'PERSONAL') return task.ownerId === user.id || !task.deadline || new Date(task.deadline) >= Date.now();
+  return !task.recipients?.length || task.recipients.includes(user.id);
+}
+
+export function taskProgressPercent(record) {
+  if (!record) return 0;
+  if (typeof record.percent === 'number') return record.percent;
+  return record.status === 'DONE' ? 100 : record.status === 'SUBMITTED' ? 50 : 0;
+}
+
 export function currentAssessment(data, userId, subjectId) {
   return data.assessments
     .filter(item => item.userId === userId && item.subjectId === subjectId && item.status === 'EFFECTIVE' && item.kind !== 'BASELINE')
@@ -177,24 +191,34 @@ export function buildDashboard(data, userId) {
       };
     });
   const actions = weeklyRows;
+  const deadlineTime = value => {
+    const time = value ? new Date(value).getTime() : NaN;
+    return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+  };
   const mustTasks = (data.tasks || [])
-    .filter(task => (task.kind || 'PUBLIC') === 'PUBLIC' && (!task.recipients?.length || task.recipients.includes(userId)) && task.deadline && new Date(task.deadline) >= new Date())
-    .sort((a, b) => new Date(a.deadline) - new Date(b.deadline))
+    .filter(task => taskVisibleToUser(task, { id: userId, role: 'STUDENT' }))
     .map(task => {
       const subject = data.subjects.find(item => item.id === task.subjectId);
       const myPercent = (data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === userId);
-      const percent = typeof myPercent?.percent === 'number' ? myPercent.percent : myPercent?.status === 'DONE' ? 100 : 0;
+      const percent = taskProgressPercent(myPercent);
+      const isPersonal = (task.kind || 'PUBLIC') === 'PERSONAL';
       return {
         id: task.id,
+        kind: task.kind || 'PUBLIC',
+        isPersonal,
+        ownerId: task.ownerId || null,
+        ownerName: task.ownerId ? data.users.find(item => item.id === task.ownerId)?.displayName || null : null,
         subjectName: subject?.name || '通用任务',
         subItemNames: (task.subItemIds || []).map(id => subject?.subItems.find(item => item.id === id)?.name).filter(Boolean),
         note: task.note || '',
-        deadline: task.deadline,
+        deadline: task.deadline || null,
         fileCount: task.files?.length || 0,
         percent,
         myStatus: percent === 0 ? 'PENDING' : percent >= 100 ? 'DONE' : 'DOING'
       };
-    });
+    })
+    .filter(task => task.percent < 100)
+    .sort((a, b) => deadlineTime(a.deadline) - deadlineTime(b.deadline));
   return {
     user: publicUser(user),
     group: data.group,

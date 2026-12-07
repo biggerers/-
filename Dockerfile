@@ -6,13 +6,14 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM node:22-alpine
-RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories && apk add --no-cache font-noto-cjk
 WORKDIR /app
+COPY server/fonts/NotoSansCJK-Regular.ttc /usr/share/fonts/noto/NotoSansCJK-Regular.ttc
+COPY server/fonts/NotoSansCJK-Bold.ttc /usr/share/fonts/noto/NotoSansCJK-Bold.ttc
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY server/ ./server/
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
-ENV NODE_ENV=production PORT=3000 PDF_FONT=/usr/share/fonts/otf/noto/NotoSansCJK-Regular.ttc
+ENV NODE_ENV=production PORT=3000 PDF_FONT=/usr/share/fonts/noto/NotoSansCJK-Regular.ttc
 EXPOSE 3000
 VOLUME ["/app/data"]
 CMD ["node", "server/index.js"]

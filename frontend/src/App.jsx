@@ -10,7 +10,7 @@ import AdminDashboard from './pages/AdminDashboard.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import SubjectsPage from './pages/SubjectsPage.jsx';
 import AdminScoresPage from './pages/AdminScoresPage.jsx';
-import ReviewsPage from './pages/ReviewsPage.jsx';
+
 import QuestionsPage from './pages/QuestionsPage.jsx';
 import AuditPage from './pages/AuditPage.jsx';
 import ChangelogPage from './pages/ChangelogPage.jsx';
@@ -36,8 +36,6 @@ const adminNav = [
   { id: 'points', label: '积分与计划', icon: Trophy, mobileHidden: true },
   { id: 'tasks', label: '任务发布', icon: ListChecks },
   { id: 'topics', label: '专题管理', icon: Layers },
-  { id: 'reviews', label: '判卷审核', icon: FileCheck2 },
-  { id: 'questions', label: '试题知识库', icon: LibraryBig },
   { id: 'audit', label: '审计日志', icon: History },
   { id: 'changelog', label: '更新日志', icon: GitCommitVertical, mobileHidden: true }
 ];
@@ -101,8 +99,6 @@ export default function App() {
     case 'adminScores': content = <AdminScoresPage {...common} />; break;
     case 'points': content = <PointsPage {...common} />; break;
     case 'tasks': content = <AdminTasksPage {...common} />; break;
-    case 'reviews': content = <ReviewsPage {...common} />; break;
-    case 'questions': content = <QuestionsPage {...common} />; break;
     case 'audit': content = <AuditPage {...common} />; break;
     case 'changelog': content = <ChangelogPage {...common} />; break;
     default: content = null;
@@ -116,7 +112,7 @@ export default function App() {
       <div className="sidebar-principle"><ShieldCheck size={18} /><div><b>进步，而非排名</b><p>只比较同口径数据<br />AI 建议必须人工复核</p></div></div>
       <div className="sidebar-user"><Avatar user={user} /><div><b>{user.displayName}</b><span>{user.role === 'ADMIN' ? '小组管理员' : '学生账号'}</span></div><IconButton icon={LogOut} label="退出登录" onClick={logout} /></div>
     </aside>
-    <div className="app-main"><header className="topbar"><div className="topbar-left"><IconButton icon={Menu} label="打开导航" className="mobile-menu" onClick={() => setMobileOpen(true)} /><span>三人共学共同体</span><ChevronDown size={13} /><b>{pageTitles[page]}</b></div><div className="topbar-right"><IconButton icon={LogOut} label="退出登录" className="mobile-logout" onClick={logout} /><span className="term-chip">{group.term}</span><div className="notification-wrap"><IconButton icon={Bell} label="查看通知" onClick={() => setNotificationsOpen(!notificationsOpen)} />{user.role === 'STUDENT' && bootstrap.dashboard?.pendingRequests > 0 && <i className="notification-dot" />}{notificationsOpen && <div className="notification-panel"><div><h3>状态提醒</h3><Badge tone="soft">不推送排名</Badge></div>{user.role === 'STUDENT' ? <><button onClick={() => navigate('scores')}><ClipboardCheck size={18} /><span><b>成绩记录</b><small>提交即生效，全部变更可追溯</small></span></button><button onClick={() => navigate('upload')}><FileCheck2 size={18} /><span><b>试卷进度</b><small>AI 建议复核后才会更新成绩</small></span></button></> : <><button onClick={() => navigate('adminScores')}><ClipboardCheck size={18} /><span><b>成绩管理</b><small>学生提交即时生效，可查变更记录</small></span></button><button onClick={() => navigate('reviews')}><SparkleIcon /><span><b>判卷审核</b><small>低置信结果需重点复核</small></span></button></>}</div>}</div><Avatar user={user} size="sm" /></div></header>
+    <div className="app-main"><header className="topbar"><div className="topbar-left"><IconButton icon={Menu} label="打开导航" className="mobile-menu" onClick={() => setMobileOpen(true)} /><span>三人共学共同体</span><ChevronDown size={13} /><b>{pageTitles[page]}</b></div><div className="topbar-right"><IconButton icon={LogOut} label="退出登录" className="mobile-logout" onClick={logout} /><span className="term-chip">{group.term}</span><div className="notification-wrap"><IconButton icon={Bell} label="查看通知" onClick={() => setNotificationsOpen(!notificationsOpen)} />{user.role === 'STUDENT' && bootstrap.dashboard?.pendingRequests > 0 && <i className="notification-dot" />}{notificationsOpen && <div className="notification-panel"><div><h3>状态提醒</h3><Badge tone="soft">不推送排名</Badge></div>{user.role === 'STUDENT' ? <><button onClick={() => navigate('scores')}><ClipboardCheck size={18} /><span><b>成绩记录</b><small>提交即生效，全部变更可追溯</small></span></button><button onClick={() => navigate('upload')}><FileCheck2 size={18} /><span><b>试卷进度</b><small>AI 建议复核后才会更新成绩</small></span></button></> : <><button onClick={() => navigate('adminScores')}><ClipboardCheck size={18} /><span><b>成绩管理</b><small>学生提交即时生效，可查变更记录</small></span></button><button onClick={() => navigate('changelog')}><SparkleIcon /><span><b>更新日志</b><small>查看系统版本变化</small></span></button></>}</div>}</div><Avatar user={user} size="sm" /></div></header>
       <main className="content-area" key={`${page}-${pageKey}`}>{content}</main>
       <nav className="mobile-bottom-nav">{nav.filter(item => !item.mobileHidden).slice(0, 4).map(item => <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => navigate(item.id)}><item.icon size={20} /><span>{item.label.replace('学习', '').replace('管理', '')}</span></button>)}<button onClick={() => setMobileOpen(true)}><Menu size={20} /><span>全部</span></button></nav>
     </div>

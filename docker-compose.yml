@@ -4,7 +4,7 @@ services:
     environment:
       PORT: 3000
       NODE_ENV: production
-      PDF_FONT: /usr/share/fonts/otf/noto/NotoSansCJK-Regular.ttc
+      PDF_FONT: /usr/share/fonts/noto/NotoSansCJK-Regular.ttc
     volumes:
       - ./data:/app/data
     container_name: tongchuang-credit

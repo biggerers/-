@@ -210,3 +210,47 @@ test('PDF 试卷解析、切题和答案预填', { timeout: 20000 }, async t => 
   assert.equal(data.questions[1].answer, '6');
   assert.equal(data.questions.every(item => item.subItemId && item.type && item.fullScore > 0), true);
 });
+
+test('首页必做任务与任务页待完成任务口径一致', async t => {
+  const { base, app } = await startServer(t);
+  const student = await login(base, 'wangsy', '1');
+  const day = 86400000;
+  const iso = offset => new Date(Date.now() + offset).toISOString();
+  const task = (id, overrides) => ({
+    id, kind: 'PUBLIC', ownerId: 'user_admin', subjectId: 'sub_math', topicId: null,
+    subItemIds: [], note: id, deadline: iso(day), recipients: ['user_wang'], files: [],
+    createdBy: 'user_admin', createdAt: iso(-day), ...overrides
+  });
+  app.locals.store.data.tasks.push(
+    task('task_own_personal', { kind: 'PERSONAL', ownerId: 'user_wang', createdBy: 'user_wang', note: '自己的个人任务' }),
+    task('task_peer_active', { kind: 'PERSONAL', ownerId: 'user_zhang', createdBy: 'user_zhang', note: '同伴的个人任务' }),
+    task('task_peer_expired', { kind: 'PERSONAL', ownerId: 'user_zhang', createdBy: 'user_zhang', deadline: iso(-day), note: '同伴已过期个人任务' }),
+    task('task_public_expired', { deadline: iso(-day), note: '已过期公共任务' }),
+    task('task_public_done', { note: '已完成公共任务' }),
+    task('task_no_deadline', { deadline: null, topicId: 'topic_demo', note: '专题任务' })
+  );
+  app.locals.store.data.taskStatuses ||= [];
+  app.locals.store.data.taskStatuses.push({
+    taskId: 'task_public_done', userId: 'user_wang', percent: 100, status: 'DONE',
+    updatedAt: iso(-day / 2), completedAt: iso(-day / 2)
+  });
+
+  const taskPage = await request(base, '/api/tasks', { token: student });
+  assert.equal(taskPage.status, 200);
+  const visibleIds = taskPage.body.data.map(item => item.id);
+  assert.ok(visibleIds.includes('task_own_personal'));
+  assert.ok(visibleIds.includes('task_peer_active'));
+  assert.equal(visibleIds.includes('task_peer_expired'), false);
+  assert.ok(visibleIds.includes('task_public_expired'));
+  assert.ok(visibleIds.includes('task_no_deadline'));
+
+  const dashboard = await request(base, '/api/dashboard', { token: student });
+  assert.equal(dashboard.status, 200);
+  const mustIds = dashboard.body.data.mustTasks.map(item => item.id);
+  assert.ok(mustIds.includes('task_own_personal'), JSON.stringify(mustIds));
+  assert.ok(mustIds.includes('task_peer_active'), JSON.stringify(mustIds));
+  assert.ok(mustIds.includes('task_public_expired'), JSON.stringify(mustIds));
+  assert.ok(mustIds.includes('task_no_deadline'), JSON.stringify(mustIds));
+  assert.equal(mustIds.includes('task_public_done'), false);
+  assert.equal(mustIds.includes('task_peer_expired'), false);
+});

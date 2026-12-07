@@ -2,7 +2,7 @@ import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Target, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, downloadFile, getToken } from '../api.js';
-import { cn, compressImage, date, difficultyName, percent, score, sourceName, statusName, today } from '../utils.js';
+import { cn, compressImage, date, difficultyName, endOfDayIso, percent, score, sourceName, statusName, today } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, ErrorState, Field, InlineLink, MetricCard, Modal, PageLoading, PlanImage, ProgressBar, SectionHeader, StatusBadge, SubjectIcon } from '../components/UI.jsx';
 import GapTrendCard from '../components/GapTrendCard.jsx';
 import ScoreLineCard from '../components/ScoreLineCard.jsx';
@@ -57,11 +57,11 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
       <article className="weekly-card card must-tasks-card">
         <div className="card-topline"><div><span className="eyebrow">MUST DO</span><h3>本周必做 · 任务区</h3></div><button className="text-button" onClick={() => navigate('task')}>进入任务页<ChevronRight size={15} /></button></div>
         {data.mustTasks?.length ? <div className="must-task-list">{data.mustTasks.map(task => <div className="must-task-row" key={task.id} onClick={() => navigate('task')}>
-          <b>{task.subjectName}</b>
-          <span className="must-task-sub">{task.subItemNames.length ? task.subItemNames.join('、') : '通用练习'}</span>
-          <Badge tone={new Date(task.deadline) < new Date() ? 'danger' : 'warning'}><Clock3 size={12} />{remainingLabel(task.deadline)}</Badge>
+          <b>{task.isPersonal ? `${task.ownerId === data.user.id ? '我' : task.ownerName || '同伴'}的个人任务` : task.subjectName}</b>
+          <span className="must-task-sub">{[task.isPersonal && task.subjectName !== '通用任务' ? task.subjectName : null, task.subItemNames.length ? task.subItemNames.join('、') : task.note || '通用练习'].filter(Boolean).join(' · ')}</span>
+          <Badge tone={!task.deadline ? 'soft' : new Date(task.deadline) < new Date() ? 'danger' : 'warning'}><Clock3 size={12} />{task.deadline ? remainingLabel(task.deadline) : '未设截止'}</Badge>
           <Badge tone={task.myStatus === 'DONE' ? 'success' : task.myStatus === 'PENDING' ? 'muted' : 'blue'}>{taskStatusName(task.myStatus)} · {task.percent}%</Badge>
-        </div>)}</div> : <EmptyState icon={ListChecks} title="暂无必做任务" description="老师发布任务后会出现在这里。" />}
+        </div>)}</div> : <EmptyState icon={ListChecks} title="暂无必做任务" description="公共任务或个人任务待完成时会显示在这里。" />}
       </article>
     </section>
 
@@ -339,7 +339,7 @@ export function TaskPage({ bootstrap, notify }) {
       const body = new FormData();
       if (pSubject) body.append('subjectId', pSubject);
       body.append('note', pNote);
-      if (pDeadline) body.append('deadline', new Date(pDeadline).toISOString());
+      if (pDeadline) body.append('deadline', endOfDayIso(pDeadline));
       const input = document.getElementById('personal-task-file-input');
       Array.from(input?.files || []).slice(0, 4).forEach(file => body.append('files', file));
       await api('/api/tasks', { method: 'POST', body });

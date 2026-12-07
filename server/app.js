@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Store, uid, now } from './store.js';
 import { validateScore, clampScore, distributeSubItemScores, round1 } from './domain.js';
-import { publicUser, currentAssessment, activeTarget, buildDashboard, availableQuestions, buildPeerComparison, adminOverview } from './services.js';
+import { publicUser, currentAssessment, activeTarget, buildDashboard, availableQuestions, buildPeerComparison, adminOverview, taskVisibleToUser as taskVisibleTo, taskProgressPercent as progressPercentOf } from './services.js';
 import { createPracticePdf } from './pdf.js';
 import { parsePaperPdf } from './paperParser.js';
 
@@ -302,11 +302,24 @@ export async function createApp(options = {}) {
     const assessmentId = uid('assessment');
     const subItemScores = normalizeSubItemScores(subject, req.body.subItemScores, Number(req.body.score));
     await store.transaction(data => {
+      const previous = data.assessments.filter(item => item.userId === req.user.id && item.subjectId === subject.id && item.status === 'EFFECTIVE' && item.kind !== 'BASELINE').sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))[0];
       data.scoreRequests.push({ id, userId: req.user.id, subjectId: subject.id, requestedScore: Number(req.body.score), subItemScores, source: text(req.body.source, 40) || 'STAGE_EXAM', occurredAt, comparisonGroup: text(req.body.comparisonGroup || req.body.source, 80) || 'STAGE_EXAM', note: text(req.body.note, 500), status: 'APPROVED', version: 1, createdAt: now(), reviewedAt: now(), reviewReason: '提交即生效' });
       data.assessments.push({ id: assessmentId, userId: req.user.id, subjectId: subject.id, subjectVersion: subject.version, score: Number(req.body.score), fullScore: subject.fullScore, subItemScores, source: text(req.body.source, 40) || 'STAGE_EXAM', kind: 'CURRENT', status: 'EFFECTIVE', occurredAt: new Date(occurredAt).toISOString(), createdAt: now(), comparisonGroup: text(req.body.comparisonGroup || req.body.source, 80) || 'STAGE_EXAM', note: text(req.body.note, 500), scoreRequestId: id });
-      addAudit(data, req.user.id, 'SCORE_POSTED', 'SCORE_REQUEST', id, '学生提交成绩，直接生效', null, { subjectId: subject.id, score: Number(req.body.score), assessmentId });
+      addAudit(data, req.user.id, 'SCORE_POSTED', 'SCORE_REQUEST', id, `学生提交成绩，直接生效${previous ? `（此前有效分 ${previous.score}）` : '（首条成绩）'}`, previous ? { score: previous.score, occurredAt: previous.occurredAt, source: previous.source } : null, { subjectId: subject.id, score: Number(req.body.score), occurredAt, assessmentId });
     });
     send(res, { ...store.data.scoreRequests.find(item => item.id === id), assessmentId }, 201);
+  }));
+  app.delete('/api/score-requests/:id', auth, adminOnly, asyncRoute(async (req, res) => {
+    const existing = store.data.scoreRequests.find(item => item.id === req.params.id);
+    if (!existing) fail(404, '成绩记录不存在', 'NOT_FOUND');
+    const linkedAssessments = (store.data.assessments || []).filter(item => item.scoreRequestId === existing.id);
+    await store.transaction(data => {
+      data.scoreRequests = data.scoreRequests.filter(item => item.id !== existing.id);
+      const assessmentIds = new Set(linkedAssessments.map(item => item.id));
+      data.assessments = (data.assessments || []).filter(item => !assessmentIds.has(item.id));
+      addAudit(data, req.user.id, 'SCORE_RECORD_DELETED', 'SCORE_REQUEST', existing.id, text(req.body?.reason, 300) || '管理员删除成绩记录', { user: existing.userId, subjectId: existing.subjectId, score: existing.requestedScore, occurredAt: existing.occurredAt, linkedAssessments: linkedAssessments.length }, null);
+    });
+    send(res, { id: existing.id, deleted: true, linkedAssessments: linkedAssessments.length });
   }));
   app.post('/api/score-requests/:id/withdraw', auth, asyncRoute(async (req, res) => {
     const request = store.data.scoreRequests.find(item => item.id === req.params.id);
@@ -623,17 +636,6 @@ export async function createApp(options = {}) {
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
     callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '仅支持 JPG、PNG、WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
   } });
-  const taskVisibleTo = (task, user) => {
-    if (user.role === 'ADMIN') return true;
-    if (user.role !== 'STUDENT') return false;
-    if (task.kind === 'PERSONAL') return true;
-    return !task.recipients?.length || task.recipients.includes(user.id);
-  };
-  const progressPercentOf = record => {
-    if (!record) return 0;
-    if (typeof record.percent === 'number') return record.percent;
-    return record.status === 'DONE' ? 100 : record.status === 'SUBMITTED' ? 50 : 0;
-  };
   const taskStudentsOf = task => store.data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE' && (task.kind === 'PERSONAL' ? user.id === task.ownerId : (!task.recipients?.length || task.recipients.includes(user.id))));
   const taskSummary = task => {
     const subject = store.data.subjects.find(item => item.id === task.subjectId);

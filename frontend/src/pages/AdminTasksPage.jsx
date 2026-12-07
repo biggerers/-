@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronRight, ListChecks, RefreshCw, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
-import { cn, date } from '../utils.js';
+import { cn, date, endOfDayIso } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, Field, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
 import TaskProgressList from '../components/TaskProgressList.jsx';
 
@@ -83,7 +83,7 @@ export default function AdminTasksPage({ bootstrap, notify }) {
     try {
       const body = new FormData();
       if (taskKind === 'PUBLIC') body.append('subjectId', subjectId);
-      if (deadline) body.append('deadline', new Date(deadline).toISOString());
+      if (deadline) body.append('deadline', endOfDayIso(deadline));
       if (taskKind === 'TOPIC') body.append('topicId', topicId);
       body.append('recipients', JSON.stringify(scopeAll ? [] : recipients));
       body.append('note', note);
@@ -155,20 +155,25 @@ export default function AdminTasksPage({ bootstrap, notify }) {
       </Fragment> : row;
     })}</tbody>
   </table></div>;
+  const groupMeta = { PUBLIC: { label: '公共任务', note: '面向全体或指定学生' }, TOPIC: { label: '专题任务', note: '挂靠专题、持续发布' }, PERSONAL: { label: '个人任务', note: '学生自建目标' } };
+  const taskGroups = list => ['PUBLIC', 'TOPIC', 'PERSONAL'].filter(kind => list.some(task => task.kind === kind)).map(kind => <Fragment key={kind}>
+    <div className="week-group-label"><b>{groupMeta[kind].label}（{list.filter(task => task.kind === kind).length}）</b><span>{groupMeta[kind].note}</span><i /></div>
+    {taskTable(list.filter(task => task.kind === kind))}
+  </Fragment>);
   return <div className="page-enter">
-    <div className="page-title-row"><div><h1>任务发布</h1><p>发布公共任务给全部或部分学生；本周任务在前，过期任务默认收起。</p></div><Badge tone="soft"><ListChecks size={14} />进行中 {activeTasks.length} · 过期 {expiredTasks.length}</Badge></div>
+    <div className="page-title-row"><div><h1>任务发布</h1><p>按公共、专题、个人任务分组展示；本周任务在前，过期任务默认收起。</p></div><Badge tone="soft"><ListChecks size={14} />进行中 {activeTasks.length} · 过期 {expiredTasks.length}</Badge></div>
     <div className="admin-tasks-stack">
       <section className="card">
-        <SectionHeader title="任务列表 · 进度总览" description="公共任务在前、个人任务在后；点「查看」看每位学生的完成比例。" action={<Button size="sm" variant="ghost" icon={RefreshCw} onClick={load}>刷新</Button>} />
+        <SectionHeader title="任务列表 · 进度总览" description="公共、专题、个人三类任务分组展示；点「查看」看每位学生的完成比例。" action={<Button size="sm" variant="ghost" icon={RefreshCw} onClick={load}>刷新</Button>} />
         {tasks === null ? <PageLoading /> : <>
           <div className="week-group-label"><b>本周 · 进行中（{activeTasks.length}）</b><i /></div>
-          {activeTasks.length ? taskTable(activeTasks) : <EmptyState icon={ListChecks} title="暂无进行中任务" description="在下方发布第一个公共任务。" />}
+          {activeTasks.length ? taskGroups(activeTasks) : <EmptyState icon={ListChecks} title="暂无进行中任务" description="在下方发布第一个公共任务。" />}
           {expiredTasks.length > 0 && <div className="week-group-label expired"><button type="button" className="expired-toggle" onClick={() => setShowExpired(current => !current)}>
             {showExpired ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             <b>已过期任务（{expiredTasks.length}）</b>
             <span>{showExpired ? '收起' : '展开查看'}</span>
           </button><i /></div>}
-          {showExpired && expiredTasks.length > 0 && taskTable(expiredTasks)}
+          {showExpired && expiredTasks.length > 0 && taskGroups(expiredTasks)}
         </>}
       </section>
       <section className="card">

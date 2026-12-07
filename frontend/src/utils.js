@@ -8,6 +8,7 @@ export const date = (value, withTime = false) => {
   return parsed.toLocaleDateString('zh-CN', withTime ? { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' } : { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai' });
 };
 export const today = () => new Date().toISOString().slice(0, 10);
+export const endOfDayIso = dateStr => dateStr ? new Date(`${dateStr}T23:59:59`).toISOString() : '';
 
 export async function compressImage(file, { maxEdge = 1600, quality = 0.78 } = {}) {
   if (!file || !file.type?.startsWith('image/')) return file;
