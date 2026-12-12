@@ -60,6 +60,7 @@ export class Store {
     }
     if (!this.data.migrations?.engagementCollections) {
       this.data.taskLikes ||= [];
+      this.data.taskCompletionLikes ||= [];
       this.data.books ||= [];
       this.data.bookLikes ||= [];
       this.data.bookComments ||= [];

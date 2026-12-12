@@ -915,6 +915,32 @@ export async function createApp(options = {}) {
     const likeCount = (store.data.taskLikes || []).filter(item => item.taskId === task.id).length;
     send(res, { id: task.id, likeCount, likedByMe });
   }));
+  app.post('/api/tasks/:id/completion-like', auth, asyncRoute(async (req, res) => {
+    if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴完成情况点赞', 'FORBIDDEN');
+    const task = store.data.tasks.find(item => item.id === req.params.id);
+    if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
+    const targetUserId = text(req.body.targetUserId, 40);
+    const target = store.data.users.find(user => user.id === targetUserId && user.role === 'STUDENT');
+    if (!target) fail(400, '请选择有效的点赞对象', 'INVALID_TARGET');
+    if (targetUserId === req.user.id) fail(400, '不能给自己的完成情况点赞', 'INVALID_TARGET');
+    const status = (store.data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
+    if (!status || progressPercentOf(status) < 100) fail(400, '只能给已完成的任务点赞', 'TASK_NOT_COMPLETED');
+    let likedByMe = false;
+    await store.transaction(data => {
+      data.taskCompletionLikes ||= [];
+      const index = data.taskCompletionLikes.findIndex(item => item.taskId === task.id && item.targetUserId === targetUserId && item.userId === req.user.id);
+      if (index >= 0) {
+        data.taskCompletionLikes.splice(index, 1);
+        addAudit(data, req.user.id, 'TASK_COMPLETION_LIKE_REMOVED', 'TASK', task.id, '撤回完成情况点赞', targetUserId, null);
+      } else {
+        data.taskCompletionLikes.push({ taskId: task.id, targetUserId, userId: req.user.id, createdAt: now() });
+        addAudit(data, req.user.id, 'TASK_COMPLETION_LIKE_ADDED', 'TASK', task.id, '给同伴完成情况点赞', targetUserId, null);
+      }
+      likedByMe = index < 0;
+    });
+    const likeCount = (store.data.taskCompletionLikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
+    send(res, { id: task.id, targetUserId, likeCount, likedByMe });
+  }));
   app.get('/api/tasks/:id/files/:fileIndex', auth, (req, res) => {
     const task = store.data.tasks.find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');

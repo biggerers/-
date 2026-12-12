@@ -162,10 +162,16 @@ export function buildWeeklyCompletion(data, userId) {
   const students = (data.users || []).filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE');
   const subjectNameOf = id => (data.subjects || []).find(subject => subject.id === id)?.name || null;
   const userNameOf = id => (data.users || []).find(user => user.id === id)?.displayName || null;
-  const visibleTasksOf = id => (data.tasks || []).filter(task => taskVisibleToUser(task, { id, role: 'STUDENT' }));
+  const topicNameOf = id => (data.topics || []).find(topic => topic.id === id)?.name || null;
   const inWeeklyScope = task => !task.deadline || shanghaiDateOf(task.deadline) >= weekStart;
-  const weeklyTasksOf = id => visibleTasksOf(id).filter(inWeeklyScope);
+  const weeklyTasksOf = studentId => {
+    const assignedTopics = (data.tasks || []).filter(task => (task.kind || 'PUBLIC') !== 'PERSONAL' && Boolean(task.topicId) && (!task.recipients?.length || task.recipients.includes(studentId)));
+    const ownPersonal = (data.tasks || []).filter(task => (task.kind || 'PUBLIC') === 'PERSONAL' && task.ownerId === studentId);
+    return [...assignedTopics, ...ownPersonal].filter(inWeeklyScope);
+  };
   const statusesOf = id => (data.taskStatuses || []).filter(record => record.userId === id);
+  const likesOf = taskId => (data.taskLikes || []).filter(record => record.taskId === taskId);
+  const completionLikesOf = (taskId, studentId) => (data.taskCompletionLikes || []).filter(record => record.taskId === taskId && record.targetUserId === studentId);
   const completedTasksOf = (id, weeklyTasks) => {
     const weeklyIds = new Set(weeklyTasks.map(task => task.id));
     return statusesOf(id).filter(record => {
@@ -173,6 +179,10 @@ export function buildWeeklyCompletion(data, userId) {
       return shanghaiDateOf(record.completedAt || record.updatedAt) >= weekStart;
     });
   };
+  const likedCountOf = (studentId, weeklyTasks) => weeklyTasks.reduce((sum, task) => {
+    const status = statusesOf(studentId).find(record => record.taskId === task.id);
+    return taskProgressPercent(status) >= 100 ? sum + completionLikesOf(task.id, studentId).length : sum;
+  }, 0);
   const taskRowsOf = (studentId, weeklyTasks) => {
     const statuses = statusesOf(studentId);
     return weeklyTasks.map(task => {
@@ -180,31 +190,49 @@ export function buildWeeklyCompletion(data, userId) {
       const percent = taskProgressPercent(status);
       const completedAt = status?.completedAt || status?.updatedAt || null;
       const completedThisWeek = percent >= 100 && Boolean(completedAt) && shanghaiDateOf(completedAt) >= weekStart;
+      const isPersonal = (task.kind || 'PUBLIC') === 'PERSONAL';
+      const likes = likesOf(task.id);
+      const completionLikes = completionLikesOf(task.id, studentId);
       return {
         id: task.id,
         title: task.note || subjectNameOf(task.subjectId) || '任务',
         subjectName: subjectNameOf(task.subjectId),
         note: task.note || '',
+        topicId: task.topicId || null,
+        topicName: task.topicId ? topicNameOf(task.topicId) : null,
+        kind: task.kind || 'PUBLIC',
+        isTopic: Boolean(task.topicId) && !isPersonal,
+        isPersonal,
+        ownerId: task.ownerId || null,
+        ownerName: isPersonal ? userNameOf(task.ownerId) : null,
+        recipientIds: task.recipients || [],
+        files: task.files || [],
         deadline: task.deadline || null,
         percent,
         status: percent >= 100 ? (completedThisWeek ? 'DONE' : 'DONE_BEFORE_WEEK') : percent > 0 ? 'SUBMITTED' : 'PENDING',
         completedAt,
         completedThisWeek,
-        isPersonal: task.kind === 'PERSONAL',
-        ownerName: task.ownerId ? userNameOf(task.ownerId) : null
+        likeCount: likes.length,
+        likedByMe: likes.some(record => record.userId === userId),
+        completionLikeCount: completionLikes.length,
+        completionLikedByMe: completionLikes.some(record => record.userId === userId)
       };
     }).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
   };
   const ranked = students.map(student => {
     const weeklyTasks = weeklyTasksOf(student.id);
     const completed = completedTasksOf(student.id, weeklyTasks);
+    const topicCount = weeklyTasks.filter(task => (task.kind || 'PUBLIC') !== 'PERSONAL' && Boolean(task.topicId)).length;
     return {
       userId: student.id,
       displayName: student.displayName,
       avatarColor: student.avatarColor,
       completedCount: completed.length,
       totalCount: weeklyTasks.length,
+      topicCount,
+      personalCount: weeklyTasks.length - topicCount,
       completionRate: weeklyTasks.length ? round1(completed.length / weeklyTasks.length * 100) : null,
+      likedCount: likedCountOf(student.id, weeklyTasks),
       completedTasks: completed.slice(0, 3).map(record => {
         const task = (data.tasks || []).find(item => item.id === record.taskId);
         return { id: record.taskId, title: task?.note || subjectNameOf(task?.subjectId) || '任务', completedAt: record.completedAt || record.updatedAt };
@@ -213,7 +241,7 @@ export function buildWeeklyCompletion(data, userId) {
     };
   }).sort((a, b) => b.completedCount - a.completedCount || (b.completionRate ?? 0) - (a.completionRate ?? 0) || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
   const leaderboard = ranked.map((item, index) => ({ ...item, rank: index + 1 }));
-  const mine = leaderboard.find(item => item.userId === userId) || { userId, completedCount: 0, totalCount: 0, completionRate: null, rank: leaderboard.length + 1, completedTasks: [], tasks: [] };
+  const mine = leaderboard.find(item => item.userId === userId) || { userId, completedCount: 0, totalCount: 0, topicCount: 0, personalCount: 0, completionRate: null, likedCount: 0, rank: leaderboard.length + 1, completedTasks: [], tasks: [] };
   const myStatuses = statusesOf(userId);
   const myWeeklyTasks = weeklyTasksOf(userId);
   const statusOf = taskId => myStatuses.find(record => record.taskId === taskId);

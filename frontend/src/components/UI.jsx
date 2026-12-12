@@ -4,6 +4,10 @@ import { X, LoaderCircle, Inbox, CheckCircle2, AlertCircle, BookOpen, Sigma, Lan
 import { cn, score, statusName, statusTone } from '../utils.js';
 import { getToken } from '../api.js';
 
+let overlayCount = 0;
+const lockBodyScroll = () => { overlayCount += 1; document.body.style.overflow = 'hidden'; };
+const unlockBodyScroll = () => { overlayCount = Math.max(0, overlayCount - 1); if (!overlayCount) document.body.style.overflow = ''; };
+
 export function Button({ children, variant = 'primary', size = 'md', loading = false, icon: Icon, className, ...props }) {
   return <button className={cn('button', `button-${variant}`, `button-${size}`, className)} disabled={loading || props.disabled} {...props}>
     {loading ? <LoaderCircle size={16} className="spin" /> : Icon ? <Icon size={16} /> : null}{children}
@@ -102,8 +106,8 @@ export function Modal({ title, description, children, onClose, width = '600px', 
   useEffect(() => {
     const handler = event => event.key === 'Escape' && onClose();
     document.addEventListener('keydown', handler);
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', handler); document.body.style.overflow = ''; };
+    lockBodyScroll();
+    return () => { document.removeEventListener('keydown', handler); unlockBodyScroll(); };
   }, [onClose]);
   return createPortal(<div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
     <section className="modal" style={{ maxWidth: width }} role="dialog" aria-modal="true" aria-label={title}>
@@ -111,6 +115,22 @@ export function Modal({ title, description, children, onClose, width = '600px', 
       <div className="modal-body">{children}</div>
       {footer && <footer className="modal-footer">{footer}</footer>}
     </section>
+  </div>, document.body);
+}
+
+export function Drawer({ title, description, children, onClose, footer, width = '560px' }) {
+  useEffect(() => {
+    const handler = event => event.key === 'Escape' && onClose();
+    document.addEventListener('keydown', handler);
+    lockBodyScroll();
+    return () => { document.removeEventListener('keydown', handler); unlockBodyScroll(); };
+  }, [onClose]);
+  return createPortal(<div className="drawer-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+    <aside className="drawer" style={{ maxWidth: width }} role="dialog" aria-modal="true" aria-label={title}>
+      <header className="drawer-header"><div><h2>{title}</h2>{description && <p>{description}</p>}</div><IconButton icon={X} label="关闭抽屉" onClick={onClose} /></header>
+      <div className="drawer-body">{children}</div>
+      {footer && <footer className="drawer-footer">{footer}</footer>}
+    </aside>
   </div>, document.body);
 }
 
