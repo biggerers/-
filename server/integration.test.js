@@ -314,6 +314,22 @@ test('体育板块：项目、成绩、比赛排名与个人项目权限', async
   assert.equal(overview.body.data.monthly.leaderboard.find(item => item.userId === 'user_wang').rank, 1);
   assert.ok(overview.body.data.monthly.activity.find(item => item.userId === 'user_wang').projectCount >= 1);
 
+  const refreshes = await request(base, '/api/sports/monthly-refreshes/user_wang?month=2026-12', { token: student });
+  assert.equal(refreshes.status, 200, JSON.stringify(refreshes.body));
+  const refreshRows = refreshes.body.data.records;
+  assert.equal(refreshes.body.data.month, '2026-12');
+  assert.equal(refreshes.body.data.user.id, 'user_wang');
+  assert.equal(refreshes.body.data.refreshCount, refreshRows.length);
+  assert.equal(refreshes.body.data.refreshCount, overview.body.data.monthly.mine.refreshCount);
+  assert.ok(refreshRows.every((item, index) => index === 0 || refreshRows[index - 1].occurredAt >= item.occurredAt), '刷新记录按日期倒序');
+  const ropeRefreshes = refreshRows.filter(item => item.projectId === projectId);
+  assert.deepEqual(ropeRefreshes.map(item => item.value), [130, 120, 100]);
+  assert.deepEqual(ropeRefreshes.map(item => item.previousBest), [120, 100, null]);
+  assert.deepEqual(ropeRefreshes.map(item => item.improvement), [10, 20, null]);
+  assert.equal(ropeRefreshes[0].source, 'COMPETITION');
+  assert.equal(ropeRefreshes[0].competitionName, '测试跳绳赛');
+  assert.equal(ropeRefreshes[2].note, '第一次');
+
   const highlightProject = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '测试亮点项目', unit: '次', higherIsBetter: true } });
   assert.equal(highlightProject.status, 201, JSON.stringify(highlightProject.body));
   const highlightId = highlightProject.body.data.id;
@@ -329,6 +345,13 @@ test('体育板块：项目、成绩、比赛排名与个人项目权限', async
   assert.equal(highlightLatest.rank, 2);
   assert.equal(highlightLatest.leader.userId, 'user_zhang');
 
+  const highlightRefreshes = await request(base, '/api/sports/monthly-refreshes/user_wang?month=2026-12', { token: student });
+  assert.equal(highlightRefreshes.status, 200, JSON.stringify(highlightRefreshes.body));
+  const highlightRows = highlightRefreshes.body.data.records.filter(item => item.projectId === highlightId);
+  assert.deepEqual(highlightRows.map(item => item.value), [160], '退步记录不计入刷新');
+  assert.equal(highlightRows[0].previousBest, null);
+  assert.equal(highlightRows[0].improvement, null);
+
   const personal = await request(base, '/api/sports/projects', { token: student, method: 'POST', body: { name: '我的平板支撑', unit: '秒', higherIsBetter: true } });
   assert.equal(personal.status, 201, JSON.stringify(personal.body));
   assert.equal(personal.body.data.ownerId, 'user_wang');
@@ -339,6 +362,23 @@ test('体育板块：项目、成绩、比赛排名与个人项目权限', async
   assert.equal(peerOverview.body.data.projects.some(item => item.id === personalId), false);
   const forbiddenRecord = await request(base, '/api/sports/records', { token: peer, method: 'POST', body: { projectId: personalId, value: 30, occurredAt: '2026-12-06' } });
   assert.equal(forbiddenRecord.status, 404);
+
+  const personalRecord = await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId: personalId, value: 45, occurredAt: '2026-12-11', note: '个人项目记录' } });
+  assert.equal(personalRecord.status, 201, JSON.stringify(personalRecord.body));
+  const ownRefreshes = await request(base, '/api/sports/monthly-refreshes/user_wang?month=2026-12', { token: student });
+  assert.equal(ownRefreshes.status, 200, JSON.stringify(ownRefreshes.body));
+  assert.ok(ownRefreshes.body.data.records.some(item => item.projectId === personalId));
+  const peerRefreshes = await request(base, '/api/sports/monthly-refreshes/user_wang?month=2026-12', { token: peer });
+  assert.equal(peerRefreshes.status, 200, JSON.stringify(peerRefreshes.body));
+  assert.equal(peerRefreshes.body.data.records.some(item => item.projectId === personalId), false, '同伴不可见他人的个人项目刷新记录');
+  const adminRefreshes = await request(base, '/api/sports/monthly-refreshes/user_wang?month=2026-12', { token: admin });
+  assert.equal(adminRefreshes.status, 200, JSON.stringify(adminRefreshes.body));
+  assert.equal(adminRefreshes.body.data.records.some(item => item.projectId === personalId), true);
+  const emptyMonth = await request(base, '/api/sports/monthly-refreshes/user_wang?month=2026-11', { token: student });
+  assert.equal(emptyMonth.status, 200, JSON.stringify(emptyMonth.body));
+  assert.equal(emptyMonth.body.data.records.length, 0);
+  const missingMember = await request(base, '/api/sports/monthly-refreshes/user_unknown', { token: student });
+  assert.equal(missingMember.status, 404);
 
   const adminOverview = await request(base, `/api/sports/overview?projectId=${projectId}&userId=user_wang`, { token: admin });
   assert.equal(adminOverview.status, 200, JSON.stringify(adminOverview.body));

@@ -848,3 +848,59 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
     students: user.role === 'ADMIN' ? activeStudents.map(publicUser) : []
   };
 }
+
+export function buildSportRefreshRecords(data, viewer, targetUserId, requestedMonth = null) {
+  const shanghaiDay = value => new Date(new Date(value).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const today = shanghaiDay(new Date());
+  const month = /^\d{4}-\d{2}$/.test(String(requestedMonth || '')) ? String(requestedMonth) : today.slice(0, 7);
+  const student = (data.users || []).find(item => item.id === targetUserId && item.role === 'STUDENT' && item.status === 'ACTIVE');
+  if (!student) return null;
+  const nameOf = id => (data.users || []).find(item => item.id === id)?.displayName || null;
+  const competitions = data.sportCompetitions || [];
+  const records = [];
+  (data.sportProjects || []).filter(project => sportProjectVisibleTo(project, viewer)).forEach(project => {
+    let best = null;
+    (data.sportRecords || [])
+      .filter(item => item.projectId === project.id && item.userId === student.id)
+      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.createdAt.localeCompare(b.createdAt))
+      .forEach(record => {
+        const value = Number(record.value);
+        if (!Number.isFinite(value)) return;
+        const improved = best == null || (project.higherIsBetter ? value > best : value < best);
+        if (!improved) return;
+        const previousBest = best;
+        best = value;
+        if (record.occurredAt.slice(0, 7) !== month || record.occurredAt > today) return;
+        const competition = competitions.find(item => item.id === record.competitionId);
+        records.push({
+          id: record.id,
+          userId: student.id,
+          userName: student.displayName,
+          avatarColor: student.avatarColor,
+          projectId: project.id,
+          projectName: project.name,
+          unit: project.unit || '',
+          higherIsBetter: Boolean(project.higherIsBetter),
+          value: round1(value),
+          previousBest: previousBest == null ? null : round1(previousBest),
+          improvement: previousBest == null ? null : round1(Math.abs(value - previousBest)),
+          occurredAt: record.occurredAt,
+          createdAt: record.createdAt,
+          source: record.source,
+          competitionId: record.competitionId || null,
+          competitionName: competition?.name || null,
+          note: record.note || '',
+          createdByName: nameOf(record.createdBy)
+        });
+      });
+  });
+  records.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt));
+  return {
+    month,
+    today,
+    user: publicUser(student),
+    refreshCount: records.length,
+    projectCount: new Set(records.map(item => item.projectId)).size,
+    records
+  };
+}

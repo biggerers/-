@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Store, uid, now } from './store.js';
 import { validateScore, clampScore, distributeSubItemScores, round1 } from './domain.js';
-import { publicUser, currentAssessment, activeTarget, buildDashboard, availableQuestions, buildPeerComparison, adminOverview, taskVisibleToUser as taskVisibleTo, taskProgressPercent as progressPercentOf, sportProjectVisibleTo, buildSportsOverview } from './services.js';
+import { publicUser, currentAssessment, activeTarget, buildDashboard, availableQuestions, buildPeerComparison, adminOverview, taskVisibleToUser as taskVisibleTo, taskProgressPercent as progressPercentOf, sportProjectVisibleTo, buildSportsOverview, buildSportRefreshRecords } from './services.js';
 import { defaultAvatarUrl } from './seed.js';
 import { createPracticePdf } from './pdf.js';
 import { parsePaperPdf } from './paperParser.js';
@@ -667,6 +667,11 @@ export async function createApp(options = {}) {
     const projectId = text(req.query.projectId || '', 40);
     const userId = req.user.role === 'ADMIN' ? text(req.query.userId || '', 40) : null;
     send(res, buildSportsOverview(store.data, req.user, projectId, userId));
+  });
+  app.get('/api/sports/monthly-refreshes/:userId', auth, (req, res) => {
+    const result = buildSportRefreshRecords(store.data, req.user, req.params.userId, text(req.query.month || '', 7));
+    if (!result) fail(404, '成员不存在或无权查看', 'NOT_FOUND');
+    send(res, result);
   });
   app.post('/api/sports/projects', auth, asyncRoute(async (req, res) => {
     const name = text(req.body.name, 40);

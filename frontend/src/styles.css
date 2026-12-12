@@ -166,16 +166,6 @@
 .task-table tr.owner-row td>div{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:#3c5465}
 /* 体育板块 */
 .sports-page{display:flex;flex-direction:column;gap:18px}
-.sport-project-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;flex-wrap:wrap}
-.sport-project-pills{display:flex;gap:8px;flex-wrap:wrap}
-.sport-pill{display:inline-flex;align-items:center;gap:4px;border:1px solid #dbe6e9;background:#fff;border-radius:999px;padding:3px 7px 3px 13px;font-size:12px;font-weight:700;color:#3c5465}
-.sport-pill:hover{border-color:#0b8f87}
-.sport-pill.active{background:#0b8f87;border-color:#0b8f87;color:#fff}
-.sport-pill-main{display:inline-flex;align-items:center;gap:6px;border:none;background:none;padding:4px 6px 4px 0;font:inherit;color:inherit;cursor:pointer}
-.sport-pill .icon-button{width:24px;height:24px;border-radius:50%;color:#7c8f9c}
-.sport-pill .icon-button:hover{background:rgba(11,143,135,.14);color:#0b8f87}
-.sport-pill.active .icon-button{color:rgba(255,255,255,.85)}
-.sport-pill.active .icon-button:hover{background:rgba(255,255,255,.18);color:#fff}
 .sport-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .sport-metric{padding:14px 16px;display:flex;flex-direction:column;gap:5px}
 .sport-metric span{font-size:10px;color:#7c8f9c;letter-spacing:.06em}
@@ -235,7 +225,7 @@
 .sport-weekly-card h3{margin:4px 0 0;font-size:15px;color:#173f5f}
 .sport-weekly-card small{font-size:10px;color:#9aa8b2}
 @media(max-width:1100px){.sport-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sport-main-grid,.sport-admin-grid,.sport-rank-grid{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:680px){.sport-metrics{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:1fr}.sport-best-summary{grid-template-columns:1fr}.sport-project-bar{align-items:flex-start}}
+@media(max-width:680px){.sport-metrics{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:1fr}.sport-best-summary{grid-template-columns:1fr}}
 /* 学生体育成长：分析总览与本月活跃 */
 .student-sports{gap:16px}
 .sport-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;background:linear-gradient(120deg,#173f5f 0%,#0b8f87 100%);color:#fff;border:none;overflow:hidden;position:relative}
@@ -243,16 +233,10 @@
 .sport-hero .eyebrow{color:rgba(255,255,255,.72)}
 .sport-hero h1{margin:6px 0 4px;color:#fff;font-size:26px}
 .sport-hero p{margin:0;color:rgba(255,255,255,.82);font-size:12px}
-.sport-hero-actions{display:flex;gap:8px;flex-wrap:wrap;position:relative;z-index:1}
-.sport-hero-actions .button-secondary{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
-.sport-hero-actions .button-secondary:hover{background:rgba(255,255,255,.24)}
-.sport-project-bar{display:flex;align-items:center;gap:12px;padding:12px 14px;flex-wrap:wrap}
-.sport-project-label{flex:0 0 auto;font-size:10px;letter-spacing:.08em;color:#7c8f9c;font-weight:800}
-.sport-analysis-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.sport-analysis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .sport-focus-card{padding:16px 18px;position:relative;overflow:hidden;min-height:180px}
 .sport-focus-card:after{content:"";position:absolute;width:130px;height:130px;border-radius:50%;right:-48px;bottom:-68px;background:rgba(11,143,135,.08)}
 .sport-focus-lead{border-top:3px solid #f6c445}
-.sport-focus-chase{border-top:3px solid #0b8f87}
 .sport-focus-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .sport-focus-icon{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:#f1f7f8;color:#0b8f87}
 .sport-focus-lead .sport-focus-icon{background:#fff5dc;color:#a17000}
@@ -262,6 +246,7 @@
 .sport-focus-card p{margin:0;font-size:11px;color:#6c8191;position:relative;z-index:1}
 .sport-focus-empty{margin-top:14px!important;color:#9aa8b2!important}
 .sport-medal-card,.sport-refresh-card{padding:16px;display:flex;flex-direction:column;gap:12px}
+.sport-refresh-card .card-topline{align-items:flex-start;gap:10px}
 .sport-medal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .sport-medal-chip{padding:10px 8px;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:2px;background:#f5f9fa}
 .sport-medal-chip>span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff}
@@ -282,10 +267,12 @@
 .sport-refresh-summary div{display:flex;flex-direction:column;gap:3px}
 .sport-refresh-summary span{font-size:11px;color:#3c5465}
 .sport-refresh-summary small{font-size:10px;color:#0b8f87}
-.sport-refresh-row{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;background:#f7fafb}
+.sport-refresh-row{width:100%;display:flex;align-items:center;gap:8px;padding:7px 8px;border:none;border-radius:10px;background:#f7fafb;font:inherit;text-align:left;cursor:pointer;transition:background .15s ease,transform .15s ease}
+.sport-refresh-row:hover{background:#eef8f7;transform:translateY(-1px)}
 .sport-refresh-row.self{background:#eef8f7;box-shadow:inset 0 0 0 1px #b9e3df}
 .sport-refresh-row b{flex:1;font-size:11px;color:#173f5f}
 .sport-refresh-row strong{font-size:11px;color:#0b8f87}
+.sport-refresh-row>svg{flex:none;color:#9aa8b2}
 .sport-activity-card{padding:10px 14px;display:flex;flex-direction:column;gap:8px}
 .sport-activity-person{border:1px solid #e7eef1;border-radius:14px;overflow:hidden}
 .sport-activity-person.self{border-color:#b9e3df;background:#f7fcfb}
@@ -311,8 +298,32 @@
 .sport-trend-metrics strong{font-size:19px;color:#173f5f}
 .sport-history{padding:16px}
 .sport-history-more{display:flex;justify-content:center;padding-top:10px}
-@media(max-width:1100px){.sport-analysis-grid{grid-template-columns:1fr}.sport-trend-panel{grid-template-columns:1fr}}
-@media(max-width:680px){.sport-hero{align-items:flex-start;flex-direction:column}.sport-hero-actions{width:100%}.sport-hero-actions .button{flex:1;justify-content:center}.sport-project-label{width:100%}.sport-medal-grid{gap:6px}.sport-activity-record{grid-template-columns:1fr auto;gap:4px 8px}.sport-activity-record time{grid-column:1}.sport-activity-record b{grid-column:1}.sport-activity-record strong{grid-column:2;grid-row:1}.sport-activity-record .badge{grid-column:2;grid-row:2;justify-self:end}}
+.sport-refresh-drawer-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.sport-refresh-drawer-summary>div{padding:10px 12px;border-radius:11px;background:#f5f9fa;display:flex;flex-direction:column;gap:4px}
+.sport-refresh-drawer-summary span{font-size:9px;color:#7c8f9c}
+.sport-refresh-drawer-summary strong{font-size:16px;color:#173f5f}
+.sport-refresh-drawer-list{display:flex;flex-direction:column;gap:8px}
+.sport-refresh-drawer-row{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e4ebee;border-radius:12px;background:#fff;font:inherit;text-align:left;cursor:pointer;transition:box-shadow .15s ease,transform .15s ease}
+.sport-refresh-drawer-row:hover{box-shadow:0 4px 14px #173f5f12;transform:translateY(-1px)}
+.sport-refresh-drawer-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sport-refresh-drawer-main b{font-size:12px;color:#173f5f}
+.sport-refresh-drawer-main small{font-size:10px;color:#9aa8b2}
+.sport-refresh-drawer-value{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.sport-refresh-drawer-value strong{font-size:14px;color:#0b8f87}
+.sport-refresh-drawer-row>svg{flex:none;color:#9aa8b2}
+.sport-refresh-detail{display:flex;flex-direction:column;gap:12px}
+.sport-refresh-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:#eef8f7}
+.sport-refresh-detail-head div{display:flex;flex-direction:column;gap:3px}
+.sport-refresh-detail-head span{font-size:9px;color:#7c8f9c}
+.sport-refresh-detail-head b{font-size:14px;color:#173f5f}
+.sport-refresh-detail-head strong{font-size:22px;color:#0b8f87}
+.sport-refresh-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+.sport-refresh-detail-grid>div{padding:10px 12px;border-radius:11px;background:#f5f9fa}
+.sport-refresh-detail-grid dt{font-size:9px;color:#7c8f9c;margin-bottom:4px}
+.sport-refresh-detail-grid dd{margin:0;font-size:12px;color:#173f5f;line-height:1.5;overflow-wrap:anywhere}
+.sport-refresh-detail-note{grid-column:1 / -1}
+@media(max-width:1100px){.sport-trend-panel{grid-template-columns:1fr}}
+@media(max-width:680px){.sport-hero{align-items:flex-start;flex-direction:column}.sport-medal-grid{gap:6px}.sport-activity-record{grid-template-columns:1fr auto;gap:4px 8px}.sport-activity-record time{grid-column:1}.sport-activity-record b{grid-column:1}.sport-activity-record strong{grid-column:2;grid-row:1}.sport-activity-record .badge{grid-column:2;grid-row:2;justify-self:end}.sport-refresh-detail-grid{grid-template-columns:1fr}}
 /* 总览首屏：本周排行榜、个人分析与期末倒计时 */
 .weekly-overview-grid{display:grid;grid-template-columns:minmax(360px,1.15fr) minmax(320px,.85fr);gap:16px;margin-bottom:18px}
 .weekly-leaderboard-card,.weekly-analysis-card{padding:16px}

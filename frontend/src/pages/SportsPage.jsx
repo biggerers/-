@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Award, CalendarDays, ChevronDown, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, Users } from 'lucide-react';
+import { Activity, ArrowLeft, Award, CalendarDays, ChevronDown, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, Trophy, Users } from 'lucide-react';
 import { api } from '../api.js';
 import { cn, date, formatSportValue, isTimeUnit, parseSportValue } from '../utils.js';
-import { Avatar, Badge, Button, EmptyState, ErrorState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
+import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
 
 const valueLabel = (value, unit) => formatSportValue(value, unit);
+const NEW_PROJECT_OPTION = '__new_project__';
 const inputValue = (value, unit) => isTimeUnit(unit) ? formatSportValue(value, unit) : String(value);
 const changeBadge = (change, higherIsBetter, unit) => {
   if (change == null) return <Badge tone="muted">暂无变化</Badge>;
@@ -50,10 +51,14 @@ export function SportsPage({ bootstrap, notify }) {
   const [projectForm, setProjectForm] = useState({ name: '', unit: '', higherIsBetter: true });
   const [showProject, setShowProject] = useState(false);
   const [showRecord, setShowRecord] = useState(false);
+  const [resumeRecord, setResumeRecord] = useState(false);
   const [showAllRecords, setShowAllRecords] = useState(false);
   const [expandedActivity, setExpandedActivity] = useState({});
-  const [editingProject, setEditingProject] = useState(null);
-  const [editDraft, setEditDraft] = useState({ name: '', unit: '', higherIsBetter: true });
+  const [refreshPerson, setRefreshPerson] = useState(null);
+  const [refreshRecords, setRefreshRecords] = useState([]);
+  const [refreshLoading, setRefreshLoading] = useState(false);
+  const [refreshError, setRefreshError] = useState('');
+  const [selectedRefreshRecord, setSelectedRefreshRecord] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -72,9 +77,42 @@ export function SportsPage({ bootstrap, notify }) {
     }
   }, [data?.projects, projectId, recordForm.projectId]);
 
+  const loadRefreshRecords = useCallback(async person => {
+    if (!person) return;
+    setRefreshLoading(true); setRefreshError('');
+    try {
+      const month = data?.monthly?.month;
+      const query = month ? `?month=${encodeURIComponent(month)}` : '';
+      const result = await api(`/api/sports/monthly-refreshes/${person.userId}${query}`);
+      setRefreshRecords(result.records || []);
+    } catch (err) { setRefreshError(err.message); }
+    finally { setRefreshLoading(false); }
+  }, [data?.monthly?.month]);
+  const openRefreshDrawer = person => {
+    setRefreshPerson(person);
+    setSelectedRefreshRecord(null);
+    setRefreshRecords([]);
+    loadRefreshRecords(person);
+  };
+  const closeRefreshDrawer = useCallback(() => {
+    setRefreshPerson(null);
+    setSelectedRefreshRecord(null);
+    setRefreshRecords([]);
+    setRefreshError('');
+  }, []);
+
   const openRecord = () => {
     setRecordForm(current => ({ ...current, projectId: projectId || data?.projects?.[0]?.id || '' }));
     setShowRecord(true);
+  };
+  const openProjectFromRecord = () => {
+    setResumeRecord(true);
+    setShowRecord(false);
+    setShowProject(true);
+  };
+  const closeProject = () => {
+    setShowProject(false);
+    if (resumeRecord) { setResumeRecord(false); setShowRecord(true); }
   };
   const toggleActivity = userId => setExpandedActivity(current => ({ ...current, [userId]: !current[userId] }));
 
@@ -108,46 +146,15 @@ export function SportsPage({ bootstrap, notify }) {
       setRecordForm(current => ({ ...current, projectId: project.id }));
       notify('个人体育项目已创建。');
       await load();
+      if (resumeRecord) { setResumeRecord(false); setShowRecord(true); }
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
   };
-  const openEdit = project => {
-    setEditingProject(project);
-    setEditDraft({ name: project.name, unit: project.unit || '', higherIsBetter: project.higherIsBetter !== false });
-  };
-  const saveEdit = async () => {
-    if (!editingProject || !editDraft.name.trim()) { notify('请填写项目名称', 'error'); return; }
-    setSaving(true);
-    try {
-      await api(`/api/sports/projects/${editingProject.id}`, { method: 'PUT', body: editDraft });
-      setEditingProject(null);
-      notify('体育项目已更新，排名口径同步生效。');
-      await load();
-    } catch (err) { notify(err.message, 'error'); }
-    finally { setSaving(false); }
-  };
-
-  const deleteProject = async project => {
-    if (!window.confirm(`删除「${project.name}」会一并删除该项目下的成绩记录和比赛，确定继续？`)) return;
-    setSaving(true);
-    try {
-      const result = await api(`/api/sports/projects/${project.id}`, { method: 'DELETE' });
-      if (projectId === project.id) {
-        setProjectId('');
-        setRecordForm(current => ({ ...current, projectId: '' }));
-      }
-      notify(`已删除项目，同时清理 ${result.records} 条成绩、${result.competitions} 场比赛。`);
-      await load();
-    } catch (err) { notify(err.message, 'error'); }
-    finally { setSaving(false); }
-  };
-
   if (loading && !data) return <PageLoading label="正在加载体育数据…" />;
   if (error && !data) return <ErrorState message={error} retry={load} />;
   const analysis = data?.analysis;
   const project = analysis?.project || data?.projects?.find(item => item.id === projectId) || null;
   const bestHighlight = data?.bestStrongholds?.[0] || null;
-  const latestHighlight = data?.latestRunnersUp?.[0] || null;
   const medalCounts = data?.competitionMedals?.counts || {};
   const medalItems = data?.competitionMedals?.items || [];
   const monthly = data?.monthly || {};
@@ -167,26 +174,9 @@ export function SportsPage({ bootstrap, notify }) {
   return <div className="page-enter sports-page student-sports">
     <section className="card sport-hero">
       <div><span className="eyebrow">SPORT GROWTH</span><h1>体育成长</h1><p>把每一次突破变成看得见的进步，也看见伙伴的追赶。</p></div>
-      <div className="sport-hero-actions">
-        <Button variant="secondary" icon={Plus} onClick={() => setShowProject(true)}>新建个人项目</Button>
-        {!!data?.projects?.length && <Button icon={Activity} onClick={openRecord}>添加新记录</Button>}
-      </div>
     </section>
 
     {!data?.projects?.length ? <div className="card"><EmptyState icon={Trophy} title="还没有体育项目" description="可以创建自己的项目，或等待管理员发布公共项目。" action={<Button icon={Plus} onClick={() => setShowProject(true)}>创建个人项目</Button>} /></div> : <>
-      <section className="card sport-project-bar">
-        <span className="sport-project-label">当前项目</span>
-        <div className="sport-project-pills">
-          {data.projects.map(item => <div key={item.id} className={cn('sport-pill', projectId === item.id && 'active')}>
-            <button className="sport-pill-main" onClick={() => setProjectId(item.id)}>
-              <span>{item.name}</span>{item.isPersonal && <Badge tone="blue">个人</Badge>}
-            </button>
-            {item.isPersonal && <IconButton icon={Pencil} label={`编辑${item.name}`} onClick={() => openEdit(item)} />}
-            {item.isPersonal && <IconButton icon={Trash2} label={`删除${item.name}`} onClick={() => deleteProject(item)} />}
-          </div>)}
-        </div>
-      </section>
-
       <SectionHeader title="分析总览" description="用排名、奖牌和刷新次数看清你与伙伴的竞争位置。" />
       <div className="sport-analysis-grid">
         <article className="card sport-focus-card sport-focus-lead">
@@ -197,16 +187,6 @@ export function SportsPage({ bootstrap, notify }) {
             <strong className="sport-focus-value">{valueLabel(bestHighlight.value, bestHighlight.unit)}</strong>
             <p>{bestHighlight.runnerUp ? `领先 ${bestHighlight.runnerUp.userName} ${differenceLabel(bestHighlight.value, bestHighlight.runnerUp.value, bestHighlight.unit) || ''}` : '你的个人最好成绩暂列第一'}</p>
           </> : <p className="sport-focus-empty">还没有项目的最好成绩排到第一，继续刷新纪录。</p>}
-        </article>
-
-        <article className="card sport-focus-card sport-focus-chase">
-          <div className="sport-focus-top"><span className="sport-focus-icon"><TrendingUp size={19} /></span><Badge tone="blue">最近成绩 · 第 2</Badge></div>
-          <span className="sport-focus-label">追赶项目</span>
-          <h3>{latestHighlight?.name || '暂无追赶项目'}</h3>
-          {latestHighlight ? <>
-            <strong className="sport-focus-value">{valueLabel(latestHighlight.value, latestHighlight.unit)}</strong>
-            <p>{latestHighlight.leader ? `距离 ${latestHighlight.leader.userName} 还差 ${differenceLabel(latestHighlight.value, latestHighlight.leader.value, latestHighlight.unit) || ''}` : `最近一次记录 · ${date(latestHighlight.occurredAt)}`}</p>
-          </> : <p className="sport-focus-empty">最近成绩还没有排到第 2，下一次记录就有机会反超。</p>}
         </article>
 
         <article className="card sport-medal-card">
@@ -226,18 +206,19 @@ export function SportsPage({ bootstrap, notify }) {
         </article>
 
         <article className="card sport-refresh-card">
-          <div className="card-topline"><div><span className="eyebrow">MONTHLY BEST</span><h3>{monthly.month ? `${Number(monthly.month.slice(5))}月` : '本月'}刷新纪录</h3></div><Activity size={18} /></div>
+          <div className="card-topline"><div><span className="eyebrow">MONTHLY BEST</span><h3>{monthly.month ? `${Number(monthly.month.slice(5))}月` : '本月'}刷新纪录</h3></div><Button size="sm" icon={Plus} onClick={openRecord}>添加新记录</Button></div>
           <div className="sport-refresh-summary">
             <strong>{monthly.mine?.refreshCount || 0}</strong>
             <div><span>次刷新个人最好成绩</span><small>{myMonthlyRank ? `伙伴榜第 ${myMonthlyRank} 名` : '暂未上榜'}</small></div>
           </div>
           <div className="sport-refresh-list">
-            {monthlyLeaderboard.length ? monthlyLeaderboard.slice(0, 5).map(item => <div key={item.userId} className={cn('sport-refresh-row', item.isSelf && 'self')}>
+            {monthlyLeaderboard.length ? monthlyLeaderboard.slice(0, 5).map(item => <button type="button" key={item.userId} className={cn('sport-refresh-row', item.isSelf && 'self')} onClick={() => openRefreshDrawer(item)} aria-label={`查看${item.displayName}的本月刷新记录`}>
               <span className={`sport-rank ${item.rank <= 3 ? `sport-rank-${item.rank}` : ''}`}>{item.rank}</span>
               <Avatar user={{ displayName: item.displayName, avatarColor: item.avatarColor }} size="sm" />
               <b>{item.displayName}{item.isSelf ? '（我）' : ''}</b>
               <strong>{item.refreshCount} 次</strong>
-            </div>) : <small className="sport-subtle">暂无伙伴刷新记录。</small>}
+              <ChevronRight size={15} />
+            </button>) : <small className="sport-subtle">暂无伙伴刷新记录。</small>}
           </div>
         </article>
       </div>
@@ -265,7 +246,7 @@ export function SportsPage({ bootstrap, notify }) {
         }) : <EmptyState icon={Users} title="本月还没有新记录" description="你和伙伴记录成绩后，会自动按人分组汇总在这里。" />}
       </section>
 
-      <SectionHeader title="项目趋势" description={`${project?.name || '当前项目'} · 最近 10 次个人成绩变化`} />
+      <SectionHeader title="项目趋势" description={`${project?.name || '暂无项目'} · 最近 10 次个人成绩变化`} />
       <section className="card sport-trend-panel">
         <div className="sport-trend-metrics">
           <div><span>最近成绩</span><strong>{valueLabel(analysis?.last, project?.unit)}</strong></div>
@@ -296,8 +277,14 @@ export function SportsPage({ bootstrap, notify }) {
     {showRecord && <Modal title="添加新记录" description="选择项目和日期，保存后排名、月度活跃与趋势会同步更新。" onClose={() => setShowRecord(false)} footer={<><Button variant="ghost" onClick={() => setShowRecord(false)}>取消</Button><Button type="submit" form="sport-record-form" icon={Save} loading={saving}>保存记录</Button></>}>
       <form id="sport-record-form" className="form-grid" onSubmit={submitRecord}>
         <Field label="体育项目" required>
-          <select value={recordForm.projectId} onChange={event => { const id = event.target.value; setRecordForm(current => ({ ...current, projectId: id, value: '' })); setProjectId(id); }}>
+          <select value={recordForm.projectId} onChange={event => {
+            const id = event.target.value;
+            if (id === NEW_PROJECT_OPTION) { openProjectFromRecord(); return; }
+            setRecordForm(current => ({ ...current, projectId: id, value: '' }));
+            setProjectId(id);
+          }}>
             {data.projects.map(item => <option key={item.id} value={item.id}>{item.name}{item.isPersonal ? '（个人）' : ''}</option>)}
+            <option value={NEW_PROJECT_OPTION}>＋ 新建项目</option>
           </select>
         </Field>
         <Field label={isTimeUnit(recordProject?.unit) ? '成绩（分秒）' : `成绩（${recordProject?.unit || '单位'}）`} required>
@@ -318,20 +305,59 @@ export function SportsPage({ bootstrap, notify }) {
         </Field>
       </form>
     </Modal>}
-    {showProject && <Modal title="创建个人体育项目" description="个人项目只有你自己可见，也可用于记录成绩。" onClose={() => setShowProject(false)} footer={<><Button variant="ghost" onClick={() => setShowProject(false)}>取消</Button><Button icon={Save} loading={saving} onClick={createProject}>创建</Button></>}>
+    {showProject && <Modal title="创建个人体育项目" description="个人项目只有你自己可见，也可用于记录成绩。" onClose={closeProject} footer={<><Button variant="ghost" onClick={closeProject}>取消</Button><Button icon={Save} loading={saving} onClick={createProject}>创建</Button></>}>
       <form className="form-grid" onSubmit={createProject}>
         <Field label="项目名称" required><input value={projectForm.name} onChange={event => setProjectForm(current => ({ ...current, name: event.target.value }))} placeholder="例如 平板支撑" maxLength={40} /></Field>
         <Field label="单位"><input value={projectForm.unit} onChange={event => setProjectForm(current => ({ ...current, unit: event.target.value }))} placeholder="秒 / 次 / 厘米" maxLength={12} /></Field>
         <Field label="成绩方向"><select value={projectForm.higherIsBetter ? 'high' : 'low'} onChange={event => setProjectForm(current => ({ ...current, higherIsBetter: event.target.value === 'high' }))}><option value="high">数值越高越好</option><option value="low">数值越低越好</option></select></Field>
       </form>
     </Modal>}
-    {editingProject && <Modal title={`编辑项目 · ${editingProject.name}`} description="修改成绩方向后，该项目的排名与趋势会按新口径重算。" onClose={() => setEditingProject(null)} footer={<><Button variant="ghost" onClick={() => setEditingProject(null)}>取消</Button><Button icon={Save} loading={saving} onClick={saveEdit}>保存修改</Button></>}>
-      <div className="form-grid">
-        <Field label="项目名称" required><input value={editDraft.name} onChange={event => setEditDraft(current => ({ ...current, name: event.target.value }))} maxLength={40} /></Field>
-        <Field label="单位"><input value={editDraft.unit} onChange={event => setEditDraft(current => ({ ...current, unit: event.target.value }))} placeholder="秒 / 次 / 厘米" maxLength={12} /></Field>
-        <Field label="成绩方向"><select value={editDraft.higherIsBetter ? 'high' : 'low'} onChange={event => setEditDraft(current => ({ ...current, higherIsBetter: event.target.value === 'high' }))}><option value="high">数值越高越好</option><option value="low">数值越低越好</option></select></Field>
-      </div>
-    </Modal>}
+    {refreshPerson && <Drawer
+      title={`${refreshPerson.displayName} · 本月刷新纪录`}
+      description={`${monthly.month ? `${Number(monthly.month.slice(5))}月` : '本月'} · 伙伴榜第 ${refreshPerson.rank} 名 · 点击记录查看详细信息`}
+      width="620px"
+      onClose={closeRefreshDrawer}
+      footer={<Button variant="secondary" onClick={closeRefreshDrawer}>关闭抽屉</Button>}
+    >
+      {refreshLoading ? <PageLoading label="正在加载刷新记录…" />
+        : refreshError ? <ErrorState message={refreshError} retry={() => loadRefreshRecords(refreshPerson)} />
+        : selectedRefreshRecord ? <div className="sport-refresh-detail">
+          <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setSelectedRefreshRecord(null)}>返回刷新记录</Button>
+          <div className="sport-refresh-detail-head">
+            <div><span>刷新成绩</span><b>{selectedRefreshRecord.projectName}</b></div>
+            <strong>{valueLabel(selectedRefreshRecord.value, selectedRefreshRecord.unit)}</strong>
+          </div>
+          <dl className="sport-refresh-detail-grid">
+            <div><dt>刷新前最好</dt><dd>{selectedRefreshRecord.previousBest == null ? '首次记录' : valueLabel(selectedRefreshRecord.previousBest, selectedRefreshRecord.unit)}</dd></div>
+            <div><dt>提升幅度</dt><dd>{selectedRefreshRecord.improvement == null ? '—' : valueLabel(selectedRefreshRecord.improvement, selectedRefreshRecord.unit)}</dd></div>
+            <div><dt>记录日期</dt><dd>{date(selectedRefreshRecord.occurredAt)}</dd></div>
+            <div><dt>成绩来源</dt><dd>{selectedRefreshRecord.source === 'COMPETITION' ? selectedRefreshRecord.competitionName || '比赛' : '个人记录'}</dd></div>
+            <div><dt>录入时间</dt><dd>{date(selectedRefreshRecord.createdAt, true)}</dd></div>
+            <div><dt>录入人</dt><dd>{selectedRefreshRecord.createdByName || '—'}</dd></div>
+            <div className="sport-refresh-detail-note"><dt>备注</dt><dd>{selectedRefreshRecord.note || '—'}</dd></div>
+          </dl>
+        </div>
+        : <>
+          <div className="sport-refresh-drawer-summary">
+            <div><span>刷新次数</span><strong>{refreshRecords.length}</strong></div>
+            <div><span>涉及项目</span><strong>{new Set(refreshRecords.map(item => item.projectId)).size}</strong></div>
+            <div><span>本月排名</span><strong>第 {refreshPerson.rank} 名</strong></div>
+          </div>
+          {refreshRecords.length ? <div className="sport-refresh-drawer-list">
+            {refreshRecords.map(record => <button type="button" key={record.id} className="sport-refresh-drawer-row" onClick={() => setSelectedRefreshRecord(record)} aria-label={`查看${record.projectName}${date(record.occurredAt)}的刷新记录详情`}>
+              <div className="sport-refresh-drawer-main">
+                <b>{record.projectName}</b>
+                <small>{date(record.occurredAt)} · {record.source === 'COMPETITION' ? record.competitionName || '比赛' : '个人记录'}</small>
+              </div>
+              <div className="sport-refresh-drawer-value">
+                <strong>{valueLabel(record.value, record.unit)}</strong>
+                <Badge tone={record.previousBest == null ? 'blue' : 'success'}>{record.previousBest == null ? '首次记录' : `${isTimeUnit(record.unit) ? '用时减少' : '提升'} ${valueLabel(record.improvement, record.unit)}`}</Badge>
+              </div>
+              <ChevronRight size={16} />
+            </button>)}
+          </div> : <EmptyState icon={Activity} title="本月还没有刷新纪录" description="该成员本月还没有刷新个人最好成绩。" />}
+        </>}
+    </Drawer>}
   </div>;
 }
 
