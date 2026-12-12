@@ -51,6 +51,8 @@ function SubjectRateRing({ value, color }) {
 
 export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) {
   const [data, setData] = useState(bootstrap.dashboard); const [loading, setLoading] = useState(!bootstrap.dashboard); const [error, setError] = useState('');
+  const [expandedLeader, setExpandedLeader] = useState('');
+  const toggleLeader = userId => setExpandedLeader(current => current === userId ? '' : userId);
   const load = useCallback(async () => { setLoading(true); setError(''); try { setData(await api('/api/dashboard')); } catch (err) { setError(err.message); } finally { setLoading(false); } }, []);
   useEffect(() => { load(); }, [load]);
   if (loading && !data) return <PageLoading />;
@@ -64,11 +66,23 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
     <div className="welcome-row"><div><p className="welcome-kicker">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })} · {data.group.term}</p><h1>{greeting}，{firstName} <span>。</span></h1><p>不和别人比快慢，只专注今天比昨天更进一步。</p></div><Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>刷新数据</Button></div>
     {weekly && countdown && <section className="weekly-overview-grid">
       <article className="card weekly-leaderboard-card">
-        <div className="card-topline"><div><span className="eyebrow">THIS WEEK</span><h3>本周完成情况排行榜</h3><p>按本周完成的任务数统计 · {weekly.weekStart} 起</p></div><Badge tone="soft"><Trophy size={13} />共 {weekly.leaderboard.length} 人</Badge></div>
-        <div className="weekly-leaderboard-list">{weekly.leaderboard.map(item => <div key={item.userId} className={cn('weekly-leader-row', item.userId === data.user.id && 'self')}>
+        <div className="card-topline"><div><span className="eyebrow">THIS WEEK</span><h3>本周任务完成排行榜</h3><p>按本周完成的任务数统计 · {weekly.weekStart} 起</p></div><Badge tone="soft"><Trophy size={13} />共 {weekly.leaderboard.length} 人</Badge></div>
+        <div className="weekly-leaderboard-list">{weekly.leaderboard.map(item => <div
+          key={item.userId}
+          className={cn('weekly-leader-row', item.userId === data.user.id && 'self', expandedLeader === item.userId && 'expanded')}
+          role="button"
+          tabIndex={0}
+          aria-expanded={expandedLeader === item.userId}
+          onClick={() => toggleLeader(item.userId)}
+          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleLeader(item.userId); } }}
+        >
           <span className={cn('weekly-rank', item.rank <= 3 && `rank-${item.rank}`)}>{item.rank}</span>
           <Avatar user={item} size="sm" />
-          <div className="weekly-leader-name"><b>{item.displayName}{item.userId === data.user.id ? '（我）' : ''}</b><small>{item.completedTasks.length ? item.completedTasks.map(task => task.title).join('、') : '本周还没有完成任务'}</small></div>
+          <div className="weekly-leader-name">
+            <b>{item.displayName}{item.userId === data.user.id ? '（我）' : ''}</b>
+            <small className="weekly-leader-tasks">{item.completedTasks.length ? item.completedTasks.map(task => task.title).join('、') : '本周还没有完成任务'}</small>
+            <span className="weekly-leader-hint"><ChevronDown size={12} />{expandedLeader === item.userId ? '收起具体事项' : '查看具体事项'}</span>
+          </div>
           <strong>{item.completedCount} <small>项</small></strong>
         </div>)}</div>
       </article>

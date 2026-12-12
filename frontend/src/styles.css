@@ -349,3 +349,13 @@
   .subject-rate-ring>span{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;font-weight:800;color:var(--navy)}
   .subject-compact-update{flex:none;padding:0 10px;height:30px;font-size:10px}
 }
+/* 移动端本周任务完成排行榜：默认收起具体事项 */
+.weekly-leader-hint{display:none}
+@media(max-width:640px){
+  .weekly-leader-row{cursor:pointer}
+  .weekly-leader-name .weekly-leader-tasks{display:none}
+  .weekly-leader-row.expanded .weekly-leader-name .weekly-leader-tasks{display:block;white-space:normal;line-height:1.6;margin-top:4px;word-break:break-word}
+  .weekly-leader-hint{display:inline-flex;align-items:center;gap:3px;margin-top:3px;font-size:9px;color:var(--teal)}
+  .weekly-leader-hint svg{transition:transform .2s ease}
+  .weekly-leader-row.expanded .weekly-leader-hint svg{transform:rotate(180deg)}
+}
