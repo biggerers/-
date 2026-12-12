@@ -375,3 +375,23 @@
   .welcome-countdown span{font-size:9px}
   .welcome-countdown strong{font-size:12px}
 }
+/* 学习总览：仅保留本周任务完成排行榜 */
+.weekly-leaderboard-section{margin-bottom:18px}
+.dashboard-page .hero-grid{grid-template-columns:1fr}
+.weekly-leader-row{cursor:pointer}
+.weekly-leader-stats{display:flex;flex-direction:column;align-items:flex-end;flex:none;gap:2px}
+.weekly-leader-stats strong{font-size:16px;color:#0b8f87;white-space:nowrap}
+.weekly-leader-stats small{font-size:9px;color:#9aa8b2}
+.weekly-task-modal-list{display:flex;flex-direction:column;gap:8px}
+.weekly-task-modal-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#f6f9fa}
+.weekly-task-modal-row.done{background:#eef8f7}
+.weekly-task-modal-main{flex:1;min-width:0}
+.weekly-task-modal-main b{display:block;font-size:12px;color:#173f5f}
+.weekly-task-modal-main small{display:block;margin-top:3px;font-size:10px;color:#8a99a5;line-height:1.5}
+.weekly-task-modal-row>strong{font-size:13px;color:#0b8f87;white-space:nowrap}
+.weekly-task-modal-note{display:flex;gap:6px;align-items:flex-start;margin:12px 0 0;font-size:10px;color:#7c8f9c;line-height:1.6}
+@media(max-width:640px){
+  .weekly-leader-stats strong{font-size:14px}
+  .weekly-task-modal-row{flex-wrap:wrap}
+  .weekly-task-modal-row>strong{margin-left:auto}
+}

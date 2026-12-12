@@ -51,8 +51,7 @@ function SubjectRateRing({ value, color }) {
 
 export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) {
   const [data, setData] = useState(bootstrap.dashboard); const [loading, setLoading] = useState(!bootstrap.dashboard); const [error, setError] = useState('');
-  const [expandedLeader, setExpandedLeader] = useState('');
-  const toggleLeader = userId => setExpandedLeader(current => current === userId ? '' : userId);
+  const [selectedLeader, setSelectedLeader] = useState(null);
   const load = useCallback(async () => { setLoading(true); setError(''); try { setData(await api('/api/dashboard')); } catch (err) { setError(err.message); } finally { setLoading(false); } }, []);
   useEffect(() => { load(); }, [load]);
   if (loading && !data) return <PageLoading />;
@@ -69,34 +68,25 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
         <Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>刷新数据</Button>
       </div>
     </div>
-    {weekly && countdown && <section className="weekly-overview-grid">
+    {weekly && countdown && <section className="weekly-leaderboard-section">
       <article className="card weekly-leaderboard-card">
-        <div className="card-topline"><div><span className="eyebrow">THIS WEEK</span><h3>本周任务完成排行榜</h3><p>按本周完成的任务数统计 · {weekly.weekStart} 起</p></div><Badge tone="soft"><Trophy size={13} />共 {weekly.leaderboard.length} 人</Badge></div>
+        <div className="card-topline"><div><span className="eyebrow">THIS WEEK</span><h3>本周任务完成排行榜</h3><p>按本周完成任务数统计 · {weekly.weekStart} 起 · 截止早于本周的任务不计入</p></div><Badge tone="soft"><Trophy size={13} />共 {weekly.leaderboard.length} 人</Badge></div>
         <div className="weekly-leaderboard-list">{weekly.leaderboard.map(item => <div
           key={item.userId}
-          className={cn('weekly-leader-row', item.userId === data.user.id && 'self', expandedLeader === item.userId && 'expanded')}
+          className={cn('weekly-leader-row', item.userId === data.user.id && 'self')}
           role="button"
           tabIndex={0}
-          aria-expanded={expandedLeader === item.userId}
-          onClick={() => toggleLeader(item.userId)}
-          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleLeader(item.userId); } }}
+          onClick={() => setSelectedLeader(item)}
+          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedLeader(item); } }}
         >
           <span className={cn('weekly-rank', item.rank <= 3 && `rank-${item.rank}`)}>{item.rank}</span>
           <Avatar user={item} size="sm" />
           <div className="weekly-leader-name">
             <b>{item.displayName}{item.userId === data.user.id ? '（我）' : ''}</b>
-            <small className="weekly-leader-tasks">{item.completedTasks.length ? item.completedTasks.map(task => task.title).join('、') : '本周还没有完成任务'}</small>
-            <span className="weekly-leader-hint"><ChevronDown size={12} />{expandedLeader === item.userId ? '收起具体事项' : '查看具体事项'}</span>
+            <small className="weekly-leader-metrics">共 {item.totalCount} 项 · 完成 {item.completedCount} 项</small>
           </div>
-          <strong>{item.completedCount} <small>项</small></strong>
+          <div className="weekly-leader-stats"><strong>{percent(item.completionRate)}</strong><small>完成率</small></div>
         </div>)}</div>
-      </article>
-      <article className="card weekly-analysis-card">
-        <div className="card-topline"><div><span className="eyebrow">MY WEEK</span><h3>我的本周完成分析</h3></div><Badge tone={weekly.mine.rank === 1 ? 'success' : 'soft'}>第 {weekly.mine.rank} 名</Badge></div>
-        <div className="weekly-mine-metrics"><div><span>本周完成</span><strong>{weekly.mine.completedCount}</strong><small>项任务</small></div><div><span>待完成</span><strong>{weekly.mine.pendingCount}</strong><small>项任务</small></div><div><span>已超期</span><strong>{weekly.mine.overdueCount}</strong><small>项任务</small></div></div>
-        <div className="weekly-rate"><span>本周任务完成率</span><b>{percent(weekly.mine.completionRate)}</b></div>
-        <ProgressBar value={weekly.mine.completionRate ?? 0} color="#0b8f87" />
-        <p className="weekly-analysis-note"><Info size={13} />完成率按“本周已完成 ÷（本周已完成 + 当前待完成）”计算，过期未完成任务仍计入待完成。</p>
       </article>
     </section>}
     <section className="hero-grid">
@@ -104,15 +94,6 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
         <div className="hero-decoration" /><div className="hero-label"><Target size={16} />我的期末目标地图<Badge tone="glass">第 14 周</Badge></div>
         <div className="hero-main"><ProgressRing value={data.summary.displayRate} tone={data.killLine?.ahead == null ? null : data.killLine.ahead ? 'ahead' : 'behind'} note={data.killLine?.ahead == null ? undefined : data.killLine.ahead ? '总目标达成 · 领先计划' : '总目标达成 · 正在被斩杀'} /><div className="hero-score"><span>当前总分 <i>口径：已录入 {data.subjects.length} 科</i></span><div><strong>{score(data.summary.current)}</strong><small>/ {score(data.summary.target)} 目标分</small></div><p>期中基准 {score(data.summary.baseline)} 分 <span>·</span> 距目标还差 <b>{score(data.summary.gap)}</b> 分</p></div></div>
         <div className="hero-footer"><div><span>较期中已提升</span><strong>{data.summary.current == null ? '—' : `+${score(Math.max(0, data.summary.current - data.summary.baseline))}`} 分</strong></div><div><span>目标差距</span><strong>{score(data.summary.gap)} 分</strong></div><button onClick={() => navigate('scores')}>查看目标明细<ArrowUpRight size={16} /></button></div>
-      </article>
-      <article className="weekly-card card must-tasks-card">
-        <div className="card-topline"><div><span className="eyebrow">MUST DO</span><h3>本周必做 · 任务区</h3></div><button className="text-button" onClick={() => navigate('task')}>进入任务页<ChevronRight size={15} /></button></div>
-        {data.mustTasks?.length ? <div className="must-task-list">{data.mustTasks.map(task => <div className="must-task-row" key={task.id} onClick={() => navigate('task')}>
-          <b>{task.isPersonal ? `${task.ownerId === data.user.id ? '我' : task.ownerName || '同伴'}的个人任务` : task.subjectName}</b>
-          <span className="must-task-sub">{[task.isPersonal && task.subjectName !== '通用任务' ? task.subjectName : null, task.subItemNames.length ? task.subItemNames.join('、') : task.note || '通用练习'].filter(Boolean).join(' · ')}</span>
-          <Badge tone={!task.deadline ? 'soft' : new Date(task.deadline) < new Date() ? 'danger' : 'warning'}><Clock3 size={12} />{task.deadline ? remainingLabel(task.deadline) : '未设截止'}</Badge>
-          <Badge tone={task.myStatus === 'DONE' ? 'success' : task.myStatus === 'PENDING' ? 'muted' : 'blue'}>{taskStatusName(task.myStatus)} · {task.percent}%</Badge>
-        </div>)}</div> : <EmptyState icon={ListChecks} title="暂无必做任务" description="公共任务或个人任务待完成时会显示在这里。" />}
       </article>
     </section>
 
@@ -151,6 +132,28 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
         </div>
       </article>)}
     </section>
+
+    {selectedLeader && <Modal
+      title={`${selectedLeader.displayName} · 本周任务`}
+      description={`${weekly.weekStart} 起 · 共 ${selectedLeader.totalCount} 项 · 完成 ${selectedLeader.completedCount} 项 · 完成率 ${percent(selectedLeader.completionRate)}`}
+      width="720px"
+      onClose={() => setSelectedLeader(null)}
+      footer={<Button variant="secondary" onClick={() => setSelectedLeader(null)}>关闭</Button>}
+    >
+      {selectedLeader.tasks?.length ? <div className="weekly-task-modal-list">
+        {selectedLeader.tasks.map(task => <div key={task.id} className={cn('weekly-task-modal-row', task.completedThisWeek && 'done')}>
+          <div className="weekly-task-modal-main">
+            <b>{task.title}</b>
+            <small>{[task.subjectName, task.isPersonal ? `${task.ownerName || '成员'}的个人任务` : '公共任务', task.deadline ? `截止 ${date(task.deadline)}` : '无截止时间'].filter(Boolean).join(' · ')}</small>
+          </div>
+          <Badge tone={task.status === 'DONE' ? 'success' : task.status === 'DONE_BEFORE_WEEK' ? 'muted' : task.status === 'SUBMITTED' ? 'blue' : 'soft'}>
+            {task.status === 'DONE_BEFORE_WEEK' ? '本周前已完成' : taskStatusName(task.status)}
+          </Badge>
+          <strong>{task.percent}%</strong>
+        </div>)}
+      </div> : <EmptyState icon={ListChecks} title="本周没有任务" description="该成员当前没有计入本周统计的任务。" />}
+      <p className="weekly-task-modal-note"><Info size={13} />完成率 = 本周完成任务数 ÷ 本周任务总数；截止时间早于 {weekly.weekStart} 的任务不计入。</p>
+    </Modal>}
 
     <p className="data-footnote"><Info size={13} />数据更新于 {date(data.generatedAt, true)} · 当前成绩仅取已生效记录，AI 建议不会自动入账。</p>
   </div>;

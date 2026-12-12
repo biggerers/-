@@ -483,9 +483,25 @@ test('期末倒计时、本周完成榜与任务点赞', async t => {
   const completedDashboard = await request(base, '/api/dashboard', { token: student });
   const weekly = completedDashboard.body.data.weeklyCompletion;
   assert.equal(weekly.mine.completedCount, 1);
+  assert.equal(weekly.mine.totalCount, 1);
+  assert.equal(weekly.mine.completionRate, 100);
   assert.equal(weekly.leaderboard[0].userId, 'user_wang');
   assert.equal(weekly.leaderboard[0].rank, 1);
   assert.match(weekly.mine.completedTasks[0].title, /整理错题/);
+  assert.equal(weekly.mine.tasks.length, 1);
+
+  const expiredBody = new FormData();
+  expiredBody.append('note', '上周截止：不应计入本周');
+  expiredBody.append('deadline', new Date(Date.now() - 7 * 86400000).toISOString());
+  const expired = await request(base, '/api/tasks', { token: admin, method: 'POST', body: expiredBody });
+  assert.equal(expired.status, 201, JSON.stringify(expired.body));
+  app.locals.store.data.taskStatuses.push({ taskId: expired.body.data.id, userId: 'user_wang', percent: 100, note: '', updatedAt: completedAt, completedAt });
+  const afterExpired = await request(base, '/api/dashboard', { token: student });
+  const weeklyAfterExpired = afterExpired.body.data.weeklyCompletion;
+  assert.equal(weeklyAfterExpired.mine.totalCount, 1);
+  assert.equal(weeklyAfterExpired.mine.completedCount, 1);
+  assert.equal(weeklyAfterExpired.mine.completionRate, 100);
+  assert.equal(weeklyAfterExpired.mine.tasks.some(item => item.id === expired.body.data.id), false);
 
   const myList = await request(base, '/api/tasks', { token: student });
   assert.equal(myList.body.data.find(item => item.id === taskId).likedByMe, false);

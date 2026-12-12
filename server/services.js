@@ -160,47 +160,70 @@ export function buildWeeklyCompletion(data, userId) {
   const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
   const weekStart = new Date(Date.parse(`${today}T00:00:00Z`) - ((weekday + 6) % 7) * 86400000).toISOString().slice(0, 10);
   const students = (data.users || []).filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE');
-  const taskMap = new Map((data.tasks || []).map(task => [task.id, task]));
+  const subjectNameOf = id => (data.subjects || []).find(subject => subject.id === id)?.name || null;
+  const userNameOf = id => (data.users || []).find(user => user.id === id)?.displayName || null;
   const visibleTasksOf = id => (data.tasks || []).filter(task => taskVisibleToUser(task, { id, role: 'STUDENT' }));
-  const completedTasksOf = id => {
-    const visibleIds = new Set(visibleTasksOf(id).map(task => task.id));
-    return (data.taskStatuses || []).filter(record => {
-      if (record.userId !== id || !visibleIds.has(record.taskId) || taskProgressPercent(record) < 100) return false;
+  const inWeeklyScope = task => !task.deadline || shanghaiDateOf(task.deadline) >= weekStart;
+  const weeklyTasksOf = id => visibleTasksOf(id).filter(inWeeklyScope);
+  const statusesOf = id => (data.taskStatuses || []).filter(record => record.userId === id);
+  const completedTasksOf = (id, weeklyTasks) => {
+    const weeklyIds = new Set(weeklyTasks.map(task => task.id));
+    return statusesOf(id).filter(record => {
+      if (!weeklyIds.has(record.taskId) || taskProgressPercent(record) < 100) return false;
       return shanghaiDateOf(record.completedAt || record.updatedAt) >= weekStart;
     });
   };
+  const taskRowsOf = (studentId, weeklyTasks) => {
+    const statuses = statusesOf(studentId);
+    return weeklyTasks.map(task => {
+      const status = statuses.find(record => record.taskId === task.id);
+      const percent = taskProgressPercent(status);
+      const completedAt = status?.completedAt || status?.updatedAt || null;
+      const completedThisWeek = percent >= 100 && Boolean(completedAt) && shanghaiDateOf(completedAt) >= weekStart;
+      return {
+        id: task.id,
+        title: task.note || subjectNameOf(task.subjectId) || '任务',
+        subjectName: subjectNameOf(task.subjectId),
+        note: task.note || '',
+        deadline: task.deadline || null,
+        percent,
+        status: percent >= 100 ? (completedThisWeek ? 'DONE' : 'DONE_BEFORE_WEEK') : percent > 0 ? 'SUBMITTED' : 'PENDING',
+        completedAt,
+        completedThisWeek,
+        isPersonal: task.kind === 'PERSONAL',
+        ownerName: task.ownerId ? userNameOf(task.ownerId) : null
+      };
+    }).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
+  };
   const ranked = students.map(student => {
-    const completed = completedTasksOf(student.id);
+    const weeklyTasks = weeklyTasksOf(student.id);
+    const completed = completedTasksOf(student.id, weeklyTasks);
     return {
       userId: student.id,
       displayName: student.displayName,
       avatarColor: student.avatarColor,
       completedCount: completed.length,
+      totalCount: weeklyTasks.length,
+      completionRate: weeklyTasks.length ? round1(completed.length / weeklyTasks.length * 100) : null,
       completedTasks: completed.slice(0, 3).map(record => {
-        const task = taskMap.get(record.taskId);
-        return { id: record.taskId, title: task?.note || task?.subjectId || '任务', completedAt: record.completedAt || record.updatedAt };
-      })
+        const task = (data.tasks || []).find(item => item.id === record.taskId);
+        return { id: record.taskId, title: task?.note || subjectNameOf(task?.subjectId) || '任务', completedAt: record.completedAt || record.updatedAt };
+      }),
+      tasks: taskRowsOf(student.id, weeklyTasks)
     };
-  }).sort((a, b) => b.completedCount - a.completedCount || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
+  }).sort((a, b) => b.completedCount - a.completedCount || (b.completionRate ?? 0) - (a.completionRate ?? 0) || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
   const leaderboard = ranked.map((item, index) => ({ ...item, rank: index + 1 }));
-  const mine = leaderboard.find(item => item.userId === userId) || { userId, completedCount: 0, rank: leaderboard.length + 1, completedTasks: [] };
-  const visible = visibleTasksOf(userId);
-  const myStatuses = (data.taskStatuses || []).filter(record => record.userId === userId);
+  const mine = leaderboard.find(item => item.userId === userId) || { userId, completedCount: 0, totalCount: 0, completionRate: null, rank: leaderboard.length + 1, completedTasks: [], tasks: [] };
+  const myStatuses = statusesOf(userId);
+  const myWeeklyTasks = weeklyTasksOf(userId);
   const statusOf = taskId => myStatuses.find(record => record.taskId === taskId);
-  const pending = visible.filter(task => taskProgressPercent(statusOf(task.id)) < 100);
+  const pending = myWeeklyTasks.filter(task => taskProgressPercent(statusOf(task.id)) < 100);
   const overdue = pending.filter(task => task.deadline && new Date(task.deadline) < Date.now());
-  const denominator = mine.completedCount + pending.length;
   return {
     weekStart,
     today,
     leaderboard,
-    mine: {
-      ...mine,
-      pendingCount: pending.length,
-      overdueCount: overdue.length,
-      totalVisible: visible.length,
-      completionRate: denominator ? round1(mine.completedCount / denominator * 100) : null
-    }
+    mine: { ...mine, pendingCount: pending.length, overdueCount: overdue.length, totalVisible: myWeeklyTasks.length }
   };
 }
 
