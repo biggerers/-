@@ -37,6 +37,18 @@ function ProgressRing({ value, tone, note }) {
   return <div className={cn('progress-ring', tone === 'ahead' && 'ring-ahead', tone === 'behind' && 'ring-behind')}><svg viewBox="0 0 124 124"><circle className="ring-bg" cx="62" cy="62" r="53" /><circle className="ring-value" cx="62" cy="62" r="53" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - normalized / 100)} /></svg><div><strong>{value == null ? '—' : score(value)}<small>%</small></strong><span>{note || '总目标达成'}</span></div></div>;
 }
 
+function SubjectRateRing({ value, color }) {
+  const normalized = Math.max(0, Math.min(100, value || 0));
+  const circumference = 2 * Math.PI * 17;
+  return <div className="subject-rate-ring" style={{ '--ring-color': color || '#0b8f87' }}>
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <circle className="ring-bg" cx="22" cy="22" r="17" />
+      <circle className="ring-value" cx="22" cy="22" r="17" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - normalized / 100)} />
+    </svg>
+    <span>{percent(value)}</span>
+  </div>;
+}
+
 export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) {
   const [data, setData] = useState(bootstrap.dashboard); const [loading, setLoading] = useState(!bootstrap.dashboard); const [error, setError] = useState('');
   const load = useCallback(async () => { setLoading(true); setError(''); try { setData(await api('/api/dashboard')); } catch (err) { setError(err.message); } finally { setLoading(false); } }, []);
@@ -91,12 +103,34 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
     <SectionHeader title="我的学科进度" description="每张卡片都以你的期中基准和个人目标计算，不与同学排名。" action={<button className="text-button" onClick={() => navigate('scores')}>全部成绩与目标<ChevronRight size={15} /></button>} />
     <section className="subject-grid">
       {data.subjects.map(subject => <article className="subject-card card" key={subject.subjectId}>
-        <div className="subject-card-head"><SubjectIcon subject={subject} size="lg" /><div><h3>{subject.name}</h3><span>{sourceName(subject.source)} · {date(subject.occurredAt)}</span></div><button className="more-button" onClick={() => openScore(subject)} aria-label={`更新${subject.name}成绩`}><Plus size={18} /></button></div>
-        <div className="subject-score-row"><div><strong>{score(subject.current)}</strong><span>/ {subject.fullScore}</span></div><span>目标 <b>{score(subject.target)}</b></span></div>
-        <div className="subject-progress-label"><span>{subject.maintenance ? '保持目标' : subject.achieved ? '目标已达成' : '目标达成率'}</span><b style={{ color: subject.color }}>{subject.maintenance ? (subject.achieved ? '已保持' : '待保持') : percent(subject.displayRate)}</b></div>
-        <ProgressBar value={subject.displayRate} color={subject.color} />
-        <div className="weak-point"><span>建议关注</span><b>{subject.weakSubItem}</b><span className="gap-pill">差距 {score(subject.gap)} 分</span></div>
-        <div className="subject-actions"><Button variant="primary" size="sm" onClick={() => openScore(subject)}>更新成绩</Button><Button variant="ghost" size="sm" className="subject-practice-button" icon={WandSparkles} disabled title="当前阶段请先更新成绩">专项练习</Button></div>
+        <div className="subject-compact">
+          <SubjectIcon subject={subject} size="md" />
+          <div className="subject-compact-main">
+            <div className="subject-compact-top">
+              <h3>{subject.name}</h3>
+              {subject.maintenance && <span className="subject-compact-rate">{subject.achieved ? '已保持' : '待保持'}</span>}
+            </div>
+            <div className="subject-compact-scores">
+              <span>当前 <b>{score(subject.current)}</b></span>
+              <i />
+              <span>目标 <b>{score(subject.target)}</b></span>
+              <small>/ {score(subject.fullScore)}</small>
+            </div>
+          </div>
+          <div className="subject-rate-wrap">
+            <SubjectRateRing value={subject.maintenance ? (subject.achieved ? 100 : 0) : subject.displayRate} color={subject.color} />
+            <small>达成率</small>
+          </div>
+          <Button variant="soft" size="sm" className="subject-compact-update" onClick={() => openScore(subject)}>更新成绩</Button>
+        </div>
+        <div className="subject-card-full">
+          <div className="subject-card-head"><SubjectIcon subject={subject} size="lg" /><div><h3>{subject.name}</h3><span>{sourceName(subject.source)} · {date(subject.occurredAt)}</span></div><button className="more-button" onClick={() => openScore(subject)} aria-label={`更新${subject.name}成绩`}><Plus size={18} /></button></div>
+          <div className="subject-score-row"><div><strong>{score(subject.current)}</strong><span>/ {subject.fullScore}</span></div><span>目标 <b>{score(subject.target)}</b></span></div>
+          <div className="subject-progress-label"><span>{subject.maintenance ? '保持目标' : subject.achieved ? '目标已达成' : '目标达成率'}</span><b style={{ color: subject.color }}>{subject.maintenance ? (subject.achieved ? '已保持' : '待保持') : percent(subject.displayRate)}</b></div>
+          <ProgressBar value={subject.displayRate} color={subject.color} />
+          <div className="weak-point"><span>建议关注</span><b>{subject.weakSubItem}</b><span className="gap-pill">差距 {score(subject.gap)} 分</span></div>
+          <div className="subject-actions"><Button variant="primary" size="sm" onClick={() => openScore(subject)}>更新成绩</Button><Button variant="ghost" size="sm" className="subject-practice-button" icon={WandSparkles} disabled title="当前阶段请先更新成绩">专项练习</Button></div>
+        </div>
       </article>)}
     </section>
 
