@@ -91,8 +91,8 @@ def upload(client):
         relative = local.relative_to(ROOT)
         if any(part in EXCLUDED or part.endswith('.log') for part in relative.parts):
             continue
-        is_public_icon = 'public' in relative.parts and 'icons' in relative.parts and local.suffix.lower() in {'.png', '.ico'}
-        if local.is_dir() or (local.suffix.lower() in {'.png', '.ico', '.log'} and not is_public_icon):
+        is_public_image = 'public' in relative.parts and ('icons' in relative.parts or 'avatars' in relative.parts) and local.suffix.lower() in {'.png', '.ico', '.jpg', '.jpeg', '.webp'}
+        if local.is_dir() or (local.suffix.lower() in {'.png', '.ico', '.jpg', '.jpeg', '.webp', '.log'} and not is_public_image):
             continue
         remote = posixpath.join(REMOTE_DIR, relative.as_posix())
         mkdir(sftp, posixpath.dirname(remote))

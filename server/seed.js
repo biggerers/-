@@ -149,6 +149,23 @@ function makeLearningData() {
   return { assessments, targets, snapshots };
 }
 
+const avatarFiles = new Map([
+  ['李想', '/avatars/li-xiang.jpg'],
+  ['lixiang', '/avatars/li-xiang.jpg'],
+  ['张轩翊', '/avatars/zhang-xuan-yi.jpg'],
+  ['zhangxy', '/avatars/zhang-xuan-yi.jpg'],
+  ['朱墨', '/avatars/zhu-mo.jpg'],
+  ['zhumo', '/avatars/zhu-mo.jpg'],
+  ['王声与', '/avatars/wang-sheng-yu.jpg'],
+  ['wangsy', '/avatars/wang-sheng-yu.jpg']
+]);
+
+export function defaultAvatarUrl(userOrName) {
+  const user = typeof userOrName === 'string' ? { displayName: userOrName } : userOrName;
+  if (!user) return null;
+  return avatarFiles.get(user.displayName) || avatarFiles.get(String(user.account || '').toLowerCase()) || null;
+}
+
 export function createSeedData() {
   const learning = makeLearningData();
   const questions = makeQuestions();
@@ -157,9 +174,9 @@ export function createSeedData() {
     group: { id: 'group_up03', name: 'UP·03 三人共学共同体', term: '2026—2027 学年第一学期', showAbsoluteScores: true, comparisonWindowDays: 31, snapshotTime: '周日 21:00', examWeekEnd: '2027-01-17', gapPlanStart: '2026-11-20', gapPlanWeeks: 9 },
     users: [
       { id: 'user_admin', groupId: 'group_up03', account: 'admin', displayName: '小组管理员', role: 'ADMIN', status: 'ACTIVE', passwordHash: passwordHash('Admin@2026'), avatarColor: '#173f5f', createdAt: '2026-09-01T08:00:00.000Z', lastLoginAt: null },
-      { id: 'user_wang', groupId: 'group_up03', account: 'wangsy', displayName: '王声与', role: 'STUDENT', status: 'ACTIVE', passwordHash: passwordHash('1'), avatarColor: '#e88c65', createdAt: '2026-09-01T08:00:00.000Z', lastLoginAt: null, showAbsoluteScores: true },
-      { id: 'user_zhang', groupId: 'group_up03', account: 'zhangxy', displayName: '张轩翊', role: 'STUDENT', status: 'ACTIVE', passwordHash: passwordHash('1'), avatarColor: '#4b83c9', createdAt: '2026-09-01T08:00:00.000Z', lastLoginAt: null, showAbsoluteScores: true },
-      { id: 'user_zhu', groupId: 'group_up03', account: 'zhumo', displayName: '朱墨', role: 'STUDENT', status: 'ACTIVE', passwordHash: passwordHash('1'), avatarColor: '#24a397', createdAt: '2026-09-01T08:00:00.000Z', lastLoginAt: null, showAbsoluteScores: true }
+      { id: 'user_wang', groupId: 'group_up03', account: 'wangsy', displayName: '王声与', role: 'STUDENT', status: 'ACTIVE', passwordHash: passwordHash('1'), avatarColor: '#e88c65', avatarUrl: '/avatars/wang-sheng-yu.jpg', createdAt: '2026-09-01T08:00:00.000Z', lastLoginAt: null, showAbsoluteScores: true },
+      { id: 'user_zhang', groupId: 'group_up03', account: 'zhangxy', displayName: '张轩翊', role: 'STUDENT', status: 'ACTIVE', passwordHash: passwordHash('1'), avatarColor: '#4b83c9', avatarUrl: '/avatars/zhang-xuan-yi.jpg', createdAt: '2026-09-01T08:00:00.000Z', lastLoginAt: null, showAbsoluteScores: true },
+      { id: 'user_zhu', groupId: 'group_up03', account: 'zhumo', displayName: '朱墨', role: 'STUDENT', status: 'ACTIVE', passwordHash: passwordHash('1'), avatarColor: '#24a397', avatarUrl: '/avatars/zhu-mo.jpg', createdAt: '2026-09-01T08:00:00.000Z', lastLoginAt: null, showAbsoluteScores: true }
     ],
     subjects: subjectSeed,
     ...learning,

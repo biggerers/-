@@ -2,7 +2,7 @@ import { calculateProgress, totalProgress, weeklyShrink, comparisonMode, scoreRa
 
 export function publicUser(user) {
   if (!user) return null;
-  const { passwordHash, ...safe } = user;
+  const { passwordHash, avatarFileName, ...safe } = user;
   return safe;
 }
 

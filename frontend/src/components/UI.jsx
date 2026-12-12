@@ -57,8 +57,30 @@ export function SubItemScoreList({ items }) {
   </div>;
 }
 
+const DEFAULT_AVATARS = {
+  李想: '/avatars/li-xiang.jpg',
+  lixiang: '/avatars/li-xiang.jpg',
+  张轩翊: '/avatars/zhang-xuan-yi.jpg',
+  zhangxy: '/avatars/zhang-xuan-yi.jpg',
+  朱墨: '/avatars/zhu-mo.jpg',
+  zhumo: '/avatars/zhu-mo.jpg',
+  王声与: '/avatars/wang-sheng-yu.jpg',
+  wangsy: '/avatars/wang-sheng-yu.jpg'
+};
+
+export function avatarUrlOf(user) {
+  if (!user) return null;
+  if (user.avatarUrl) return user.avatarUrl;
+  return DEFAULT_AVATARS[user.displayName] || DEFAULT_AVATARS[String(user.account || '').toLowerCase()] || null;
+}
+
 export function Avatar({ user, size = 'md' }) {
-  return <span className={cn('avatar', `avatar-${size}`)} style={{ background: user?.avatarColor || '#4d83cf' }}>{user?.displayName?.slice(-2) || '同窗'}</span>;
+  const [failed, setFailed] = useState(false);
+  const url = avatarUrlOf(user);
+  useEffect(() => setFailed(false), [url]);
+  return <span className={cn('avatar', `avatar-${size}`)} style={{ background: user?.avatarColor || '#4d83cf' }}>
+    {url && !failed ? <img src={url} alt={`${user?.displayName || '同窗'}的头像`} onError={() => setFailed(true)} /> : user?.displayName?.slice(-2) || '同窗'}
+  </span>;
 }
 
 export function BrandMark({ className }) {

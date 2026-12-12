@@ -528,3 +528,30 @@ test('我正在做的事情：按学生账号隔离并支持完成状态', async
   const after = await request(base, '/api/work-items', { token: student });
   assert.equal(after.body.data.some(item => item.id === id), false);
 });
+
+test('用户头像：默认头像、上传与恢复默认', async t => {
+  const { base } = await startServer(t);
+  const student = await login(base, 'wangsy', '1');
+  const bootstrap = await request(base, '/api/bootstrap', { token: student });
+  assert.equal(bootstrap.body.data.user.avatarUrl, '/avatars/wang-sheng-yu.jpg');
+
+  const form = new FormData();
+  form.append('avatar', new Blob([Buffer.from('avatar-bytes')], { type: 'image/png' }), 'avatar.png');
+  const uploaded = await request(base, '/api/me/avatar', { token: student, method: 'POST', body: form });
+  assert.equal(uploaded.status, 200, JSON.stringify(uploaded.body));
+  assert.match(uploaded.body.data.avatarUrl, /^\/api\/users\/user_wang\/avatar\?v=/);
+  assert.equal(uploaded.body.data.avatarFileName, undefined);
+
+  const image = await fetch(`${base}${uploaded.body.data.avatarUrl}`);
+  assert.equal(image.status, 200);
+  assert.match(image.headers.get('content-type') || '', /image\/png/);
+
+  const afterUpload = await request(base, '/api/bootstrap', { token: student });
+  assert.equal(afterUpload.body.data.user.avatarUrl, uploaded.body.data.avatarUrl);
+
+  const reset = await request(base, '/api/me/avatar', { token: student, method: 'DELETE' });
+  assert.equal(reset.status, 200, JSON.stringify(reset.body));
+  assert.equal(reset.body.data.avatarUrl, '/avatars/wang-sheng-yu.jpg');
+  const missingImage = await fetch(`${base}${uploaded.body.data.avatarUrl}`);
+  assert.equal(missingImage.status, 404);
+});

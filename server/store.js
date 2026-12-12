@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { createSeedData } from './seed.js';
+import { createSeedData, defaultAvatarUrl } from './seed.js';
 import { round1, distributeSubItemScores } from './domain.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -65,6 +65,14 @@ export class Store {
       this.data.bookComments ||= [];
       this.data.workItems ||= [];
       this.data.migrations = { ...(this.data.migrations || {}), engagementCollections: '2026-12-12' };
+      await this.persist(this.data);
+    }
+    if (!this.data.migrations?.userAvatars) {
+      (this.data.users || []).forEach(user => {
+        const defaultUrl = defaultAvatarUrl(user);
+        if (defaultUrl && !user.avatarUrl) user.avatarUrl = defaultUrl;
+      });
+      this.data.migrations = { ...(this.data.migrations || {}), userAvatars: '2026-12-12' };
       await this.persist(this.data);
     }
     if (!this.data.migrations?.weeklyGapBaseline) {

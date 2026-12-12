@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { Store, uid, now } from './store.js';
 import { validateScore, clampScore, distributeSubItemScores, round1 } from './domain.js';
 import { publicUser, currentAssessment, activeTarget, buildDashboard, availableQuestions, buildPeerComparison, adminOverview, taskVisibleToUser as taskVisibleTo, taskProgressPercent as progressPercentOf, sportProjectVisibleTo, buildSportsOverview } from './services.js';
+import { defaultAvatarUrl } from './seed.js';
 import { createPracticePdf } from './pdf.js';
 import { parsePaperPdf } from './paperParser.js';
 
@@ -30,6 +31,10 @@ const dateValue = (value, max = 30) => {
   if (Number.isNaN(parsed.getTime())) fail(400, '日期格式不正确', 'INVALID_DATE');
   return parsed.toISOString();
 };
+const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (req, file, callback) => {
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '头像仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
+} });
 const normalizeSubItemScores = (subject, values, total) => {
   const entries = Array.isArray(values) ? values
     : values && typeof values === 'object' ? Object.entries(values).map(([subItemId, score]) => ({ subItemId, score }))
@@ -130,6 +135,41 @@ export async function createApp(options = {}) {
     send(res, { success: true, message: '密码已更新，其他会话已退出' });
   }));
 
+  app.get('/api/users/:id/avatar', (req, res) => {
+    const user = store.data.users.find(item => item.id === req.params.id);
+    if (!user?.avatarFileName) fail(404, '头像不存在', 'NOT_FOUND');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(path.join(store.directory, 'uploads', path.basename(user.avatarFileName)));
+  });
+  app.post('/api/me/avatar', auth, avatarUpload.single('avatar'), asyncRoute(async (req, res) => {
+    if (!req.file) fail(400, '请选择头像图片', 'MISSING_FILE');
+    const extension = req.file.mimetype === 'image/png' ? '.png' : req.file.mimetype === 'image/webp' ? '.webp' : '.jpg';
+    const storedName = `${req.user.id}_avatar_${crypto.randomUUID()}${extension}`;
+    const previousName = req.user.avatarFileName;
+    await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), req.file.buffer);
+    await store.transaction(data => {
+      const user = data.users.find(item => item.id === req.user.id);
+      user.avatarFileName = storedName;
+      user.avatarUrl = `/api/users/${user.id}/avatar?v=${Date.now()}`;
+      user.avatarUpdatedAt = now();
+      addAudit(data, req.user.id, 'AVATAR_UPLOADED', 'USER', user.id, '用户上传新头像');
+    });
+    if (previousName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(previousName))).catch(() => {});
+    send(res, publicUser(store.data.users.find(item => item.id === req.user.id)));
+  }));
+  app.delete('/api/me/avatar', auth, asyncRoute(async (req, res) => {
+    const previousName = req.user.avatarFileName;
+    await store.transaction(data => {
+      const user = data.users.find(item => item.id === req.user.id);
+      user.avatarFileName = null;
+      user.avatarUrl = defaultAvatarUrl(user);
+      user.avatarUpdatedAt = now();
+      addAudit(data, req.user.id, 'AVATAR_RESET', 'USER', user.id, '用户恢复默认头像');
+    });
+    if (previousName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(previousName))).catch(() => {});
+    send(res, publicUser(store.data.users.find(item => item.id === req.user.id)));
+  }));
+
   app.get('/api/bootstrap', auth, (req, res) => {
     const students = store.data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE').map(publicUser);
     send(res, { user: publicUser(req.user), group: store.data.group, subjects: store.data.subjects.filter(item => item.status === 'ENABLED').sort((a, b) => a.sort - b.sort), students, dashboard: req.user.role === 'STUDENT' ? buildDashboard(store.data, req.user.id) : null });
@@ -167,7 +207,7 @@ export async function createApp(options = {}) {
     if (store.data.users.some(user => user.account.toLowerCase() === account)) fail(409, '账号已存在', 'DUPLICATE_ACCOUNT');
     const id = uid('user');
     await store.transaction(data => {
-      data.users.push({ id, groupId: data.group.id, account, displayName, role, status: 'ACTIVE', passwordHash: bcrypt.hashSync(initialPassword, 10), avatarColor: ['#e88c65', '#4b83c9', '#24a397', '#9a7bd0'][data.users.length % 4], showAbsoluteScores: true, createdAt: now(), lastLoginAt: null });
+      data.users.push({ id, groupId: data.group.id, account, displayName, role, status: 'ACTIVE', passwordHash: bcrypt.hashSync(initialPassword, 10), avatarColor: ['#e88c65', '#4b83c9', '#24a397', '#9a7bd0'][data.users.length % 4], avatarUrl: defaultAvatarUrl({ account, displayName }), showAbsoluteScores: true, createdAt: now(), lastLoginAt: null });
       addAudit(data, req.user.id, 'USER_CREATED', 'USER', id, '管理员创建账号', null, { account, displayName, role });
     });
     send(res, { user: publicUser(store.data.users.find(user => user.id === id)), initialPassword }, 201);
@@ -179,7 +219,10 @@ export async function createApp(options = {}) {
     await store.transaction(data => {
       const user = data.users.find(item => item.id === id);
       const before = publicUser(user);
-      if (req.body.displayName != null) user.displayName = text(req.body.displayName, 30);
+      if (req.body.displayName != null) {
+        user.displayName = text(req.body.displayName, 30);
+        if (!user.avatarFileName) user.avatarUrl = defaultAvatarUrl(user);
+      }
       if (['ACTIVE', 'DISABLED'].includes(req.body.status)) user.status = req.body.status;
       if (['STUDENT', 'ADMIN'].includes(req.body.role)) user.role = req.body.role;
       addAudit(data, req.user.id, 'USER_UPDATED', 'USER', id, text(req.body.reason || '管理员更新账号'), before, publicUser(user));
