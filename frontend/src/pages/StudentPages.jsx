@@ -63,7 +63,12 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
   const countdown = data.examCountdown;
   const hour = new Date().getHours(); const greeting = hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
   return <div className="dashboard-page page-enter">
-    <div className="welcome-row"><div><p className="welcome-kicker">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })} · {data.group.term}</p><h1>{greeting}，{firstName} <span>。</span></h1><p>不和别人比快慢，只专注今天比昨天更进一步。</p></div><Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>刷新数据</Button></div>
+    <div className="welcome-row"><div><p className="welcome-kicker">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })} · {data.group.term}</p><h1>{greeting}，{firstName} <span>。</span></h1><p>不和别人比快慢，只专注今天比昨天更进一步。</p></div>
+      <div className="welcome-actions">
+        {countdown && <div className="welcome-countdown" title={`期末考试日期：${countdown.date}`}><CalendarDays size={15} /><span>距离期末考试</span><strong>{countdown.label}</strong></div>}
+        <Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>刷新数据</Button>
+      </div>
+    </div>
     {weekly && countdown && <section className="weekly-overview-grid">
       <article className="card weekly-leaderboard-card">
         <div className="card-topline"><div><span className="eyebrow">THIS WEEK</span><h3>本周任务完成排行榜</h3><p>按本周完成的任务数统计 · {weekly.weekStart} 起</p></div><Badge tone="soft"><Trophy size={13} />共 {weekly.leaderboard.length} 人</Badge></div>
@@ -87,7 +92,6 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
         </div>)}</div>
       </article>
       <article className="card weekly-analysis-card">
-        <div className="exam-countdown-banner"><span><CalendarDays size={22} /></span><div><small>距离期末考试</small><strong>{countdown.label}</strong></div><Badge tone="blue">{countdown.date}</Badge></div>
         <div className="card-topline"><div><span className="eyebrow">MY WEEK</span><h3>我的本周完成分析</h3></div><Badge tone={weekly.mine.rank === 1 ? 'success' : 'soft'}>第 {weekly.mine.rank} 名</Badge></div>
         <div className="weekly-mine-metrics"><div><span>本周完成</span><strong>{weekly.mine.completedCount}</strong><small>项任务</small></div><div><span>待完成</span><strong>{weekly.mine.pendingCount}</strong><small>项任务</small></div><div><span>已超期</span><strong>{weekly.mine.overdueCount}</strong><small>项任务</small></div></div>
         <div className="weekly-rate"><span>本周任务完成率</span><b>{percent(weekly.mine.completionRate)}</b></div>

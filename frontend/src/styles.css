@@ -359,3 +359,19 @@
   .weekly-leader-hint svg{transition:transform .2s ease}
   .weekly-leader-row.expanded .weekly-leader-hint svg{transform:rotate(180deg)}
 }
+/* 首屏右上角期末倒计时 */
+.welcome-actions{display:flex;align-items:center;gap:10px;flex:none}
+.welcome-countdown{display:inline-flex;align-items:center;gap:7px;padding:9px 13px;border-radius:999px;background:linear-gradient(120deg,#173f5f,#0b8f87);color:#fff;box-shadow:0 6px 18px #0b8f8726;white-space:nowrap}
+.welcome-countdown svg{flex:none;opacity:.9}
+.welcome-countdown span{font-size:11px;opacity:.85}
+.welcome-countdown strong{font-size:14px;line-height:1}
+@media(max-width:780px){
+  .welcome-row{align-items:flex-start}
+  .welcome-actions>.button{display:none}
+}
+@media(max-width:520px){
+  .welcome-row{gap:8px}
+  .welcome-countdown{padding:6px 9px;gap:5px}
+  .welcome-countdown span{font-size:9px}
+  .welcome-countdown strong{font-size:12px}
+}
