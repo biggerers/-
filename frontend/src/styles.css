@@ -247,14 +247,23 @@
 .sport-focus-empty{margin-top:14px!important;color:#9aa8b2!important}
 .sport-medal-card,.sport-refresh-card{padding:16px;display:flex;flex-direction:column;gap:12px}
 .sport-refresh-card .card-topline{align-items:flex-start;gap:10px}
-.sport-medal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.sport-medal-chip{padding:10px 8px;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:2px;background:#f5f9fa}
-.sport-medal-chip>span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff}
-.sport-medal-first>span{background:#f6c445;color:#6b4a00}
-.sport-medal-second>span{background:#b9c9d2;color:#3c5465}
-.sport-medal-third>span{background:#e7a16b;color:#6b3510}
-.sport-medal-chip b{font-size:20px;color:#173f5f;line-height:1.1}
-.sport-medal-chip small{font-size:10px;color:#7c8f9c}
+.sport-medal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end}
+.sport-medal-chip{--medal:#cfd8dc;--medal-dark:#8a9aa5;--medal-soft:#f4f8f9;--medal-ink:#2f4553;padding:16px 8px 10px;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative;overflow:hidden;background:linear-gradient(180deg,#fff 0%,var(--medal-soft) 100%);border:1px solid rgba(23,63,95,.08);transition:transform .18s ease}
+.sport-medal-chip:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,transparent,var(--medal),transparent)}
+.sport-medal-chip:hover{transform:translateY(-2px)}
+.sport-medal-first{--medal:#f6c445;--medal-dark:#c2860a;--medal-soft:#fff4d6;--medal-ink:#5c3d00;padding:24px 8px 12px;border-color:#f2dc9c;box-shadow:0 10px 22px rgba(246,196,69,.32)}
+.sport-medal-second{--medal:#c5d2da;--medal-dark:#7d93a1;--medal-soft:#f1f5f7;--medal-ink:#2f4553}
+.sport-medal-third{--medal:#e9a56f;--medal-dark:#a65c22;--medal-soft:#fdf1e7;--medal-ink:#5a2c0c}
+.sport-medal-badge{position:relative;display:grid;place-items:center;padding-top:12px;margin-bottom:3px}
+.sport-medal-ribbon{position:absolute;top:0;left:50%;width:26px;height:18px;transform:translateX(-50%);background:linear-gradient(90deg,#0b8f87 0 50%,#0a746d 50% 100%);clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}
+.sport-medal-disc{position:relative;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:800;color:var(--medal-ink);background:radial-gradient(circle at 32% 26%,#fff 0%,var(--medal) 48%,var(--medal-dark) 100%);box-shadow:0 5px 12px rgba(16,37,54,.2),inset 0 -4px 6px rgba(0,0,0,.2),inset 0 3px 4px rgba(255,255,255,.6)}
+.sport-medal-disc:after{content:"";position:absolute;inset:5px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55)}
+.sport-medal-first .sport-medal-badge{padding-top:16px}
+.sport-medal-first .sport-medal-ribbon{width:34px;height:24px}
+.sport-medal-first .sport-medal-disc{width:60px;height:60px;font-size:23px;box-shadow:0 8px 20px rgba(246,196,69,.6),inset 0 -4px 7px rgba(0,0,0,.2),inset 0 3px 5px rgba(255,255,255,.65)}
+.sport-medal-chip b{font-size:22px;color:#173f5f;line-height:1.1}
+.sport-medal-first b{font-size:30px;color:#8a5b00}
+.sport-medal-chip small{font-size:10px;color:#7c8f9c;font-weight:700;letter-spacing:.04em}
 .sport-medal-list,.sport-refresh-list{display:flex;flex-direction:column;gap:7px}
 .sport-medal-row{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:11px;background:#f7fafb}
 .sport-medal-row>div{flex:1;min-width:0;display:flex;flex-direction:column}

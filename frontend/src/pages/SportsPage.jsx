@@ -168,7 +168,7 @@ export function SportsPage({ bootstrap, notify }) {
   const differenceLabel = (mine, other, unit) => Number.isFinite(Number(mine)) && Number.isFinite(Number(other))
     ? valueLabel(Math.abs(Number(mine) - Number(other)), unit)
     : null;
-  const medalRows = [['first', '第一名', '金'], ['second', '第二名', '银'], ['third', '第三名', '铜']];
+  const medalRows = [['second', '第二名', '银'], ['first', '第一名', '金'], ['third', '第三名', '铜']];
   const recordProject = (data?.projects || []).find(item => item.id === recordForm.projectId) || project;
 
   return <div className="page-enter sports-page student-sports">
@@ -193,7 +193,8 @@ export function SportsPage({ bootstrap, notify }) {
           <div className="card-topline"><div><span className="eyebrow">MEDALS</span><h3>比赛奖牌</h3></div><Medal size={18} /></div>
           <div className="sport-medal-grid">
             {medalRows.map(([key, label, tone]) => <div key={key} className={`sport-medal-chip sport-medal-${key}`}>
-              <span>{tone}</span><b>{medalCounts[key] || 0}</b><small>{label}</small>
+              <span className="sport-medal-badge"><i className="sport-medal-ribbon" /><span className="sport-medal-disc">{tone}</span></span>
+              <b>{medalCounts[key] || 0}</b><small>{label}</small>
             </div>)}
           </div>
           <div className="sport-medal-list">
