@@ -75,6 +75,36 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), userAvatars: '2026-12-12' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.historyMoralitySubjects) {
+      const seed = createSeedData();
+      const addedSubjects = seed.subjects.filter(subject => ['HISTORY', 'MORALITY'].includes(subject.code));
+      addedSubjects.forEach(subject => {
+        if (!this.data.subjects.some(item => item.code === subject.code)) this.data.subjects.push({ ...subject, sort: this.data.subjects.length + 1 });
+      });
+      const seedSubjectById = new Map(seed.subjects.map(subject => [subject.id, subject]));
+      const addedSubjectIds = new Set(addedSubjects.map(subject => subject.id));
+      const subjectIdFor = id => {
+        const code = seedSubjectById.get(id)?.code;
+        return code ? this.data.subjects.find(subject => subject.code === code)?.id : null;
+      };
+      seed.assessments.filter(item => addedSubjectIds.has(item.subjectId)).forEach(item => {
+        const subjectId = subjectIdFor(item.subjectId);
+        if (subjectId && !this.data.assessments.some(row => row.id === item.id)) this.data.assessments.push({ ...item, subjectId });
+      });
+      seed.targets.filter(item => addedSubjectIds.has(item.subjectId)).forEach(item => {
+        const subjectId = subjectIdFor(item.subjectId);
+        if (subjectId && !this.data.targets.some(row => row.id === item.id)) this.data.targets.push({ ...item, subjectId });
+      });
+      this.data.snapshots.forEach(snapshot => {
+        const seedSnapshot = seed.snapshots.find(row => row.userId === snapshot.userId && row.weekStart === '2026-11-09');
+        if (!seedSnapshot) return;
+        snapshot.subjectGaps ||= {};
+        addedSubjects.forEach(subject => { snapshot.subjectGaps[subject.id] = seedSnapshot.subjectGaps[subject.id]; });
+        snapshot.gap = seedSnapshot.gap;
+      });
+      this.data.migrations = { ...(this.data.migrations || {}), historyMoralitySubjects: '2026-12-12' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.weeklyGapBaseline) {
       const targets = new Map(this.data.targets.filter(item => item.status === 'ACTIVE').map(item => [`${item.userId}:${item.subjectId}`, item]));
       const currentScores = new Map();

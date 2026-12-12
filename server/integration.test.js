@@ -555,3 +555,32 @@ test('用户头像：默认头像、上传与恢复默认', async t => {
   const missingImage = await fetch(`${base}${uploaded.body.data.avatarUrl}`);
   assert.equal(missingImage.status, 404);
 });
+
+test('历史与道法纳入科目体系、成绩目标和斩杀线图', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const expectations = {
+    user_wang: { history: [48, 60], morality: [32, 40] },
+    user_zhang: { history: [51, 62], morality: [34, 45] },
+    user_zhu: { history: [62, 68], morality: [40, 45] }
+  };
+  for (const [userId, expected] of Object.entries(expectations)) {
+    const result = await request(base, `/api/dashboard?userId=${userId}`, { token: admin });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    const subjects = result.body.data.subjects;
+    assert.equal(subjects.length, 6);
+    const history = subjects.find(item => item.code === 'HISTORY');
+    const morality = subjects.find(item => item.code === 'MORALITY');
+    assert.equal(history.baseline, expected.history[0]);
+    assert.equal(history.target, expected.history[1]);
+    assert.equal(morality.baseline, expected.morality[0]);
+    assert.equal(morality.target, expected.morality[1]);
+    const trendStudent = result.body.data.gapTrend.students.find(item => item.userId === userId);
+    assert.ok(trendStudent);
+    assert.ok(trendStudent.points.some(point => point.percent != null));
+  }
+  const overview = await request(base, '/api/admin/overview', { token: admin });
+  assert.equal(overview.body.data.gapTrend.students.length, 3);
+  assert.equal(app.locals.store.data.questions.filter(item => item.subjectId === 'sub_history').length, 6);
+  assert.equal(app.locals.store.data.questions.filter(item => item.subjectId === 'sub_morality').length, 6);
+});

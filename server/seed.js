@@ -9,7 +9,9 @@ const subjectSeed = [
   { id: 'sub_chinese', code: 'CHINESE', name: '语文', fullScore: 120, color: '#e98765', icon: 'BookOpen', subItems: [['基础', 20], ['名著', 10], ['文言文', 20], ['现代文 1', 20], ['现代文 2', 20], ['作文', 30]] },
   { id: 'sub_math', code: 'MATH', name: '数学', fullScore: 100, color: '#4d83cf', icon: 'Sigma', subItems: [['数与代数', 40], ['几何', 30], ['综合与实践', 30]] },
   { id: 'sub_english', code: 'ENGLISH', name: '英语', fullScore: 100, color: '#9a7bd0', icon: 'Languages', subItems: [['词汇与语法', 30], ['阅读', 40], ['写作', 30]] },
-  { id: 'sub_physics', code: 'PHYSICS', name: '物理', fullScore: 70, color: '#24a397', icon: 'Atom', subItems: [['选择题', 20], ['实验探究', 20], ['计算与综合', 30]] }
+  { id: 'sub_physics', code: 'PHYSICS', name: '物理', fullScore: 70, color: '#24a397', icon: 'Atom', subItems: [['选择题', 20], ['实验探究', 20], ['计算与综合', 30]] },
+  { id: 'sub_history', code: 'HISTORY', name: '历史', fullScore: 70, color: '#b57a3b', icon: 'BookOpen', subItems: [['选择题', 20], ['材料分析', 30], ['综合探究', 20]] },
+  { id: 'sub_morality', code: 'MORALITY', name: '道法', fullScore: 50, color: '#6a8fbf', icon: 'BookOpen', subItems: [['选择题', 20], ['简答题', 15], ['材料分析', 15]] }
 ].map((subject, subjectIndex) => ({
   ...subject,
   version: 1,
@@ -75,6 +77,22 @@ const bank = {
     ['在“探究滑动摩擦力影响因素”实验中，为什么要匀速拉动木块？', [], '匀速时拉力与滑动摩擦力是一对平衡力，大小相等。', '二力平衡条件和测量原理完整。', '实验题'],
     ['声音不能在真空中传播。设计一个实验现象支持这一结论。', [], '真空铃实验：抽走罩内空气，铃声逐渐减弱。', '实验装置、操作和现象对应。', '实验题'],
     ['家中同时使用的用电器越多，干路电流通常如何变化？说明原因。', [], '用电器并联，数量增多时总电阻减小，电压不变，干路电流增大。', '连接方式、电阻和电流关系正确。', '简答题']
+  ],
+  HISTORY: [
+    ['西周实行分封制的主要目的是什么？', ['A. 巩固统治', 'B. 发展商业', 'C. 废除礼乐', 'D. 统一文字'], 'A', '分封亲戚功臣镇守疆土，以巩固周王室统治。', '选择题'],
+    ['商鞅变法中，直接促进农业生产的措施是什么？', ['A. 奖励耕织', 'B. 废除县制', 'C. 限制军功', 'D. 焚书坑儒'], 'A', '奖励耕织调动农民生产积极性。', '选择题'],
+    ['秦始皇统一六国后，为巩固统一采取的措施不包括？', ['A. 统一文字', 'B. 统一度量衡', 'C. 修筑驰道', 'D. 实行分封制'], 'D', '秦推行郡县制，不再以分封制作为主要地方制度。', '选择题'],
+    ['阅读材料：某朝代“罢黜百家，独尊儒术”。这反映的是哪位统治者的政策？', [], '汉武帝。', '能指出汉武帝及其加强思想统一的政策即可。', '材料题'],
+    ['简述科举制相对于前代选官制度的进步意义。', [], '以考试成绩选拔人才，扩大选官范围，促进社会流动，加强中央集权。', '答出考试选拔、范围扩大、社会流动或中央集权中的两点即可。', '简答题'],
+    ['结合史实说明，为什么说抗日战争的胜利是近代以来中国人民反抗外敌入侵的第一次完全胜利？', [], '中国人民取得最终胜利，收复失地，废除部分不平等条约，国际地位提高。', '史实与结论对应，表述完整即可。', '综合题']
+  ],
+  MORALITY: [
+    ['我国宪法规定，中华人民共和国的一切权力属于谁？', ['A. 人民', 'B. 政府', 'C. 法院', 'D. 政党'], 'A', '宪法明确国家一切权力属于人民。', '选择题'],
+    ['下列行为中，体现公民依法行使监督权的是？', ['A. 随意散布谣言', 'B. 向人大代表反映问题', 'C. 损坏公共设施', 'D. 拒绝服兵役'], 'B', '向人大代表反映问题是依法监督的合法途径。', '选择题'],
+    ['未成年人维护合法权益时，最正规、最权威的手段是？', ['A. 忍让', 'B. 诉讼', 'C. 报复', 'D. 逃避'], 'B', '诉讼是维护合法权益最正规、最权威的手段。', '选择题'],
+    ['阅读材料：同学因误会与朋友发生争执。请写出两种理性解决冲突的方法。', [], '冷静沟通、换位思考、寻求老师或家长帮助、通过协商达成和解。', '写出两种合理方法即可。', '材料题'],
+    ['简述规则与自由的关系。', [], '社会规则划定自由的边界，也是人们享有自由的保障；自由不是随心所欲。', '能说明规则约束与保障两方面即可。', '简答题'],
+    ['面对网络谣言，青少年应怎样做到理性参与网络生活？', [], '辨析信息、不轻信不传播、遵守法律与道德、发现谣言及时举报。', '答出辨析、守法、举报等要点即可。', '综合题']
   ]
 };
 
@@ -109,13 +127,18 @@ function makeQuestions() {
 
 function makeLearningData() {
   const students = [
-    { id: 'user_wang', name: '王声与', baseline: [76.5, 91, 59.5, 55], current: [82, 94, 65, 58], target: [92.5, 100, 75.1, 65], previousGap: 50.6 },
-    { id: 'user_zhang', name: '张轩翊', baseline: [77.5, 87, 83.9, 59], current: [84, 91, 87, 63], target: [95, 100, 92, 70], previousGap: 49.6 },
-    { id: 'user_zhu', name: '朱墨', baseline: [93.5, 93, 87.25, 67], current: [96, 96, 88, 68], target: [100, 100, 90, 67], previousGap: 16.3 }
+    { id: 'user_wang', name: '王声与', baseline: [76.5, 91, 59.5, 55, 48, 32], current: [82, 94, 65, 58, 48, 32], target: [92.5, 100, 75.1, 65, 60, 40], previousGap: 70.6 },
+    { id: 'user_zhang', name: '张轩翊', baseline: [77.5, 87, 83.9, 59, 51, 34], current: [84, 91, 87, 63, 51, 34], target: [95, 100, 92, 70, 62, 45], previousGap: 71.6 },
+    { id: 'user_zhu', name: '朱墨', baseline: [93.5, 93, 87.25, 67, 62, 40], current: [96, 96, 88, 68, 62, 40], target: [100, 100, 90, 67, 68, 45], previousGap: 27.3 }
   ];
   const assessments = []; const targets = []; const snapshots = [];
   students.forEach(student => {
     subjectSeed.forEach((subject, index) => {
+      const promisedSubject = subject.code === 'HISTORY' || subject.code === 'MORALITY';
+      const pendingCheck = promisedSubject && student.id === 'user_zhang';
+      const subjectNote = promisedSubject
+        ? `期末目标承诺书转录${pendingCheck ? '（历史、道法期中为待核反推值）' : ''}`
+        : '期中复盘表转录，演示数据';
       assessments.push({
         id: `assessment_mid_${student.id}_${subject.code}`,
         userId: student.id, subjectId: subject.id, subjectVersion: 1,
@@ -123,7 +146,7 @@ function makeLearningData() {
         subItemScores: distributeSubItemScores(subject, student.baseline[index]),
         source: 'MIDTERM', kind: 'BASELINE', status: 'EFFECTIVE',
         occurredAt: '2026-11-03T08:00:00.000Z', createdAt: '2026-11-04T08:00:00.000Z',
-        comparisonGroup: '2026-autumn-midterm', reviewerId: 'user_admin', note: '期中复盘表转录，演示数据'
+        comparisonGroup: '2026-autumn-midterm', reviewerId: 'user_admin', note: subjectNote
       });
       assessments.push({
         id: `assessment_current_${student.id}_${subject.code}`,
@@ -132,7 +155,7 @@ function makeLearningData() {
         subItemScores: distributeSubItemScores(subject, student.current[index] ?? student.baseline[index]),
         source: 'STAGE_EXAM', kind: 'CURRENT', status: 'EFFECTIVE',
         occurredAt: '2026-11-17T08:00:00.000Z', createdAt: '2026-11-18T08:00:00.000Z',
-        comparisonGroup: '2026-autumn-stage', reviewerId: 'user_admin', note: '阶段练习，演示数据'
+        comparisonGroup: '2026-autumn-stage', reviewerId: 'user_admin', note: promisedSubject ? '暂无阶段成绩，当前分同期中基线' : '阶段练习，演示数据'
       });
       targets.push({
         id: `target_${student.id}_${subject.code}_v1`, userId: student.id, subjectId: subject.id,
@@ -140,7 +163,7 @@ function makeLearningData() {
         baselineScore: student.baseline[index], targetScore: student.target[index],
         subItemTargets: distributeSubItemScores(subject, student.target[index]),
         version: 1, effectiveAt: '2026-11-05T08:00:00.000Z', createdAt: '2026-11-05T08:00:00.000Z',
-        reason: '2026—2027 学年第一学期期末目标', status: 'ACTIVE'
+        reason: promisedSubject ? `期末目标承诺书${pendingCheck ? '（历史、道法期中待核）' : ''}` : '2026—2027 学年第一学期期末目标', status: 'ACTIVE'
       });
     });
     const subjectGaps = Object.fromEntries(subjectSeed.map((subject, index) => [subject.id, Math.max(0, student.target[index] - student.baseline[index])]));
