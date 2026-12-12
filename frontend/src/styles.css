@@ -211,8 +211,31 @@
 .sport-admin-grid .card{padding:16px}
 .sport-result-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .sport-form-note{display:flex;gap:6px;align-items:flex-start;font-size:10px;color:#7c8f9c;margin:12px 0 0}
-@media(max-width:1100px){.sport-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sport-main-grid,.sport-admin-grid{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:680px){.sport-metrics{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:1fr}.sport-project-bar{align-items:flex-start}}
+.sport-rank-grid{display:grid;grid-template-columns:minmax(360px,1.1fr) minmax(320px,.9fr);gap:16px}
+.sport-rank-card,.sport-feed-card{padding:16px;display:flex;flex-direction:column;gap:12px}
+.sport-best-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sport-best-summary>div{padding:10px 12px;border-radius:12px;background:#f5f9fa;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sport-best-summary span{font-size:10px;color:#7c8f9c;flex-basis:100%}
+.sport-best-summary strong{font-size:18px;color:#173f5f}
+.sport-best-summary small{font-size:10px;color:#9aa8b2;flex-basis:100%}
+.sport-best-list,.sport-feed-list,.sport-weekly-list{display:flex;flex-direction:column;gap:7px}
+.sport-best-row,.sport-feed-row,.sport-weekly-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:#f6f9fa}
+.sport-best-row.self{background:#eef8f7;box-shadow:inset 0 0 0 1px #b9e3df}
+.sport-best-row>div,.sport-weekly-person{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sport-best-row b,.sport-feed-row b,.sport-weekly-person b{font-size:12px;color:#173f5f}
+.sport-best-row small,.sport-feed-body small,.sport-weekly-person small{font-size:10px;color:#9aa8b2}
+.sport-best-row strong,.sport-feed-body strong,.sport-weekly-row strong{font-size:13px;color:#0b8f87}
+.sport-feed-body{flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+.sport-feed-body div{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.sport-feed-body span{font-size:10px;color:#7c8f9c}
+.sport-feed-body small{grid-column:1 / -1}
+.sport-feed-row time,.sport-weekly-row time{font-size:10px;color:#9aa8b2;white-space:nowrap}
+.sport-weekly-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.sport-weekly-card{padding:16px;display:flex;flex-direction:column;gap:12px}
+.sport-weekly-card h3{margin:4px 0 0;font-size:15px;color:#173f5f}
+.sport-weekly-card small{font-size:10px;color:#9aa8b2}
+@media(max-width:1100px){.sport-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sport-main-grid,.sport-admin-grid,.sport-rank-grid{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.sport-metrics{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:1fr}.sport-best-summary{grid-template-columns:1fr}.sport-project-bar{align-items:flex-start}}
 /* 总览首屏：本周排行榜、个人分析与期末倒计时 */
 .weekly-overview-grid{display:grid;grid-template-columns:minmax(360px,1.15fr) minmax(320px,.85fr);gap:16px;margin-bottom:18px}
 .weekly-leaderboard-card,.weekly-analysis-card{padding:16px}

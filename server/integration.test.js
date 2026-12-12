@@ -403,6 +403,59 @@ test('体育项目编辑：管理员可编辑任意项目，学生仅可编辑�
   assert.equal(updates.length, 2);
 });
 
+test('体育本周成绩、个人最好排名与伙伴动态', async t => {
+  const { base } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const weekdayIndex = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const weekStart = new Date(Date.parse(`${today}T00:00:00Z`) - weekdayIndex * 86400000).toISOString().slice(0, 10);
+
+  const project = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '本周跳绳', unit: '次', higherIsBetter: true } });
+  assert.equal(project.status, 201, JSON.stringify(project.body));
+  const projectId = project.body.data.id;
+  for (const [token, value] of [[student, 120], [peer, 130]]) {
+    const created = await request(base, '/api/sports/records', { token, method: 'POST', body: { projectId, value, occurredAt: today, note: '本周训练' } });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+  }
+
+  const competition = await request(base, '/api/sports/competitions', { token: admin, method: 'POST', body: { name: '本周跳绳赛', projectId, occurredAt: today } });
+  assert.equal(competition.status, 201, JSON.stringify(competition.body));
+  const saved = await request(base, `/api/sports/competitions/${competition.body.data.id}/results`, { token: admin, method: 'POST', body: { results: [
+    { userId: 'user_wang', value: 140 },
+    { userId: 'user_zhang', value: 150 },
+    { userId: 'user_zhu', value: 130 }
+  ] } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+
+  const adminOverview = await request(base, '/api/sports/overview', { token: admin });
+  assert.equal(adminOverview.status, 200, JSON.stringify(adminOverview.body));
+  assert.equal(adminOverview.body.data.weekly.weekStart, weekStart);
+  const weeklyProject = adminOverview.body.data.weekly.projects.find(item => item.id === projectId);
+  assert.equal(weeklyProject.recordCount, 5);
+  assert.equal(weeklyProject.participantCount, 3);
+  assert.ok(weeklyProject.records.every(item => item.occurredAt === today));
+
+  const studentOverview = await request(base, `/api/sports/overview?projectId=${projectId}`, { token: student });
+  assert.equal(studentOverview.status, 200, JSON.stringify(studentOverview.body));
+  const analysis = studentOverview.body.data.analysis;
+  assert.equal(analysis.best, 140);
+  assert.deepEqual(analysis.bestRanking.map(item => [item.userId, item.value, item.rank]), [
+    ['user_zhang', 150, 1],
+    ['user_wang', 140, 2],
+    ['user_zhu', 130, 3]
+  ]);
+  assert.equal(analysis.myBestRank, 2);
+  assert.equal(analysis.competitionBestRank, 2);
+  assert.equal(analysis.competitionBest.name, '本周跳绳赛');
+  const feed = studentOverview.body.data.partnerFeed;
+  assert.ok(feed.length > 0);
+  assert.ok(feed.every(item => item.userId !== 'user_wang'));
+  assert.ok(feed.some(item => item.userId === 'user_zhang' && item.projectName === '本周跳绳'));
+  assert.ok(feed.length <= 5);
+});
+
 test('期末倒计时、本周完成榜与任务点赞', async t => {
   const { base, app } = await startServer(t);
   const admin = await login(base, 'admin', 'Admin@2026');

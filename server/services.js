@@ -521,6 +521,11 @@ function sportRanked(records, higherIsBetter) {
 
 export function buildSportsOverview(data, user, requestedProjectId = null, targetUserId = null) {
   const nameOf = id => data.users.find(item => item.id === id)?.displayName || null;
+  const shanghaiDay = value => new Date(new Date(value).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const today = shanghaiDay(new Date());
+  const weekdayIndex = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const weekStart = new Date(Date.parse(`${today}T00:00:00Z`) - weekdayIndex * 86400000).toISOString().slice(0, 10);
+  const isThisWeek = record => record.occurredAt >= weekStart && record.occurredAt <= today;
   const projects = (data.sportProjects || [])
     .filter(project => sportProjectVisibleTo(project, user))
     .map(project => {
@@ -551,6 +556,61 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
       competitionName: competition?.name || null
     };
   };
+  const activeStudents = data.users.filter(item => item.role === 'STUDENT' && item.status === 'ACTIVE');
+  const weekly = projects.map(project => {
+    const rows = allRecords
+      .filter(item => item.projectId === project.id && isThisWeek(item))
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))
+      .map(decorate);
+    return {
+      id: project.id,
+      name: project.name,
+      unit: project.unit,
+      isPersonal: project.isPersonal,
+      ownerName: project.ownerName,
+      weekStart,
+      today,
+      recordCount: rows.length,
+      participantCount: new Set(rows.map(item => item.userId)).size,
+      records: rows
+    };
+  });
+  const bestRankingFor = (project, viewerId) => {
+    const rows = activeStudents.map(student => {
+      const values = allRecords
+        .filter(item => item.projectId === project.id && item.userId === student.id)
+        .map(item => Number(item.value))
+        .filter(Number.isFinite);
+      if (!values.length) return null;
+      return {
+        userId: student.id,
+        userName: student.displayName,
+        value: project.higherIsBetter ? Math.max(...values) : Math.min(...values),
+        isSelf: student.id === viewerId
+      };
+    }).filter(Boolean);
+    return sportRanked(rows, project.higherIsBetter);
+  };
+  const partnerFeed = user.role === 'ADMIN' ? [] : allRecords
+    .filter(item => item.userId !== user.id && activeStudents.some(student => student.id === item.userId))
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 5)
+    .map(item => {
+      const record = decorate(item);
+      return {
+        id: record.id,
+        userId: record.userId,
+        userName: record.userName,
+        projectId: record.projectId,
+        projectName: record.projectName,
+        value: record.value,
+        unit: record.unit,
+        occurredAt: record.occurredAt,
+        source: record.source,
+        competitionName: record.competitionName,
+        note: record.note
+      };
+    });
   const records = allRecords
     .filter(record => user.role === 'ADMIN' || record.userId === user.id)
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))
@@ -581,6 +641,13 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
     const values = mine.map(item => item.value);
     const first = values[0] ?? null;
     const last = values.at(-1) ?? null;
+    const bestRanking = bestRankingFor(selected, analysisUserId);
+    const competitionRanks = competitions
+      .filter(item => item.projectId === selected.id && item.my)
+      .map(item => ({ competitionId: item.id, name: item.name, occurredAt: item.occurredAt, value: item.my.value, rank: item.my.rank }));
+    const competitionBest = competitionRanks.length
+      ? competitionRanks.reduce((best, item) => item.rank < best.rank || (item.rank === best.rank && item.occurredAt > best.occurredAt) ? item : best)
+      : null;
     analysis = {
       project: selected,
       records: mine,
@@ -588,6 +655,10 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
       last,
       best: values.length ? (selected.higherIsBetter ? Math.max(...values) : Math.min(...values)) : null,
       change: first != null && last != null ? round1((last - first) * (selected.higherIsBetter ? 1 : -1)) : null,
+      bestRanking,
+      myBestRank: bestRanking.find(item => item.userId === analysisUserId)?.rank ?? null,
+      competitionBest,
+      competitionBestRank: competitionBest?.rank ?? null,
       competitions: competitions.filter(item => item.projectId === selected.id).map(item => ({ id: item.id, name: item.name, occurredAt: item.occurredAt, note: item.note, participantCount: item.participantCount, top3: item.top3, my: item.my }))
     };
   }
@@ -596,7 +667,9 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
     records,
     competitions,
     analysis,
+    weekly: { weekStart, today, projects: weekly },
+    partnerFeed,
     targetUser: analysisUserId ? publicUser(data.users.find(item => item.id === analysisUserId)) : null,
-    students: user.role === 'ADMIN' ? data.users.filter(item => item.role === 'STUDENT' && item.status === 'ACTIVE').map(publicUser) : []
+    students: user.role === 'ADMIN' ? activeStudents.map(publicUser) : []
   };
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Award, CalendarDays, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, UserRound } from 'lucide-react';
+import { Activity, Award, CalendarDays, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, UserRound, Users } from 'lucide-react';
 import { api } from '../api.js';
 import { cn, date, formatSportValue, isTimeUnit, parseSportValue } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, ErrorState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
@@ -223,6 +223,40 @@ export function SportsPage({ bootstrap, notify }) {
         </section>
       </div>
 
+      <SectionHeader title="个人最好成绩与伙伴排名" description="按当前项目全部成绩取个人最好值；并列同名次，后续名次按比赛规则顺延。" />
+      <section className="sport-rank-grid">
+        <article className="card sport-rank-card">
+          <div className="card-topline"><div><span className="eyebrow">PERSONAL BEST</span><h3>{project?.name || '当前项目'} · 最好成绩榜</h3></div><Trophy size={18} /></div>
+          <div className="sport-best-summary">
+            <div><span>我的最好成绩</span><strong>{analysis?.best == null ? '—' : valueLabel(analysis.best, project?.unit)}</strong><Badge tone={analysis?.myBestRank ? 'success' : 'muted'}>{analysis?.myBestRank ? `第 ${analysis.myBestRank} 名` : '暂无排名'}</Badge></div>
+            <div><span>比赛最佳名次</span><strong>{analysis?.competitionBestRank ? `第 ${analysis.competitionBestRank} 名` : '—'}</strong><small>{analysis?.competitionBest ? `${analysis.competitionBest.name} · ${date(analysis.competitionBest.occurredAt)} · ${valueLabel(analysis.competitionBest.value, project?.unit)}` : '暂无比赛成绩'}</small></div>
+          </div>
+          {analysis?.bestRanking?.length ? <div className="sport-best-list">
+            {analysis.bestRanking.map(item => <div key={item.userId} className={cn('sport-best-row', item.isSelf && 'self')}>
+              <span className={`sport-rank ${item.rank <= 3 ? `sport-rank-${item.rank}` : ''}`}>{item.rank}</span>
+              <Avatar user={{ displayName: item.userName, avatarColor: '#173f5f' }} size="sm" />
+              <div><b>{item.userName}{item.isSelf ? '（我）' : ''}</b><small>个人最好成绩</small></div>
+              <strong>{valueLabel(item.value, project?.unit)}</strong>
+            </div>)}
+          </div> : <EmptyState icon={Trophy} title="暂无可比成绩" description="记录一条成绩后，这里会显示你和伙伴的个人最好成绩排名。" />}
+        </article>
+
+        <article className="card sport-feed-card">
+          <div className="card-topline"><div><span className="eyebrow">PARTNER FEED</span><h3>伙伴最近动态</h3></div><Badge tone="soft">最新 {data.partnerFeed?.length || 0} 条</Badge></div>
+          {data.partnerFeed?.length ? <div className="sport-feed-list">
+            {data.partnerFeed.map(item => <div className="sport-feed-row" key={item.id}>
+              <Avatar user={{ displayName: item.userName, avatarColor: '#173f5f' }} size="sm" />
+              <div className="sport-feed-body">
+                <div><b>{item.userName}</b><span>{item.source === 'COMPETITION' ? `在${item.competitionName || '比赛'}中` : '记录了'} {item.projectName}</span></div>
+                <strong>{valueLabel(item.value, item.unit)}</strong>
+                {item.note && <small>{item.note}</small>}
+              </div>
+              <time>{date(item.occurredAt)}</time>
+            </div>)}
+          </div> : <EmptyState icon={Users} title="暂无伙伴动态" description="伙伴记录成绩后，最近 5 条动态会显示在这里。" />}
+        </article>
+      </section>
+
       <SectionHeader title="比赛成绩与前三名" description="按项目口径排序：用时类越少越靠前，计数类越多越靠前。" />
       <section className="sport-competition-list">
         {competitions.length ? competitions.map(item => <CompetitionCard key={item.id} competition={item} />) : <div className="card"><EmptyState icon={Award} title="暂无比赛" description="管理员发起比赛后，这里会显示每场前三名与你的成绩。" /></div>}
@@ -398,6 +432,24 @@ export function AdminSportsPage({ bootstrap, notify }) {
           <td><div className="table-actions"><IconButton icon={Pencil} label={`编辑${item.name}`} onClick={() => openEdit(item)} /><IconButton icon={Trash2} label={`删除${item.name}`} onClick={() => deleteProject(item)} /></div></td>
         </tr>)}</tbody>
       </table></div> : <EmptyState icon={Trophy} title="暂无体育项目" />}
+    </section>
+
+    <SectionHeader title={`本周各项目成绩（${data.weekly?.weekStart || '—'} 起）`} description="按项目汇总本周个人记录与比赛成绩，截至今日。" />
+    <section className="sport-weekly-grid">
+      {data.weekly?.projects?.length ? data.weekly.projects.map(project => <article className="card sport-weekly-card" key={project.id}>
+        <div className="card-topline">
+          <div><h3>{project.name}</h3><small>{project.isPersonal ? `${project.ownerName || '成员'}的个人项目` : '公共项目'}</small></div>
+          <Badge tone="soft">{project.recordCount} 条 · {project.participantCount} 人</Badge>
+        </div>
+        {project.records?.length ? <div className="sport-weekly-list">
+          {project.records.map(record => <div className="sport-weekly-row" key={record.id}>
+            <time>{date(record.occurredAt)}</time>
+            <Avatar user={{ displayName: record.userName, avatarColor: '#173f5f' }} size="sm" />
+            <div className="sport-weekly-person"><b>{record.userName}</b><small>{record.source === 'COMPETITION' ? record.competitionName || '比赛' : '个人记录'}{record.note ? ` · ${record.note}` : ''}</small></div>
+            <strong>{valueLabel(record.value, record.unit)}</strong>
+          </div>)}
+        </div> : <EmptyState icon={Activity} title="本周暂无成绩" description="新的个人记录或比赛录入后会自动出现在这里。" />}
+      </article>) : <div className="card"><EmptyState icon={Trophy} title="暂无体育项目" /></div>}
     </section>
 
     <section className="card table-card">
