@@ -168,9 +168,14 @@
 .sports-page{display:flex;flex-direction:column;gap:18px}
 .sport-project-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;flex-wrap:wrap}
 .sport-project-pills{display:flex;gap:8px;flex-wrap:wrap}
-.sport-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #dbe6e9;background:#fff;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:700;color:#3c5465;cursor:pointer}
+.sport-pill{display:inline-flex;align-items:center;gap:4px;border:1px solid #dbe6e9;background:#fff;border-radius:999px;padding:3px 7px 3px 13px;font-size:12px;font-weight:700;color:#3c5465}
 .sport-pill:hover{border-color:#0b8f87}
 .sport-pill.active{background:#0b8f87;border-color:#0b8f87;color:#fff}
+.sport-pill-main{display:inline-flex;align-items:center;gap:6px;border:none;background:none;padding:4px 6px 4px 0;font:inherit;color:inherit;cursor:pointer}
+.sport-pill .icon-button{width:24px;height:24px;border-radius:50%;color:#7c8f9c}
+.sport-pill .icon-button:hover{background:rgba(11,143,135,.14);color:#0b8f87}
+.sport-pill.active .icon-button{color:rgba(255,255,255,.85)}
+.sport-pill.active .icon-button:hover{background:rgba(255,255,255,.18);color:#fff}
 .sport-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .sport-metric{padding:14px 16px;display:flex;flex-direction:column;gap:5px}
 .sport-metric span{font-size:10px;color:#7c8f9c;letter-spacing:.06em}

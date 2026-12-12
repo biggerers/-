@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Award, CalendarDays, ChevronRight, Info, Medal, Plus, RefreshCw, Save, Target, TrendingUp, Trophy, UserRound } from 'lucide-react';
+import { Activity, Award, CalendarDays, ChevronRight, Info, Medal, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, UserRound } from 'lucide-react';
 import { api } from '../api.js';
 import { cn, date } from '../utils.js';
-import { Avatar, Badge, Button, EmptyState, ErrorState, Field, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
+import { Avatar, Badge, Button, EmptyState, ErrorState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
 
 const valueLabel = (value, unit) => value == null ? '—' : `${value}${unit || ''}`;
 const changeBadge = (change, higherIsBetter) => {
@@ -115,6 +115,21 @@ export function SportsPage({ bootstrap, notify }) {
     finally { setSaving(false); }
   };
 
+  const deleteProject = async project => {
+    if (!window.confirm(`删除「${project.name}」会一并删除该项目下的成绩记录和比赛，确定继续？`)) return;
+    setSaving(true);
+    try {
+      const result = await api(`/api/sports/projects/${project.id}`, { method: 'DELETE' });
+      if (projectId === project.id) {
+        setProjectId('');
+        setRecordForm(current => ({ ...current, projectId: '' }));
+      }
+      notify(`已删除项目，同时清理 ${result.records} 条成绩、${result.competitions} 场比赛。`);
+      await load();
+    } catch (err) { notify(err.message, 'error'); }
+    finally { setSaving(false); }
+  };
+
   if (loading && !data) return <PageLoading label="正在加载体育数据…" />;
   if (error && !data) return <ErrorState message={error} retry={load} />;
   const analysis = data?.analysis;
@@ -130,9 +145,12 @@ export function SportsPage({ bootstrap, notify }) {
     {!data?.projects?.length ? <div className="card"><EmptyState icon={Trophy} title="还没有体育项目" description="可以创建自己的项目，或等待管理员发布公共项目。" action={<Button icon={Plus} onClick={() => setShowProject(true)}>创建个人项目</Button>} /></div> : <>
       <section className="sport-project-bar card">
         <div className="sport-project-pills">
-          {data.projects.map(item => <button key={item.id} className={cn('sport-pill', projectId === item.id && 'active')} onClick={() => setProjectId(item.id)}>
-            <span>{item.name}</span>{item.isPersonal && <Badge tone="blue">个人</Badge>}
-          </button>)}
+          {data.projects.map(item => <div key={item.id} className={cn('sport-pill', projectId === item.id && 'active')}>
+            <button className="sport-pill-main" onClick={() => setProjectId(item.id)}>
+              <span>{item.name}</span>{item.isPersonal && <Badge tone="blue">个人</Badge>}
+            </button>
+            {item.isPersonal && <IconButton icon={Trash2} label={`删除${item.name}`} onClick={() => deleteProject(item)} />}
+          </div>)}
         </div>
         <Button variant="ghost" size="sm" icon={Plus} onClick={() => setShowProject(true)}>新建个人项目</Button>
       </section>
@@ -234,6 +252,17 @@ export function AdminSportsPage({ bootstrap, notify }) {
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
   };
+  const deleteProject = async project => {
+    if (!window.confirm(`删除「${project.name}」会一并删除该项目下的成绩记录和比赛，确定继续？`)) return;
+    setSaving(true);
+    try {
+      const result = await api(`/api/sports/projects/${project.id}`, { method: 'DELETE' });
+      if (competitionForm.projectId === project.id) setCompetitionForm(current => ({ ...current, projectId: '' }));
+      notify(`已删除项目，同时清理 ${result.records} 条成绩、${result.competitions} 场比赛。`);
+      await load();
+    } catch (err) { notify(err.message, 'error'); }
+    finally { setSaving(false); }
+  };
   const createCompetition = async event => {
     event.preventDefault();
     if (!competitionForm.name.trim() || !competitionForm.projectId) { notify('请填写比赛名称并选择项目', 'error'); return; }
@@ -293,13 +322,14 @@ export function AdminSportsPage({ bootstrap, notify }) {
     <section className="card table-card">
       <SectionHeader title="体育项目" description="公共项目全体学生可见，个人项目仅创建者可见。" />
       {data.projects?.length ? <div className="table-scroll"><table className="task-table">
-        <thead><tr><th>项目名称</th><th>范围</th><th>单位</th><th>成绩方向</th><th>记录数</th></tr></thead>
+        <thead><tr><th>项目名称</th><th>范围</th><th>单位</th><th>成绩方向</th><th>记录数</th><th>操作</th></tr></thead>
         <tbody>{(data.projects || []).map(item => <tr key={item.id}>
           <td><b>{item.name}</b></td>
           <td><Badge tone={item.isPersonal ? 'blue' : 'soft'}>{item.isPersonal ? `${item.ownerName}的个人项目` : '公共项目'}</Badge></td>
           <td>{item.unit || '—'}</td>
           <td>{item.higherIsBetter ? '越高越好' : '越低越好'}</td>
           <td>{item.myRecordCount}</td>
+          <td><IconButton icon={Trash2} label={`删除${item.name}`} onClick={() => deleteProject(item)} /></td>
         </tr>)}</tbody>
       </table></div> : <EmptyState icon={Trophy} title="暂无体育项目" />}
     </section>

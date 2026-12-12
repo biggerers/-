@@ -627,6 +627,25 @@ export async function createApp(options = {}) {
     });
     send(res, store.data.sportProjects.find(item => item.id === id), 201);
   }));
+  app.delete('/api/sports/projects/:id', auth, asyncRoute(async (req, res) => {
+    const existing = (store.data.sportProjects || []).find(item => item.id === req.params.id);
+    if (!existing) fail(404, '体育项目不存在', 'NOT_FOUND');
+    const allowed = req.user.role === 'ADMIN' || (req.user.role === 'STUDENT' && existing.ownerId === req.user.id);
+    if (!allowed) fail(403, '只能删除自己创建的体育项目', 'FORBIDDEN');
+    let removed = { records: 0, competitions: 0 };
+    await store.transaction(data => {
+      const project = data.sportProjects.find(item => item.id === existing.id);
+      removed = {
+        records: (data.sportRecords || []).filter(item => item.projectId === project.id).length,
+        competitions: (data.sportCompetitions || []).filter(item => item.projectId === project.id).length
+      };
+      data.sportProjects = data.sportProjects.filter(item => item.id !== project.id);
+      data.sportRecords = (data.sportRecords || []).filter(item => item.projectId !== project.id);
+      data.sportCompetitions = (data.sportCompetitions || []).filter(item => item.projectId !== project.id);
+      addAudit(data, req.user.id, 'SPORT_PROJECT_DELETED', 'SPORT_PROJECT', project.id, project.ownerId ? '删除个人体育项目' : '删除公共体育项目', { name: project.name, unit: project.unit, ownerId: project.ownerId }, removed);
+    });
+    send(res, { id: existing.id, deleted: true, ...removed });
+  }));
   app.post('/api/sports/records', auth, asyncRoute(async (req, res) => {
     const project = (store.data.sportProjects || []).find(item => item.id === req.body.projectId);
     if (!sportProjectVisibleTo(project, req.user)) fail(404, '体育项目不存在或无权记录', 'NOT_FOUND');

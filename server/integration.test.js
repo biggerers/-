@@ -324,3 +324,42 @@ test('体育板块：项目、成绩、比赛排名与个人项目权限', async
   assert.ok(actions.includes('SPORT_COMPETITION_CREATED'));
   assert.ok(actions.includes('SPORT_COMPETITION_RESULTS_SAVED'));
 });
+
+test('体育项目删除：管理员可删任意项目，学生仅可删自己项目', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const publicProject = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '测试公共项目', unit: '次' } });
+  assert.equal(publicProject.status, 201, JSON.stringify(publicProject.body));
+  const publicId = publicProject.body.data.id;
+  const competition = await request(base, '/api/sports/competitions', { token: admin, method: 'POST', body: { name: '测试公共项目比赛', projectId: publicId, occurredAt: '2026-12-11' } });
+  assert.equal(competition.status, 201, JSON.stringify(competition.body));
+
+  const personalProject = await request(base, '/api/sports/projects', { token: student, method: 'POST', body: { name: '测试个人项目', unit: '秒', higherIsBetter: false } });
+  assert.equal(personalProject.status, 201, JSON.stringify(personalProject.body));
+  const personalId = personalProject.body.data.id;
+  const savedRecord = await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId: personalId, value: 30, occurredAt: '2026-12-11' } });
+  assert.equal(savedRecord.status, 201, JSON.stringify(savedRecord.body));
+
+  const forbiddenPublic = await request(base, `/api/sports/projects/${publicId}`, { token: student, method: 'DELETE' });
+  assert.equal(forbiddenPublic.status, 403);
+  const forbiddenPeer = await request(base, `/api/sports/projects/${personalId}`, { token: peer, method: 'DELETE' });
+  assert.equal(forbiddenPeer.status, 403);
+
+  const deletedPersonal = await request(base, `/api/sports/projects/${personalId}`, { token: student, method: 'DELETE' });
+  assert.equal(deletedPersonal.status, 200, JSON.stringify(deletedPersonal.body));
+  assert.equal(deletedPersonal.body.data.deleted, true);
+  assert.equal(deletedPersonal.body.data.records, 1);
+  const studentOverview = await request(base, '/api/sports/overview', { token: student });
+  assert.equal(studentOverview.body.data.projects.some(item => item.id === personalId), false);
+  assert.equal(app.locals.store.data.sportRecords.some(item => item.projectId === personalId), false);
+
+  const deletedPublic = await request(base, `/api/sports/projects/${publicId}`, { token: admin, method: 'DELETE' });
+  assert.equal(deletedPublic.status, 200, JSON.stringify(deletedPublic.body));
+  assert.equal(deletedPublic.body.data.competitions, 1);
+  assert.equal(app.locals.store.data.sportCompetitions.some(item => item.id === competition.body.data.id), false);
+  const deletes = app.locals.store.data.auditLogs.filter(item => item.action === 'SPORT_PROJECT_DELETED');
+  assert.equal(deletes.length, 2);
+});
