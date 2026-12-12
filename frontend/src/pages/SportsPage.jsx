@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Award, CalendarDays, ChevronRight, Info, Medal, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, UserRound } from 'lucide-react';
+import { Activity, Award, CalendarDays, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, UserRound } from 'lucide-react';
 import { api } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, ErrorState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
@@ -70,6 +70,8 @@ export function SportsPage({ bootstrap, notify }) {
   const [recordForm, setRecordForm] = useState({ projectId: '', value: '', occurredAt: new Date().toISOString().slice(0, 10), note: '' });
   const [projectForm, setProjectForm] = useState({ name: '', unit: '', higherIsBetter: true });
   const [showProject, setShowProject] = useState(false);
+  const [editingProject, setEditingProject] = useState(null);
+  const [editDraft, setEditDraft] = useState({ name: '', unit: '', higherIsBetter: true });
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -114,6 +116,21 @@ export function SportsPage({ bootstrap, notify }) {
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
   };
+  const openEdit = project => {
+    setEditingProject(project);
+    setEditDraft({ name: project.name, unit: project.unit || '', higherIsBetter: project.higherIsBetter !== false });
+  };
+  const saveEdit = async () => {
+    if (!editingProject || !editDraft.name.trim()) { notify('请填写项目名称', 'error'); return; }
+    setSaving(true);
+    try {
+      await api(`/api/sports/projects/${editingProject.id}`, { method: 'PUT', body: editDraft });
+      setEditingProject(null);
+      notify('体育项目已更新，排名口径同步生效。');
+      await load();
+    } catch (err) { notify(err.message, 'error'); }
+    finally { setSaving(false); }
+  };
 
   const deleteProject = async project => {
     if (!window.confirm(`删除「${project.name}」会一并删除该项目下的成绩记录和比赛，确定继续？`)) return;
@@ -149,6 +166,7 @@ export function SportsPage({ bootstrap, notify }) {
             <button className="sport-pill-main" onClick={() => setProjectId(item.id)}>
               <span>{item.name}</span>{item.isPersonal && <Badge tone="blue">个人</Badge>}
             </button>
+            {item.isPersonal && <IconButton icon={Pencil} label={`编辑${item.name}`} onClick={() => openEdit(item)} />}
             {item.isPersonal && <IconButton icon={Trash2} label={`删除${item.name}`} onClick={() => deleteProject(item)} />}
           </div>)}
         </div>
@@ -217,6 +235,13 @@ export function SportsPage({ bootstrap, notify }) {
         <Field label="成绩方向"><select value={projectForm.higherIsBetter ? 'high' : 'low'} onChange={event => setProjectForm(current => ({ ...current, higherIsBetter: event.target.value === 'high' }))}><option value="high">数值越高越好</option><option value="low">数值越低越好</option></select></Field>
       </form>
     </Modal>}
+    {editingProject && <Modal title={`编辑项目 · ${editingProject.name}`} description="修改成绩方向后，该项目的排名与趋势会按新口径重算。" onClose={() => setEditingProject(null)} footer={<><Button variant="ghost" onClick={() => setEditingProject(null)}>取消</Button><Button icon={Save} loading={saving} onClick={saveEdit}>保存修改</Button></>}>
+      <div className="form-grid">
+        <Field label="项目名称" required><input value={editDraft.name} onChange={event => setEditDraft(current => ({ ...current, name: event.target.value }))} maxLength={40} /></Field>
+        <Field label="单位"><input value={editDraft.unit} onChange={event => setEditDraft(current => ({ ...current, unit: event.target.value }))} placeholder="秒 / 次 / 厘米" maxLength={12} /></Field>
+        <Field label="成绩方向"><select value={editDraft.higherIsBetter ? 'high' : 'low'} onChange={event => setEditDraft(current => ({ ...current, higherIsBetter: event.target.value === 'high' }))}><option value="high">数值越高越好</option><option value="low">数值越低越好</option></select></Field>
+      </div>
+    </Modal>}
   </div>;
 }
 
@@ -228,6 +253,8 @@ export function AdminSportsPage({ bootstrap, notify }) {
   const [projectForm, setProjectForm] = useState({ name: '', unit: '', higherIsBetter: true });
   const [competitionForm, setCompetitionForm] = useState({ name: '', projectId: '', occurredAt: new Date().toISOString().slice(0, 10), note: '' });
   const [editing, setEditing] = useState(null);
+  const [editingProject, setEditingProject] = useState(null);
+  const [editDraft, setEditDraft] = useState({ name: '', unit: '', higherIsBetter: true });
   const [resultDraft, setResultDraft] = useState({});
 
   const load = useCallback(async () => {
@@ -249,6 +276,20 @@ export function AdminSportsPage({ bootstrap, notify }) {
       await api('/api/sports/projects', { method: 'POST', body: projectForm });
       setProjectForm({ name: '', unit: '', higherIsBetter: true });
       notify('体育项目已发布。'); await load();
+    } catch (err) { notify(err.message, 'error'); }
+    finally { setSaving(false); }
+  };
+  const openEdit = project => {
+    setEditingProject(project);
+    setEditDraft({ name: project.name, unit: project.unit || '', higherIsBetter: project.higherIsBetter !== false });
+  };
+  const saveEdit = async () => {
+    if (!editingProject || !editDraft.name.trim()) { notify('请填写项目名称', 'error'); return; }
+    setSaving(true);
+    try {
+      await api(`/api/sports/projects/${editingProject.id}`, { method: 'PUT', body: editDraft });
+      setEditingProject(null);
+      notify('体育项目已更新。'); await load();
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
   };
@@ -329,7 +370,7 @@ export function AdminSportsPage({ bootstrap, notify }) {
           <td>{item.unit || '—'}</td>
           <td>{item.higherIsBetter ? '越高越好' : '越低越好'}</td>
           <td>{item.myRecordCount}</td>
-          <td><IconButton icon={Trash2} label={`删除${item.name}`} onClick={() => deleteProject(item)} /></td>
+          <td><div className="table-actions"><IconButton icon={Pencil} label={`编辑${item.name}`} onClick={() => openEdit(item)} /><IconButton icon={Trash2} label={`删除${item.name}`} onClick={() => deleteProject(item)} /></div></td>
         </tr>)}</tbody>
       </table></div> : <EmptyState icon={Trophy} title="暂无体育项目" />}
     </section>
@@ -353,6 +394,13 @@ export function AdminSportsPage({ bootstrap, notify }) {
         </Field>)}
       </div>
       <p className="sport-form-note"><Info size={14} />保存时会覆盖该场比赛原有成绩，并按项目方向重新计算排名。</p>
+    </Modal>}
+    {editingProject && <Modal title={`编辑项目 · ${editingProject.name}`} description="修改成绩方向后，排名口径会按新设置重算。" onClose={() => setEditingProject(null)} footer={<><Button variant="ghost" onClick={() => setEditingProject(null)}>取消</Button><Button icon={Save} loading={saving} onClick={saveEdit}>保存修改</Button></>}>
+      <div className="form-grid">
+        <Field label="项目名称" required><input value={editDraft.name} onChange={event => setEditDraft(current => ({ ...current, name: event.target.value }))} maxLength={40} /></Field>
+        <Field label="单位"><input value={editDraft.unit} onChange={event => setEditDraft(current => ({ ...current, unit: event.target.value }))} placeholder="次 / 秒 / 米" maxLength={12} /></Field>
+        <Field label="成绩方向"><select value={editDraft.higherIsBetter ? 'high' : 'low'} onChange={event => setEditDraft(current => ({ ...current, higherIsBetter: event.target.value === 'high' }))}><option value="high">越高越好</option><option value="low">越低越好</option></select></Field>
+      </div>
     </Modal>}
   </div>;
 }

@@ -627,6 +627,28 @@ export async function createApp(options = {}) {
     });
     send(res, store.data.sportProjects.find(item => item.id === id), 201);
   }));
+  app.put('/api/sports/projects/:id', auth, asyncRoute(async (req, res) => {
+    const existing = (store.data.sportProjects || []).find(item => item.id === req.params.id);
+    if (!existing) fail(404, '体育项目不存在', 'NOT_FOUND');
+    const allowed = req.user.role === 'ADMIN' || (req.user.role === 'STUDENT' && existing.ownerId === req.user.id);
+    if (!allowed) fail(403, '只能编辑自己创建的体育项目', 'FORBIDDEN');
+    const name = text(req.body.name, 40);
+    if (!name) fail(400, '请填写体育项目名称', 'MISSING_NAME');
+    const unit = text(req.body.unit, 12);
+    const higherIsBetter = typeof req.body.higherIsBetter === 'boolean' ? req.body.higherIsBetter : existing.higherIsBetter;
+    let updated = null;
+    await store.transaction(data => {
+      const project = data.sportProjects.find(item => item.id === existing.id);
+      const before = { name: project.name, unit: project.unit, higherIsBetter: project.higherIsBetter };
+      project.name = name;
+      project.unit = unit;
+      project.higherIsBetter = higherIsBetter;
+      project.updatedAt = now();
+      updated = { ...project };
+      addAudit(data, req.user.id, 'SPORT_PROJECT_UPDATED', 'SPORT_PROJECT', project.id, project.ownerId ? '编辑个人体育项目' : '编辑公共体育项目', before, { name, unit, higherIsBetter });
+    });
+    send(res, updated);
+  }));
   app.delete('/api/sports/projects/:id', auth, asyncRoute(async (req, res) => {
     const existing = (store.data.sportProjects || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '体育项目不存在', 'NOT_FOUND');

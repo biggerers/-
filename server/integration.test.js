@@ -363,3 +363,40 @@ test('体育项目删除：管理员可删任意项目，学生仅可删自己�
   const deletes = app.locals.store.data.auditLogs.filter(item => item.action === 'SPORT_PROJECT_DELETED');
   assert.equal(deletes.length, 2);
 });
+
+test('体育项目编辑：管理员可编辑任意项目，学生仅可编辑自己项目', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const publicProject = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '测试公共项目', unit: '次' } });
+  assert.equal(publicProject.status, 201, JSON.stringify(publicProject.body));
+  const publicId = publicProject.body.data.id;
+  const personalProject = await request(base, '/api/sports/projects', { token: student, method: 'POST', body: { name: '测试个人项目', unit: '次', higherIsBetter: true } });
+  assert.equal(personalProject.status, 201, JSON.stringify(personalProject.body));
+  const personalId = personalProject.body.data.id;
+
+  const forbiddenPublic = await request(base, `/api/sports/projects/${publicId}`, { token: student, method: 'PUT', body: { name: '学生改公共项目', unit: '次', higherIsBetter: true } });
+  assert.equal(forbiddenPublic.status, 403);
+  const forbiddenPeer = await request(base, `/api/sports/projects/${personalId}`, { token: peer, method: 'PUT', body: { name: '同伴改个人项目', unit: '秒', higherIsBetter: false } });
+  assert.equal(forbiddenPeer.status, 403);
+
+  const updatedPersonal = await request(base, `/api/sports/projects/${personalId}`, { token: student, method: 'PUT', body: { name: '我的平板支撑', unit: '秒', higherIsBetter: false } });
+  assert.equal(updatedPersonal.status, 200, JSON.stringify(updatedPersonal.body));
+  assert.equal(updatedPersonal.body.data.name, '我的平板支撑');
+  assert.equal(updatedPersonal.body.data.unit, '秒');
+  assert.equal(updatedPersonal.body.data.higherIsBetter, false);
+
+  const updatedPublic = await request(base, `/api/sports/projects/${publicId}`, { token: admin, method: 'PUT', body: { name: '公共跳绳', unit: '次', higherIsBetter: true } });
+  assert.equal(updatedPublic.status, 200, JSON.stringify(updatedPublic.body));
+  assert.equal(updatedPublic.body.data.name, '公共跳绳');
+
+  const studentOverview = await request(base, `/api/sports/overview?projectId=${personalId}`, { token: student });
+  const personal = studentOverview.body.data.projects.find(item => item.id === personalId);
+  assert.equal(personal.name, '我的平板支撑');
+  assert.equal(personal.unit, '秒');
+  assert.equal(personal.higherIsBetter, false);
+  const updates = app.locals.store.data.auditLogs.filter(item => item.action === 'SPORT_PROJECT_UPDATED');
+  assert.equal(updates.length, 2);
+});
