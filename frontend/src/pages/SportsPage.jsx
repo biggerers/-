@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Award, CalendarDays, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, UserRound, Users } from 'lucide-react';
+import { Activity, Award, CalendarDays, ChevronDown, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, Users } from 'lucide-react';
 import { api } from '../api.js';
 import { cn, date, formatSportValue, isTimeUnit, parseSportValue } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, ErrorState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
@@ -41,29 +41,6 @@ function TrendChart({ records, unit, higherIsBetter }) {
   </div>;
 }
 
-function CompetitionCard({ competition }) {
-  return <article className="sport-competition-card">
-    <div className="card-topline">
-      <div><span className="eyebrow">{date(competition.occurredAt)}</span><h3>{competition.name}</h3></div>
-      <Badge tone="soft">{competition.projectName} · {competition.participantCount} 人</Badge>
-    </div>
-    {competition.top3?.length ? <div className="sport-podium">
-      {competition.top3.map((item, index) => <div className="sport-podium-item" key={item.id || item.userId}>
-        <span className={`sport-rank sport-rank-${index + 1}`}>{item.rank}</span>
-        <Avatar user={{ displayName: item.userName, avatarColor: '#173f5f' }} size="sm" />
-        <div><b>{item.userName}</b><small>第 {item.rank} 名</small></div>
-        <strong>{valueLabel(item.value, competition.unit)}</strong>
-      </div>)}
-    </div> : <EmptyState title="还没有成绩" description="管理员录入后将显示前三名。" />}
-    <div className="sport-my-result">
-      {competition.my
-        ? <><Medal size={16} /><span>我的成绩</span><b>{valueLabel(competition.my.value, competition.unit)}</b><Badge tone={competition.my.rank <= 3 ? 'success' : 'blue'}>第 {competition.my.rank} 名</Badge></>
-        : <><UserRound size={16} /><span>你未参加这场比赛</span></>}
-    </div>
-    {competition.note && <p className="sport-competition-note">{competition.note}</p>}
-  </article>;
-}
-
 export function SportsPage({ bootstrap, notify }) {
   const [projectId, setProjectId] = useState('');
   const [data, setData] = useState(null);
@@ -72,6 +49,9 @@ export function SportsPage({ bootstrap, notify }) {
   const [recordForm, setRecordForm] = useState({ projectId: '', value: '', occurredAt: new Date().toISOString().slice(0, 10), note: '' });
   const [projectForm, setProjectForm] = useState({ name: '', unit: '', higherIsBetter: true });
   const [showProject, setShowProject] = useState(false);
+  const [showRecord, setShowRecord] = useState(false);
+  const [showAllRecords, setShowAllRecords] = useState(false);
+  const [expandedActivity, setExpandedActivity] = useState({});
   const [editingProject, setEditingProject] = useState(null);
   const [editDraft, setEditDraft] = useState({ name: '', unit: '', higherIsBetter: true });
   const [saving, setSaving] = useState(false);
@@ -92,6 +72,12 @@ export function SportsPage({ bootstrap, notify }) {
     }
   }, [data?.projects, projectId, recordForm.projectId]);
 
+  const openRecord = () => {
+    setRecordForm(current => ({ ...current, projectId: projectId || data?.projects?.[0]?.id || '' }));
+    setShowRecord(true);
+  };
+  const toggleActivity = userId => setExpandedActivity(current => ({ ...current, [userId]: !current[userId] }));
+
   const submitRecord = async event => {
     event.preventDefault();
     if (!recordForm.projectId || !recordForm.value) { notify('请选择项目并填写成绩', 'error'); return; }
@@ -105,6 +91,7 @@ export function SportsPage({ bootstrap, notify }) {
     try {
       await api('/api/sports/records', { method: 'POST', body: { ...recordForm, value } });
       setRecordForm(current => ({ ...current, value: '', note: '' }));
+      setShowRecord(false);
       notify('体育成绩已记录，曲线会自动更新。');
       await load();
     } catch (err) { notify(err.message, 'error'); }
@@ -159,16 +146,36 @@ export function SportsPage({ bootstrap, notify }) {
   if (error && !data) return <ErrorState message={error} retry={load} />;
   const analysis = data?.analysis;
   const project = analysis?.project || data?.projects?.find(item => item.id === projectId) || null;
-  const competitions = analysis?.competitions || [];
+  const bestHighlight = data?.bestStrongholds?.[0] || null;
+  const latestHighlight = data?.latestRunnersUp?.[0] || null;
+  const medalCounts = data?.competitionMedals?.counts || {};
+  const medalItems = data?.competitionMedals?.items || [];
+  const monthly = data?.monthly || {};
+  const monthlyLeaderboard = (monthly.leaderboard || []).filter(item => item.refreshCount > 0);
+  const myMonthlyRank = monthlyLeaderboard.find(item => item.isSelf)?.rank ?? null;
+  const monthlyActivity = (monthly.activity || [])
+    .filter(item => item.recordCount > 0)
+    .sort((a, b) => b.recordCount - a.recordCount || b.refreshCount - a.refreshCount);
+  const history = data?.records || [];
+  const visibleHistory = showAllRecords ? history : history.slice(0, 3);
+  const differenceLabel = (mine, other, unit) => Number.isFinite(Number(mine)) && Number.isFinite(Number(other))
+    ? valueLabel(Math.abs(Number(mine) - Number(other)), unit)
+    : null;
+  const medalRows = [['first', '第一名', '金'], ['second', '第二名', '银'], ['third', '第三名', '铜']];
+  const recordProject = (data?.projects || []).find(item => item.id === recordForm.projectId) || project;
 
-  return <div className="page-enter sports-page">
-    <div className="page-title-row">
-      <div><h1>体育成长</h1><p>记录每一次突破，也看清每一场比赛中的位置。</p></div>
-      <Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>刷新</Button>
-    </div>
+  return <div className="page-enter sports-page student-sports">
+    <section className="card sport-hero">
+      <div><span className="eyebrow">SPORT GROWTH</span><h1>体育成长</h1><p>把每一次突破变成看得见的进步，也看见伙伴的追赶。</p></div>
+      <div className="sport-hero-actions">
+        <Button variant="secondary" icon={Plus} onClick={() => setShowProject(true)}>新建个人项目</Button>
+        {!!data?.projects?.length && <Button icon={Activity} onClick={openRecord}>添加新记录</Button>}
+      </div>
+    </section>
 
     {!data?.projects?.length ? <div className="card"><EmptyState icon={Trophy} title="还没有体育项目" description="可以创建自己的项目，或等待管理员发布公共项目。" action={<Button icon={Plus} onClick={() => setShowProject(true)}>创建个人项目</Button>} /></div> : <>
-      <section className="sport-project-bar card">
+      <section className="card sport-project-bar">
+        <span className="sport-project-label">当前项目</span>
         <div className="sport-project-pills">
           {data.projects.map(item => <div key={item.id} className={cn('sport-pill', projectId === item.id && 'active')}>
             <button className="sport-pill-main" onClick={() => setProjectId(item.id)}>
@@ -178,105 +185,139 @@ export function SportsPage({ bootstrap, notify }) {
             {item.isPersonal && <IconButton icon={Trash2} label={`删除${item.name}`} onClick={() => deleteProject(item)} />}
           </div>)}
         </div>
-        <Button variant="ghost" size="sm" icon={Plus} onClick={() => setShowProject(true)}>新建个人项目</Button>
       </section>
 
-      <div className="sport-metrics">
-        <article className="card sport-metric"><span>当前项目</span><strong>{project?.name || '—'}</strong><small>{project?.isPersonal ? '个人项目' : '公共项目'}</small></article>
-        <article className="card sport-metric"><span>最近成绩</span><strong>{valueLabel(analysis?.last, project?.unit)}</strong><small>{analysis?.records?.at(-1) ? date(analysis.records.at(-1).occurredAt) : '暂无记录'}</small></article>
-        <article className="card sport-metric"><span>个人最佳</span><strong>{valueLabel(analysis?.best, project?.unit)}</strong><small>{project?.higherIsBetter ? '越高越好' : '越低越好'}</small></article>
-        <article className="card sport-metric"><span>较首次变化</span><div>{changeBadge(analysis?.change, project?.higherIsBetter, project?.unit)}</div><small>首次 {valueLabel(analysis?.first, project?.unit)}</small></article>
-      </div>
+      <SectionHeader title="分析总览" description="用排名、奖牌和刷新次数看清你与伙伴的竞争位置。" />
+      <div className="sport-analysis-grid">
+        <article className="card sport-focus-card sport-focus-lead">
+          <div className="sport-focus-top"><span className="sport-focus-icon"><Trophy size={19} /></span><Badge tone="success">个人最好 · 第 1</Badge></div>
+          <span className="sport-focus-label">领跑项目</span>
+          <h3>{bestHighlight?.name || '暂无领跑项目'}</h3>
+          {bestHighlight ? <>
+            <strong className="sport-focus-value">{valueLabel(bestHighlight.value, bestHighlight.unit)}</strong>
+            <p>{bestHighlight.runnerUp ? `领先 ${bestHighlight.runnerUp.userName} ${differenceLabel(bestHighlight.value, bestHighlight.runnerUp.value, bestHighlight.unit) || ''}` : '你的个人最好成绩暂列第一'}</p>
+          </> : <p className="sport-focus-empty">还没有项目的最好成绩排到第一，继续刷新纪录。</p>}
+        </article>
 
-      <div className="sport-main-grid">
-        <section className="card sport-record-card">
-          <div className="card-topline"><div><span className="eyebrow">RECORD</span><h3>记录新成绩</h3></div><Badge tone="soft">{isTimeUnit(project?.unit) ? '分秒制' : project?.unit || '单位'}</Badge></div>
-          <form className="form-grid" onSubmit={submitRecord}>
-            <Field label="体育项目" required>
-              <select value={recordForm.projectId} onChange={event => { const id = event.target.value; setRecordForm(current => ({ ...current, projectId: id, value: '' })); setProjectId(id); }}>
-                {data.projects.map(item => <option key={item.id} value={item.id}>{item.name}{item.isPersonal ? '（个人）' : ''}</option>)}
-              </select>
-            </Field>
-            <Field label={isTimeUnit(project?.unit) ? '成绩（分秒）' : `成绩（${project?.unit || '单位'}）`} required>
-              <input
-                type={isTimeUnit(project?.unit) ? 'text' : 'number'}
-                min={isTimeUnit(project?.unit) ? undefined : '0.1'}
-                step={isTimeUnit(project?.unit) ? undefined : '0.1'}
-                value={recordForm.value}
-                onChange={event => setRecordForm(current => ({ ...current, value: event.target.value }))}
-                placeholder={isTimeUnit(project?.unit) ? '例如 3分25秒 或 3:25' : '例如 12.5'}
-              />
-            </Field>
-            <Field label="记录日期" required>
-              <input type="date" value={recordForm.occurredAt} onChange={event => setRecordForm(current => ({ ...current, occurredAt: event.target.value }))} />
-            </Field>
-            <Field label="备注">
-              <input value={recordForm.note} onChange={event => setRecordForm(current => ({ ...current, note: event.target.value }))} placeholder="训练状态、天气等" maxLength={200} />
-            </Field>
-            <div className="form-actions"><Button type="submit" icon={Plus} loading={saving}>保存成绩</Button></div>
-          </form>
-        </section>
+        <article className="card sport-focus-card sport-focus-chase">
+          <div className="sport-focus-top"><span className="sport-focus-icon"><TrendingUp size={19} /></span><Badge tone="blue">最近成绩 · 第 2</Badge></div>
+          <span className="sport-focus-label">追赶项目</span>
+          <h3>{latestHighlight?.name || '暂无追赶项目'}</h3>
+          {latestHighlight ? <>
+            <strong className="sport-focus-value">{valueLabel(latestHighlight.value, latestHighlight.unit)}</strong>
+            <p>{latestHighlight.leader ? `距离 ${latestHighlight.leader.userName} 还差 ${differenceLabel(latestHighlight.value, latestHighlight.leader.value, latestHighlight.unit) || ''}` : `最近一次记录 · ${date(latestHighlight.occurredAt)}`}</p>
+          </> : <p className="sport-focus-empty">最近成绩还没有排到第 2，下一次记录就有机会反超。</p>}
+        </article>
 
-        <section className="card sport-trend-card">
-          <div className="card-topline"><div><span className="eyebrow">TREND</span><h3>我的成绩变化</h3></div><TrendingUp size={18} /></div>
-          <TrendChart records={analysis?.records || []} unit={project?.unit} higherIsBetter={project?.higherIsBetter} />
-        </section>
-      </div>
-
-      <SectionHeader title="个人最好成绩与伙伴排名" description="按当前项目全部成绩取个人最好值；并列同名次，后续名次按比赛规则顺延。" />
-      <section className="sport-rank-grid">
-        <article className="card sport-rank-card">
-          <div className="card-topline"><div><span className="eyebrow">PERSONAL BEST</span><h3>{project?.name || '当前项目'} · 最好成绩榜</h3></div><Trophy size={18} /></div>
-          <div className="sport-best-summary">
-            <div><span>我的最好成绩</span><strong>{analysis?.best == null ? '—' : valueLabel(analysis.best, project?.unit)}</strong><Badge tone={analysis?.myBestRank ? 'success' : 'muted'}>{analysis?.myBestRank ? `第 ${analysis.myBestRank} 名` : '暂无排名'}</Badge></div>
-            <div><span>比赛最佳名次</span><strong>{analysis?.competitionBestRank ? `第 ${analysis.competitionBestRank} 名` : '—'}</strong><small>{analysis?.competitionBest ? `${analysis.competitionBest.name} · ${date(analysis.competitionBest.occurredAt)} · ${valueLabel(analysis.competitionBest.value, project?.unit)}` : '暂无比赛成绩'}</small></div>
+        <article className="card sport-medal-card">
+          <div className="card-topline"><div><span className="eyebrow">MEDALS</span><h3>比赛奖牌</h3></div><Medal size={18} /></div>
+          <div className="sport-medal-grid">
+            {medalRows.map(([key, label, tone]) => <div key={key} className={`sport-medal-chip sport-medal-${key}`}>
+              <span>{tone}</span><b>{medalCounts[key] || 0}</b><small>{label}</small>
+            </div>)}
           </div>
-          {analysis?.bestRanking?.length ? <div className="sport-best-list">
-            {analysis.bestRanking.map(item => <div key={item.userId} className={cn('sport-best-row', item.isSelf && 'self')}>
-              <span className={`sport-rank ${item.rank <= 3 ? `sport-rank-${item.rank}` : ''}`}>{item.rank}</span>
-              <Avatar user={{ displayName: item.userName, avatarColor: '#173f5f' }} size="sm" />
-              <div><b>{item.userName}{item.isSelf ? '（我）' : ''}</b><small>个人最好成绩</small></div>
-              <strong>{valueLabel(item.value, project?.unit)}</strong>
-            </div>)}
-          </div> : <EmptyState icon={Trophy} title="暂无可比成绩" description="记录一条成绩后，这里会显示你和伙伴的个人最好成绩排名。" />}
+          <div className="sport-medal-list">
+            {medalItems.length ? medalItems.slice(0, 2).map(item => <div key={item.competitionId} className="sport-medal-row">
+              <span className={`sport-rank sport-rank-${item.rank}`}>{item.rank}</span>
+              <div><b>{item.name}</b><small>{date(item.occurredAt)} · {item.projectName}</small></div>
+              <strong>{valueLabel(item.value, item.unit)}</strong>
+            </div>) : <small className="sport-subtle">参加比赛并进入前三名后，这里会留下奖牌。</small>}
+          </div>
         </article>
 
-        <article className="card sport-feed-card">
-          <div className="card-topline"><div><span className="eyebrow">PARTNER FEED</span><h3>伙伴最近动态</h3></div><Badge tone="soft">最新 {data.partnerFeed?.length || 0} 条</Badge></div>
-          {data.partnerFeed?.length ? <div className="sport-feed-list">
-            {data.partnerFeed.map(item => <div className="sport-feed-row" key={item.id}>
-              <Avatar user={{ displayName: item.userName, avatarColor: '#173f5f' }} size="sm" />
-              <div className="sport-feed-body">
-                <div><b>{item.userName}</b><span>{item.source === 'COMPETITION' ? `在${item.competitionName || '比赛'}中` : '记录了'} {item.projectName}</span></div>
-                <strong>{valueLabel(item.value, item.unit)}</strong>
-                {item.note && <small>{item.note}</small>}
-              </div>
-              <time>{date(item.occurredAt)}</time>
-            </div>)}
-          </div> : <EmptyState icon={Users} title="暂无伙伴动态" description="伙伴记录成绩后，最近 5 条动态会显示在这里。" />}
+        <article className="card sport-refresh-card">
+          <div className="card-topline"><div><span className="eyebrow">MONTHLY BEST</span><h3>{monthly.month ? `${Number(monthly.month.slice(5))}月` : '本月'}刷新纪录</h3></div><Activity size={18} /></div>
+          <div className="sport-refresh-summary">
+            <strong>{monthly.mine?.refreshCount || 0}</strong>
+            <div><span>次刷新个人最好成绩</span><small>{myMonthlyRank ? `伙伴榜第 ${myMonthlyRank} 名` : '暂未上榜'}</small></div>
+          </div>
+          <div className="sport-refresh-list">
+            {monthlyLeaderboard.length ? monthlyLeaderboard.slice(0, 5).map(item => <div key={item.userId} className={cn('sport-refresh-row', item.isSelf && 'self')}>
+              <span className={`sport-rank ${item.rank <= 3 ? `sport-rank-${item.rank}` : ''}`}>{item.rank}</span>
+              <Avatar user={{ displayName: item.displayName, avatarColor: item.avatarColor }} size="sm" />
+              <b>{item.displayName}{item.isSelf ? '（我）' : ''}</b>
+              <strong>{item.refreshCount} 次</strong>
+            </div>) : <small className="sport-subtle">暂无伙伴刷新记录。</small>}
+          </div>
         </article>
+      </div>
+
+      <SectionHeader title="本月活跃" description="按伙伴分组，默认折叠；点击展开本月全部新记录。" />
+      <section className="card sport-activity-card">
+        {monthlyActivity.length ? monthlyActivity.map(item => {
+          const expanded = Boolean(expandedActivity[item.userId]);
+          return <article key={item.userId} className={cn('sport-activity-person', item.isSelf && 'self')}>
+            <button className="sport-activity-head" onClick={() => toggleActivity(item.userId)} aria-expanded={expanded}>
+              <Avatar user={{ displayName: item.displayName, avatarColor: item.avatarColor }} size="sm" />
+              <div className="sport-activity-name"><b>{item.displayName}{item.isSelf ? '（我）' : ''}</b><small>{item.projectCount} 个项目 · {item.recordCount} 条新记录</small></div>
+              <span className="sport-activity-refresh"><b>{item.refreshCount}</b><small>刷新纪录</small></span>
+              <ChevronDown size={18} className={cn('sport-activity-chevron', expanded && 'open')} />
+            </button>
+            {expanded && <div className="sport-activity-detail">
+              {item.records.length ? item.records.map(record => <div key={record.id} className="sport-activity-record">
+                <time>{date(record.occurredAt)}</time>
+                <b>{record.projectName}</b>
+                <strong>{valueLabel(record.value, record.unit)}</strong>
+                <Badge tone={record.source === 'COMPETITION' ? 'blue' : 'soft'}>{record.source === 'COMPETITION' ? record.competitionName || '比赛' : '个人记录'}</Badge>
+              </div>) : <small className="sport-subtle">本月暂无新记录。</small>}
+            </div>}
+          </article>;
+        }) : <EmptyState icon={Users} title="本月还没有新记录" description="你和伙伴记录成绩后，会自动按人分组汇总在这里。" />}
       </section>
 
-      <SectionHeader title="比赛成绩与前三名" description="按项目口径排序：用时类越少越靠前，计数类越多越靠前。" />
-      <section className="sport-competition-list">
-        {competitions.length ? competitions.map(item => <CompetitionCard key={item.id} competition={item} />) : <div className="card"><EmptyState icon={Award} title="暂无比赛" description="管理员发起比赛后，这里会显示每场前三名与你的成绩。" /></div>}
+      <SectionHeader title="项目趋势" description={`${project?.name || '当前项目'} · 最近 10 次个人成绩变化`} />
+      <section className="card sport-trend-panel">
+        <div className="sport-trend-metrics">
+          <div><span>最近成绩</span><strong>{valueLabel(analysis?.last, project?.unit)}</strong></div>
+          <div><span>个人最佳</span><strong>{valueLabel(analysis?.best, project?.unit)}</strong></div>
+          <div><span>较首次变化</span>{changeBadge(analysis?.change, project?.higherIsBetter, project?.unit)}</div>
+        </div>
+        <TrendChart records={analysis?.records || []} unit={project?.unit} higherIsBetter={project?.higherIsBetter} />
       </section>
 
       <section className="card table-card sport-history">
-        <SectionHeader title="成绩明细" description="个人记录与比赛录入都会计入趋势。" />
-        {data.records?.length ? <div className="table-scroll"><table className="task-table">
-          <thead><tr><th>日期</th><th>项目</th><th>成绩</th><th>来源</th><th>备注</th></tr></thead>
-          <tbody>{data.records.map(item => <tr key={item.id}>
-            <td>{date(item.occurredAt)}</td>
-            <td><b>{item.projectName}</b></td>
-            <td><strong>{valueLabel(item.value, item.unit)}</strong></td>
-            <td><Badge tone={item.source === 'COMPETITION' ? 'blue' : 'soft'}>{item.source === 'COMPETITION' ? item.competitionName || '比赛' : '个人记录'}</Badge></td>
-            <td>{item.note || '—'}</td>
-          </tr>)}</tbody>
-        </table></div> : <EmptyState icon={Target} title="还没有成绩记录" description="从上方表单记录第一条体育成绩。" />}
+        <SectionHeader title="成绩明细" description="默认显示最近 3 条，可展开全部历史记录。" />
+        {history.length ? <>
+          <div className="table-scroll"><table className="task-table">
+            <thead><tr><th>日期</th><th>项目</th><th>成绩</th><th>来源</th><th>备注</th></tr></thead>
+            <tbody>{visibleHistory.map(item => <tr key={item.id}>
+              <td>{date(item.occurredAt)}</td>
+              <td><b>{item.projectName}</b></td>
+              <td><strong>{valueLabel(item.value, item.unit)}</strong></td>
+              <td><Badge tone={item.source === 'COMPETITION' ? 'blue' : 'soft'}>{item.source === 'COMPETITION' ? item.competitionName || '比赛' : '个人记录'}</Badge></td>
+              <td>{item.note || '—'}</td>
+            </tr>)}</tbody>
+          </table></div>
+          {history.length > 3 && <div className="sport-history-more"><Button variant="ghost" size="sm" icon={showAllRecords ? ChevronDown : ChevronRight} onClick={() => setShowAllRecords(current => !current)}>{showAllRecords ? '收起' : `查看全部 ${history.length} 条`}</Button></div>}
+        </> : <EmptyState icon={Target} title="还没有成绩记录" description="点击“添加新记录”写下第一条体育成绩。" />}
       </section>
     </>}
 
+    {showRecord && <Modal title="添加新记录" description="选择项目和日期，保存后排名、月度活跃与趋势会同步更新。" onClose={() => setShowRecord(false)} footer={<><Button variant="ghost" onClick={() => setShowRecord(false)}>取消</Button><Button type="submit" form="sport-record-form" icon={Save} loading={saving}>保存记录</Button></>}>
+      <form id="sport-record-form" className="form-grid" onSubmit={submitRecord}>
+        <Field label="体育项目" required>
+          <select value={recordForm.projectId} onChange={event => { const id = event.target.value; setRecordForm(current => ({ ...current, projectId: id, value: '' })); setProjectId(id); }}>
+            {data.projects.map(item => <option key={item.id} value={item.id}>{item.name}{item.isPersonal ? '（个人）' : ''}</option>)}
+          </select>
+        </Field>
+        <Field label={isTimeUnit(recordProject?.unit) ? '成绩（分秒）' : `成绩（${recordProject?.unit || '单位'}）`} required>
+          <input
+            type={isTimeUnit(recordProject?.unit) ? 'text' : 'number'}
+            min={isTimeUnit(recordProject?.unit) ? undefined : '0.1'}
+            step={isTimeUnit(recordProject?.unit) ? undefined : '0.1'}
+            value={recordForm.value}
+            onChange={event => setRecordForm(current => ({ ...current, value: event.target.value }))}
+            placeholder={isTimeUnit(recordProject?.unit) ? '例如 3分25秒 或 3:25' : '例如 12.5'}
+          />
+        </Field>
+        <Field label="记录日期" required>
+          <input type="date" value={recordForm.occurredAt} onChange={event => setRecordForm(current => ({ ...current, occurredAt: event.target.value }))} />
+        </Field>
+        <Field label="备注">
+          <input value={recordForm.note} onChange={event => setRecordForm(current => ({ ...current, note: event.target.value }))} placeholder="训练状态、天气等" maxLength={200} />
+        </Field>
+      </form>
+    </Modal>}
     {showProject && <Modal title="创建个人体育项目" description="个人项目只有你自己可见，也可用于记录成绩。" onClose={() => setShowProject(false)} footer={<><Button variant="ghost" onClick={() => setShowProject(false)}>取消</Button><Button icon={Save} loading={saving} onClick={createProject}>创建</Button></>}>
       <form className="form-grid" onSubmit={createProject}>
         <Field label="项目名称" required><input value={projectForm.name} onChange={event => setProjectForm(current => ({ ...current, name: event.target.value }))} placeholder="例如 平板支撑" maxLength={40} /></Field>

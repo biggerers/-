@@ -305,6 +305,30 @@ test('体育板块：项目、成绩、比赛排名与个人项目权限', async
   assert.deepEqual(analysis.competitions[0].top3.map(item => item.rank), [1, 2, 3]);
   assert.equal(analysis.competitions[0].my.rank, 3);
 
+  const strongholds = overview.body.data.bestStrongholds.filter(item => item.projectId === projectId);
+  assert.equal(strongholds.length, 0);
+  assert.equal(analysis.myBestRank, 3);
+  assert.equal(overview.body.data.competitionMedals.counts.third, 1);
+  assert.equal(overview.body.data.monthly.mine.refreshByProject[projectId], 3);
+  assert.ok(overview.body.data.monthly.mine.refreshCount >= 3);
+  assert.equal(overview.body.data.monthly.leaderboard.find(item => item.userId === 'user_wang').rank, 1);
+  assert.ok(overview.body.data.monthly.activity.find(item => item.userId === 'user_wang').projectCount >= 1);
+
+  const highlightProject = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '测试亮点项目', unit: '次', higherIsBetter: true } });
+  assert.equal(highlightProject.status, 201, JSON.stringify(highlightProject.body));
+  const highlightId = highlightProject.body.data.id;
+  await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId: highlightId, value: 160, occurredAt: '2026-12-08' } });
+  await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId: highlightId, value: 130, occurredAt: '2026-12-12' } });
+  await request(base, '/api/sports/records', { token: peer, method: 'POST', body: { projectId: highlightId, value: 150, occurredAt: '2026-12-10' } });
+  const highlightOverview = await request(base, `/api/sports/overview?projectId=${highlightId}`, { token: student });
+  assert.equal(highlightOverview.status, 200, JSON.stringify(highlightOverview.body));
+  const highlightBest = highlightOverview.body.data.bestStrongholds.find(item => item.projectId === highlightId);
+  assert.equal(highlightBest.rank, 1);
+  assert.equal(highlightBest.runnerUp.userId, 'user_zhang');
+  const highlightLatest = highlightOverview.body.data.latestRunnersUp.find(item => item.projectId === highlightId);
+  assert.equal(highlightLatest.rank, 2);
+  assert.equal(highlightLatest.leader.userId, 'user_zhang');
+
   const personal = await request(base, '/api/sports/projects', { token: student, method: 'POST', body: { name: '我的平板支撑', unit: '秒', higherIsBetter: true } });
   assert.equal(personal.status, 201, JSON.stringify(personal.body));
   assert.equal(personal.body.data.ownerId, 'user_wang');

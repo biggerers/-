@@ -614,6 +614,23 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
     }).filter(Boolean);
     return sportRanked(rows, project.higherIsBetter);
   };
+  const latestRankingFor = (project, viewerId) => {
+    const rows = activeStudents.map(student => {
+      const latest = allRecords
+        .filter(item => item.projectId === project.id && item.userId === student.id)
+        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))[0];
+      const value = Number(latest?.value);
+      if (!latest || !Number.isFinite(value)) return null;
+      return {
+        userId: student.id,
+        userName: student.displayName,
+        value,
+        occurredAt: latest.occurredAt,
+        isSelf: student.id === viewerId
+      };
+    }).filter(Boolean);
+    return sportRanked(rows, project.higherIsBetter);
+  };
   const partnerFeed = user.role === 'ADMIN' ? [] : allRecords
     .filter(item => item.userId !== user.id && activeStudents.some(student => student.id === item.userId))
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))
@@ -655,6 +672,109 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
         my: analysisUserId ? ranked.find(item => item.userId === analysisUserId) || null : null
       };
     });
+  const month = today.slice(0, 7);
+  const isThisMonth = record => record.occurredAt.slice(0, 7) === month && record.occurredAt <= today;
+  const monthlyRefreshFor = studentId => {
+    const byProject = {};
+    let count = 0;
+    projects.forEach(project => {
+      const rows = allRecords
+        .filter(item => item.projectId === project.id && item.userId === studentId)
+        .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.createdAt.localeCompare(b.createdAt));
+      let best = null;
+      rows.forEach(record => {
+        const value = Number(record.value);
+        const improved = best == null || (project.higherIsBetter ? value > best : value < best);
+        if (!improved) return;
+        best = value;
+        if (!isThisMonth(record)) return;
+        count += 1;
+        byProject[project.id] = (byProject[project.id] || 0) + 1;
+      });
+    });
+    return { count, byProject };
+  };
+  const monthlyActivity = activeStudents.map(student => {
+    const rows = allRecords
+      .filter(item => item.userId === student.id && isThisMonth(item))
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))
+      .map(decorate);
+    const refresh = monthlyRefreshFor(student.id);
+    return {
+      userId: student.id,
+      displayName: student.displayName,
+      avatarColor: student.avatarColor,
+      isSelf: student.id === user.id,
+      recordCount: rows.length,
+      projectCount: new Set(rows.map(item => item.projectId)).size,
+      refreshCount: refresh.count,
+      refreshByProject: refresh.byProject,
+      records: rows.map(item => ({
+        id: item.id,
+        projectId: item.projectId,
+        projectName: item.projectName,
+        unit: item.unit,
+        value: item.value,
+        occurredAt: item.occurredAt,
+        source: item.source,
+        competitionName: item.competitionName,
+        note: item.note
+      }))
+    };
+  });
+  const monthlyRanking = monthlyActivity
+    .slice()
+    .sort((a, b) => b.refreshCount - a.refreshCount || b.recordCount - a.recordCount || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
+  let refreshRank = 0;
+  let previousRefreshCount = null;
+  const monthlyLeaderboard = monthlyRanking.map((item, index) => {
+    if (index === 0 || item.refreshCount !== previousRefreshCount) refreshRank = index + 1;
+    previousRefreshCount = item.refreshCount;
+    return { userId: item.userId, displayName: item.displayName, avatarColor: item.avatarColor, isSelf: item.isSelf, refreshCount: item.refreshCount, recordCount: item.recordCount, rank: refreshRank };
+  });
+  const highlightUserId = analysisUserId || user.id;
+  const bestStrongholds = projects.map(project => {
+    const ranking = bestRankingFor(project, highlightUserId);
+    const mine = ranking.find(item => item.isSelf);
+    if (!mine || mine.rank !== 1) return null;
+    const runnerUp = ranking.find(item => item.rank === 2) || null;
+    return {
+      projectId: project.id,
+      name: project.name,
+      unit: project.unit,
+      value: mine.value,
+      rank: mine.rank,
+      participantCount: ranking.length,
+      runnerUp: runnerUp ? { userId: runnerUp.userId, userName: runnerUp.userName, value: runnerUp.value } : null
+    };
+  }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+  const latestRunnersUp = projects.map(project => {
+    const ranking = latestRankingFor(project, highlightUserId);
+    const mine = ranking.find(item => item.isSelf);
+    if (!mine || mine.rank !== 2) return null;
+    const leader = ranking.find(item => item.rank === 1) || null;
+    return {
+      projectId: project.id,
+      name: project.name,
+      unit: project.unit,
+      value: mine.value,
+      occurredAt: mine.occurredAt,
+      rank: mine.rank,
+      participantCount: ranking.length,
+      leader: leader ? { userId: leader.userId, userName: leader.userName, value: leader.value, occurredAt: leader.occurredAt } : null
+    };
+  }).filter(Boolean).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  const medalItems = competitions
+    .filter(item => item.my && item.my.rank <= 3)
+    .map(item => ({ competitionId: item.id, name: item.name, occurredAt: item.occurredAt, projectName: item.projectName, unit: item.unit, value: item.my.value, rank: item.my.rank }));
+  const competitionMedals = {
+    counts: {
+      first: medalItems.filter(item => item.rank === 1).length,
+      second: medalItems.filter(item => item.rank === 2).length,
+      third: medalItems.filter(item => item.rank === 3).length
+    },
+    items: medalItems
+  };
   let analysis = null;
   if (selected && analysisUserId) {
     const mine = allRecords
@@ -691,6 +811,10 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
     competitions,
     analysis,
     weekly: { weekStart, today, projects: weekly },
+    bestStrongholds,
+    latestRunnersUp,
+    competitionMedals,
+    monthly: { month, mine: monthlyActivity.find(item => item.isSelf) || null, leaderboard: monthlyLeaderboard, activity: monthlyActivity },
     partnerFeed,
     targetUser: analysisUserId ? publicUser(data.users.find(item => item.id === analysisUserId)) : null,
     students: user.role === 'ADMIN' ? activeStudents.map(publicUser) : []
