@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, Award, CalendarDays, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, TrendingUp, Trophy, UserRound } from 'lucide-react';
 import { api } from '../api.js';
-import { cn, date } from '../utils.js';
+import { cn, date, formatSportValue, isTimeUnit, parseSportValue } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, ErrorState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
 
-const valueLabel = (value, unit) => value == null ? '—' : `${value}${unit || ''}`;
-const changeBadge = (change, higherIsBetter) => {
+const valueLabel = (value, unit) => formatSportValue(value, unit);
+const inputValue = (value, unit) => isTimeUnit(unit) ? formatSportValue(value, unit) : String(value);
+const changeBadge = (change, higherIsBetter, unit) => {
   if (change == null) return <Badge tone="muted">暂无变化</Badge>;
-  if (change > 0) return <Badge tone="success">{higherIsBetter ? '进步' : '用时减少'} {Math.abs(change)}</Badge>;
-  if (change < 0) return <Badge tone="danger">{higherIsBetter ? '退步' : '用时增加'} {Math.abs(change)}</Badge>;
+  const amount = isTimeUnit(unit) ? formatSportValue(Math.abs(change), '秒') : Math.abs(change);
+  if (change > 0) return <Badge tone="success">{higherIsBetter ? '进步' : '用时减少'} {amount}</Badge>;
+  if (change < 0) return <Badge tone="danger">{higherIsBetter ? '退步' : '用时增加'} {amount}</Badge>;
   return <Badge tone="soft">保持稳定</Badge>;
 };
 
@@ -31,11 +33,11 @@ function TrendChart({ records, unit, higherIsBetter }) {
       <path d={path} className="sport-trend-line" />
       {coords.map(point => <g key={point.item.id}>
         <circle cx={point.x} cy={point.y} r="5" className="sport-trend-dot" />
-        <text x={point.x} y={point.y - 13} textAnchor="middle" className="sport-trend-value">{point.item.value}</text>
+        <text x={point.x} y={point.y - 13} textAnchor="middle" className="sport-trend-value">{formatSportValue(point.item.value, unit)}</text>
         <text x={point.x} y="168" textAnchor="middle" className="sport-trend-date">{point.item.occurredAt.slice(5)}</text>
       </g>)}
     </svg>
-    <p className="sport-trend-note"><Info size={13} />{higherIsBetter ? '数值越高越好' : '数值越低越好'} · 单位 {unit || '未设置'} · 最近 {points.length} 次记录</p>
+    <p className="sport-trend-note"><Info size={13} />{isTimeUnit(unit) ? '用时越少越好' : higherIsBetter ? '数值越高越好' : '数值越低越好'} · {isTimeUnit(unit) ? '按分秒展示' : `单位 ${unit || '未设置'}`} · 最近 {points.length} 次记录</p>
   </div>;
 }
 
@@ -93,9 +95,15 @@ export function SportsPage({ bootstrap, notify }) {
   const submitRecord = async event => {
     event.preventDefault();
     if (!recordForm.projectId || !recordForm.value) { notify('请选择项目并填写成绩', 'error'); return; }
+    const selected = (data?.projects || []).find(item => item.id === recordForm.projectId);
+    const value = parseSportValue(recordForm.value, selected?.unit);
+    if (!Number.isFinite(value) || value <= 0) {
+      notify(isTimeUnit(selected?.unit) ? '请按“3分25秒”或“3:25”填写成绩' : '请填写有效成绩', 'error');
+      return;
+    }
     setSaving(true);
     try {
-      await api('/api/sports/records', { method: 'POST', body: { ...recordForm, value: Number(recordForm.value) } });
+      await api('/api/sports/records', { method: 'POST', body: { ...recordForm, value } });
       setRecordForm(current => ({ ...current, value: '', note: '' }));
       notify('体育成绩已记录，曲线会自动更新。');
       await load();
@@ -177,20 +185,27 @@ export function SportsPage({ bootstrap, notify }) {
         <article className="card sport-metric"><span>当前项目</span><strong>{project?.name || '—'}</strong><small>{project?.isPersonal ? '个人项目' : '公共项目'}</small></article>
         <article className="card sport-metric"><span>最近成绩</span><strong>{valueLabel(analysis?.last, project?.unit)}</strong><small>{analysis?.records?.at(-1) ? date(analysis.records.at(-1).occurredAt) : '暂无记录'}</small></article>
         <article className="card sport-metric"><span>个人最佳</span><strong>{valueLabel(analysis?.best, project?.unit)}</strong><small>{project?.higherIsBetter ? '越高越好' : '越低越好'}</small></article>
-        <article className="card sport-metric"><span>较首次变化</span><div>{changeBadge(analysis?.change, project?.higherIsBetter)}</div><small>首次 {valueLabel(analysis?.first, project?.unit)}</small></article>
+        <article className="card sport-metric"><span>较首次变化</span><div>{changeBadge(analysis?.change, project?.higherIsBetter, project?.unit)}</div><small>首次 {valueLabel(analysis?.first, project?.unit)}</small></article>
       </div>
 
       <div className="sport-main-grid">
         <section className="card sport-record-card">
-          <div className="card-topline"><div><span className="eyebrow">RECORD</span><h3>记录新成绩</h3></div><Badge tone="soft">{project?.unit || '单位'}</Badge></div>
+          <div className="card-topline"><div><span className="eyebrow">RECORD</span><h3>记录新成绩</h3></div><Badge tone="soft">{isTimeUnit(project?.unit) ? '分秒制' : project?.unit || '单位'}</Badge></div>
           <form className="form-grid" onSubmit={submitRecord}>
             <Field label="体育项目" required>
-              <select value={recordForm.projectId} onChange={event => { const id = event.target.value; setRecordForm(current => ({ ...current, projectId: id })); setProjectId(id); }}>
+              <select value={recordForm.projectId} onChange={event => { const id = event.target.value; setRecordForm(current => ({ ...current, projectId: id, value: '' })); setProjectId(id); }}>
                 {data.projects.map(item => <option key={item.id} value={item.id}>{item.name}{item.isPersonal ? '（个人）' : ''}</option>)}
               </select>
             </Field>
-            <Field label={`成绩（${project?.unit || '单位'}）`} required>
-              <input type="number" min="0.1" step="0.1" value={recordForm.value} onChange={event => setRecordForm(current => ({ ...current, value: event.target.value }))} placeholder="例如 12.5" />
+            <Field label={isTimeUnit(project?.unit) ? '成绩（分秒）' : `成绩（${project?.unit || '单位'}）`} required>
+              <input
+                type={isTimeUnit(project?.unit) ? 'text' : 'number'}
+                min={isTimeUnit(project?.unit) ? undefined : '0.1'}
+                step={isTimeUnit(project?.unit) ? undefined : '0.1'}
+                value={recordForm.value}
+                onChange={event => setRecordForm(current => ({ ...current, value: event.target.value }))}
+                placeholder={isTimeUnit(project?.unit) ? '例如 3分25秒 或 3:25' : '例如 12.5'}
+              />
             </Field>
             <Field label="记录日期" required>
               <input type="date" value={recordForm.occurredAt} onChange={event => setRecordForm(current => ({ ...current, occurredAt: event.target.value }))} />
@@ -317,15 +332,25 @@ export function AdminSportsPage({ bootstrap, notify }) {
   };
   const openResults = competition => {
     setEditing(competition);
-    setResultDraft(Object.fromEntries((competition.results || []).map(item => [item.userId, String(item.value)])));
+    setResultDraft(Object.fromEntries((competition.results || []).map(item => [item.userId, inputValue(item.value, competition.unit)])));
   };
   const saveResults = async () => {
     if (!editing) return;
-    const results = (data?.students || []).map(student => ({ userId: student.id, value: resultDraft[student.id] })).filter(item => item.value !== '' && item.value != null);
+    const results = [];
+    for (const student of data?.students || []) {
+      const raw = resultDraft[student.id];
+      if (raw === '' || raw == null) continue;
+      const value = parseSportValue(raw, editing.unit);
+      if (!Number.isFinite(value) || value <= 0) {
+        notify(`${student.displayName} 的成绩格式无效${isTimeUnit(editing.unit) ? '，请按“3分25秒”或“3:25”填写' : ''}`, 'error');
+        return;
+      }
+      results.push({ userId: student.id, value });
+    }
     if (!results.length) { notify('请至少录入一条成绩', 'error'); return; }
     setSaving(true);
     try {
-      await api(`/api/sports/competitions/${editing.id}/results`, { method: 'POST', body: { results: results.map(item => ({ ...item, value: Number(item.value) })) } });
+      await api(`/api/sports/competitions/${editing.id}/results`, { method: 'POST', body: { results } });
       setEditing(null); notify('比赛成绩已保存，排名与趋势同步更新。'); await load();
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
@@ -390,10 +415,20 @@ export function AdminSportsPage({ bootstrap, notify }) {
     {editing && <Modal title={`录入成绩 · ${editing.name}`} description={`${editing.projectName} · ${date(editing.occurredAt)}`} width="720px" onClose={() => setEditing(null)} footer={<><Button variant="ghost" onClick={() => setEditing(null)}>取消</Button><Button icon={Save} loading={saving} onClick={saveResults}>保存成绩</Button></>}>
       <div className="sport-result-grid">
         {(data.students || []).map(student => <Field key={student.id} label={student.displayName}>
-          <div className="input-suffix"><input type="number" min="0.1" step="0.1" value={resultDraft[student.id] ?? ''} onChange={event => setResultDraft(current => ({ ...current, [student.id]: event.target.value }))} placeholder="成绩" /><span>{editing.unit}</span></div>
+          <div className="input-suffix">
+            <input
+              type={isTimeUnit(editing.unit) ? 'text' : 'number'}
+              min={isTimeUnit(editing.unit) ? undefined : '0.1'}
+              step={isTimeUnit(editing.unit) ? undefined : '0.1'}
+              value={resultDraft[student.id] ?? ''}
+              onChange={event => setResultDraft(current => ({ ...current, [student.id]: event.target.value }))}
+              placeholder={isTimeUnit(editing.unit) ? '3分25秒' : '成绩'}
+            />
+            {!isTimeUnit(editing.unit) && <span>{editing.unit}</span>}
+          </div>
         </Field>)}
       </div>
-      <p className="sport-form-note"><Info size={14} />保存时会覆盖该场比赛原有成绩，并按项目方向重新计算排名。</p>
+      <p className="sport-form-note"><Info size={14} />{isTimeUnit(editing.unit) ? '秒项目请按“3分25秒”或“3:25”填写，保存时自动换算为秒数。' : '保存时会覆盖该场比赛原有成绩，并按项目方向重新计算排名。'}</p>
     </Modal>}
     {editingProject && <Modal title={`编辑项目 · ${editingProject.name}`} description="修改成绩方向后，排名口径会按新设置重算。" onClose={() => setEditingProject(null)} footer={<><Button variant="ghost" onClick={() => setEditingProject(null)}>取消</Button><Button icon={Save} loading={saving} onClick={saveEdit}>保存修改</Button></>}>
       <div className="form-grid">

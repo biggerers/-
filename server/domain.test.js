@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateProgress, totalProgress, weeklyShrink, comparisonMode, validateScore, gapBurnDownPlan } from './domain.js';
+import { formatSportValue, parseSportValue } from '../frontend/src/utils.js';
 
 test('目标达成率支持正常、超额与负进步', () => {
   assert.equal(calculateProgress(60, 75, 90).rate, 50);
@@ -71,4 +72,15 @@ test('已达标燃尽为 0，缺失或负差距不生成计划', () => {
   assert.ok(reached.points.every(point => point.gap === 0));
   assert.equal(gapBurnDownPlan(null), null);
   assert.equal(gapBurnDownPlan(-1), null);
+});
+
+test('体育秒项目支持分秒输入与展示', () => {
+  assert.equal(parseSportValue('3分25秒', '秒'), 205);
+  assert.equal(parseSportValue('3:25', '秒'), 205);
+  assert.equal(parseSportValue('25秒', '秒'), 25);
+  assert.equal(parseSportValue('65', '秒'), 65);
+  assert.ok(Number.isNaN(parseSportValue('3分75秒', '秒')));
+  assert.equal(formatSportValue(205, '秒'), '3分25秒');
+  assert.equal(formatSportValue(25, '秒'), '0分25秒');
+  assert.equal(formatSportValue(12.5, '次'), '12.5次');
 });

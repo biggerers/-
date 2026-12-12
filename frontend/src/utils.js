@@ -8,6 +8,41 @@ export const date = (value, withTime = false) => {
   return parsed.toLocaleDateString('zh-CN', withTime ? { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' } : { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai' });
 };
 export const today = () => new Date().toISOString().slice(0, 10);
+export const isTimeUnit = unit => String(unit || '').trim() === '秒';
+export const formatSportValue = (value, unit) => {
+  if (value == null || value === '') return '—';
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return String(value);
+  if (!isTimeUnit(unit)) return `${numeric}${unit || ''}`;
+  const minutes = Math.floor(numeric / 60);
+  const seconds = Math.round((numeric - minutes * 60) * 10) / 10;
+  return `${minutes}分${seconds}秒`;
+};
+export const parseSportValue = (input, unit) => {
+  const raw = String(input ?? '').trim();
+  if (!raw) return NaN;
+  if (!isTimeUnit(unit)) {
+    const numeric = Number(raw);
+    return Number.isFinite(numeric) && numeric > 0 ? numeric : NaN;
+  }
+  const colon = raw.match(/^(\d+)\s*[:：]\s*(\d{1,2}(?:\.\d+)?)$/);
+  if (colon) {
+    const seconds = Number(colon[2]);
+    return seconds < 60 ? Number(colon[1]) * 60 + seconds : NaN;
+  }
+  const chinese = raw.match(/^(?:(\d+)\s*分)?\s*(\d+(?:\.\d+)?)\s*秒?$/);
+  if (chinese) {
+    const seconds = Number(chinese[2]);
+    if (seconds < 60) return Number(chinese[1] || 0) * 60 + seconds;
+    if (!chinese[1]) {
+      const plain = Number(raw);
+      return Number.isFinite(plain) && plain > 0 ? plain : NaN;
+    }
+    return NaN;
+  }
+  const plain = Number(raw);
+  return Number.isFinite(plain) && plain > 0 ? plain : NaN;
+};
 export const endOfDayIso = dateStr => dateStr ? new Date(`${dateStr}T23:59:59`).toISOString() : '';
 
 export async function compressImage(file, { maxEdge = 1600, quality = 0.78 } = {}) {
