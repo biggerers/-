@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Store, uid, now } from './store.js';
 import { validateScore, clampScore, distributeSubItemScores, round1 } from './domain.js';
-import { publicUser, currentAssessment, activeTarget, buildDashboard, availableQuestions, buildPeerComparison, adminOverview, taskVisibleToUser as taskVisibleTo, taskProgressPercent as progressPercentOf } from './services.js';
+import { publicUser, currentAssessment, activeTarget, buildDashboard, availableQuestions, buildPeerComparison, adminOverview, taskVisibleToUser as taskVisibleTo, taskProgressPercent as progressPercentOf, sportProjectVisibleTo, buildSportsOverview } from './services.js';
 import { createPracticePdf } from './pdf.js';
 import { parsePaperPdf } from './paperParser.js';
 
@@ -606,6 +606,76 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'TOPIC_DELETED', 'TOPIC', topic.id, '删除专题', { ...topic }, null);
     });
     send(res, { id: topic.id, deleted: true });
+  }));
+
+  app.get('/api/sports/overview', auth, (req, res) => {
+    const projectId = text(req.query.projectId || '', 40);
+    const userId = req.user.role === 'ADMIN' ? text(req.query.userId || '', 40) : null;
+    send(res, buildSportsOverview(store.data, req.user, projectId, userId));
+  });
+  app.post('/api/sports/projects', auth, asyncRoute(async (req, res) => {
+    const name = text(req.body.name, 40);
+    if (!name) fail(400, '请填写体育项目名称', 'MISSING_NAME');
+    const unit = text(req.body.unit, 12);
+    const higherIsBetter = req.body.higherIsBetter !== false;
+    const id = uid('sport');
+    const ownerId = req.user.role === 'ADMIN' ? null : req.user.id;
+    await store.transaction(data => {
+      data.sportProjects ||= [];
+      data.sportProjects.push({ id, name, unit, higherIsBetter, ownerId, status: 'ACTIVE', createdBy: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'SPORT_PROJECT_CREATED', 'SPORT_PROJECT', id, ownerId ? '创建个人体育项目' : '发布体育项目', null, { name, unit, higherIsBetter, ownerId });
+    });
+    send(res, store.data.sportProjects.find(item => item.id === id), 201);
+  }));
+  app.post('/api/sports/records', auth, asyncRoute(async (req, res) => {
+    const project = (store.data.sportProjects || []).find(item => item.id === req.body.projectId);
+    if (!sportProjectVisibleTo(project, req.user)) fail(404, '体育项目不存在或无权记录', 'NOT_FOUND');
+    const value = Number(req.body.value);
+    if (!Number.isFinite(value) || value <= 0 || value > 100000) fail(400, '成绩需为大于 0 的数字', 'INVALID_VALUE');
+    const occurredAt = text(req.body.occurredAt, 10) || now().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredAt)) fail(400, '日期格式无效', 'INVALID_DATE');
+    const id = uid('sportrec');
+    await store.transaction(data => {
+      data.sportRecords ||= [];
+      data.sportRecords.push({ id, userId: req.user.id, projectId: project.id, value: round1(value), note: text(req.body.note, 200), occurredAt, source: 'SELF', competitionId: null, createdBy: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'SPORT_RECORD_CREATED', 'SPORT_PROJECT', project.id, `记录 ${project.name} 成绩 ${round1(value)}${project.unit || ''}`, null, { value: round1(value), occurredAt });
+    });
+    send(res, store.data.sportRecords.find(item => item.id === id), 201);
+  }));
+  app.post('/api/sports/competitions', auth, adminOnly, asyncRoute(async (req, res) => {
+    const name = text(req.body.name, 60);
+    if (!name) fail(400, '请填写比赛名称', 'MISSING_NAME');
+    const project = (store.data.sportProjects || []).find(item => item.id === req.body.projectId);
+    if (!project) fail(400, '请选择有效比赛项目', 'INVALID_PROJECT');
+    const occurredAt = text(req.body.occurredAt, 10) || now().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredAt)) fail(400, '比赛日期格式无效', 'INVALID_DATE');
+    const id = uid('sportcomp');
+    await store.transaction(data => {
+      data.sportCompetitions ||= [];
+      data.sportCompetitions.push({ id, name, projectId: project.id, occurredAt, note: text(req.body.note, 300), status: 'ACTIVE', createdBy: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'SPORT_COMPETITION_CREATED', 'SPORT_COMPETITION', id, '发起体育比赛', null, { name, projectId: project.id, occurredAt });
+    });
+    send(res, store.data.sportCompetitions.find(item => item.id === id), 201);
+  }));
+  app.post('/api/sports/competitions/:id/results', auth, adminOnly, asyncRoute(async (req, res) => {
+    const competition = (store.data.sportCompetitions || []).find(item => item.id === req.params.id);
+    if (!competition) fail(404, '比赛活动不存在', 'NOT_FOUND');
+    const rows = Array.isArray(req.body.results) ? req.body.results : [];
+    const prepared = [];
+    for (const row of rows) {
+      const userId = text(row.userId, 40);
+      const value = Number(row.value);
+      if (!store.data.users.some(item => item.id === userId && item.role === 'STUDENT' && item.status === 'ACTIVE')) fail(400, '比赛成员无效', 'INVALID_STUDENT');
+      if (row.value === '' || row.value == null || !Number.isFinite(value) || value <= 0 || value > 100000) fail(400, '比赛成绩需为大于 0 的数字', 'INVALID_VALUE');
+      prepared.push({ userId, value: round1(value) });
+    }
+    await store.transaction(data => {
+      data.sportRecords ||= [];
+      data.sportRecords = data.sportRecords.filter(item => !(item.competitionId === competition.id && item.source === 'COMPETITION'));
+      prepared.forEach(item => data.sportRecords.push({ id: uid('sportrec'), userId: item.userId, projectId: competition.projectId, value: item.value, note: '', occurredAt: competition.occurredAt, source: 'COMPETITION', competitionId: competition.id, createdBy: req.user.id, createdAt: now() }));
+      addAudit(data, req.user.id, 'SPORT_COMPETITION_RESULTS_SAVED', 'SPORT_COMPETITION', competition.id, '录入比赛成绩', { count: rows.length }, { count: prepared.length, results: prepared });
+    });
+    send(res, { id: competition.id, saved: prepared.length });
   }));
 
   app.get('/api/score-lines', auth, (req, res) => {

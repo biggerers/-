@@ -164,3 +164,47 @@
 .admin-tasks-stack .form-grid{max-width:720px}
 .task-table tr.owner-row td{background:#f2f7f8;padding:8px 10px}
 .task-table tr.owner-row td>div{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:#3c5465}
+/* 体育板块 */
+.sports-page{display:flex;flex-direction:column;gap:18px}
+.sport-project-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;flex-wrap:wrap}
+.sport-project-pills{display:flex;gap:8px;flex-wrap:wrap}
+.sport-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #dbe6e9;background:#fff;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:700;color:#3c5465;cursor:pointer}
+.sport-pill:hover{border-color:#0b8f87}
+.sport-pill.active{background:#0b8f87;border-color:#0b8f87;color:#fff}
+.sport-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.sport-metric{padding:14px 16px;display:flex;flex-direction:column;gap:5px}
+.sport-metric span{font-size:10px;color:#7c8f9c;letter-spacing:.06em}
+.sport-metric strong{font-size:20px;color:#173f5f}
+.sport-metric small{font-size:10px;color:#9aa8b2}
+.sport-main-grid{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(420px,1.1fr);gap:16px}
+.sport-record-card,.sport-trend-card{padding:16px}
+.sport-trend svg{width:100%;height:auto}
+.sport-grid-line{stroke:#e7eef1;stroke-width:1;stroke-dasharray:4 4}
+.sport-trend-line{fill:none;stroke:#0b8f87;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.sport-trend-dot{fill:#fff;stroke:#0b8f87;stroke-width:3}
+.sport-trend-value{fill:#173f5f;font-size:11px;font-weight:700}
+.sport-trend-date{fill:#9aa8b2;font-size:10px}
+.sport-trend-note{display:flex;align-items:center;gap:5px;font-size:10px;color:#7c8f9c;margin:4px 0 0}
+.sport-competition-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.sport-competition-card{padding:16px;display:flex;flex-direction:column;gap:12px}
+.sport-competition-card h3{margin:4px 0 0;font-size:15px;color:#173f5f}
+.sport-podium{display:grid;gap:8px}
+.sport-podium-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:#f5f9fa}
+.sport-podium-item>div{display:flex;flex-direction:column;flex:1}
+.sport-podium-item b{font-size:12px;color:#173f5f}
+.sport-podium-item small{font-size:10px;color:#9aa8b2}
+.sport-podium-item strong{font-size:14px;color:#0b8f87}
+.sport-rank{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;background:#e7eef1;color:#546b7b}
+.sport-rank-1{background:#f6c445;color:#6b4a00}
+.sport-rank-2{background:#c9d6dd;color:#3c5465}
+.sport-rank-3{background:#e7a16b;color:#6b3510}
+.sport-my-result{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:#eef8f7;font-size:11px;color:#3c5465}
+.sport-my-result b{margin-left:auto;font-size:14px;color:#0b8f87}
+.sport-competition-note{margin:0;font-size:10px;color:#7c8f9c}
+.sport-history{padding:16px}
+.sport-admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.sport-admin-grid .card{padding:16px}
+.sport-result-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sport-form-note{display:flex;gap:6px;align-items:flex-start;font-size:10px;color:#7c8f9c;margin:12px 0 0}
+@media(max-width:1100px){.sport-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sport-main-grid,.sport-admin-grid{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.sport-metrics{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:1fr}.sport-project-bar{align-items:flex-start}}

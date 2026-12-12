@@ -257,3 +257,70 @@ test('首页必做任务排除已过期任务且保留未过期口径', async t 
   assert.equal(mustIds.includes('task_public_done'), false);
   assert.equal(mustIds.includes('task_peer_expired'), false);
 });
+
+test('体育板块：项目、成绩、比赛排名与个人项目权限', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const projectResult = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '测试跳绳', unit: '次', higherIsBetter: true } });
+  assert.equal(projectResult.status, 201, JSON.stringify(projectResult.body));
+  const projectId = projectResult.body.data.id;
+  assert.equal(projectResult.body.data.ownerId, null);
+
+  const first = await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId, value: 100, occurredAt: '2026-12-01', note: '第一次' } });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const second = await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId, value: 120, occurredAt: '2026-12-04', note: '第二次' } });
+  assert.equal(second.status, 201, JSON.stringify(second.body));
+
+  const competitionResult = await request(base, '/api/sports/competitions', { token: admin, method: 'POST', body: { name: '测试跳绳赛', projectId, occurredAt: '2026-12-06', note: '按次数排名' } });
+  assert.equal(competitionResult.status, 201, JSON.stringify(competitionResult.body));
+  const competitionId = competitionResult.body.data.id;
+
+  const forbiddenCompetition = await request(base, '/api/sports/competitions', { token: student, method: 'POST', body: { name: '学生不能发起', projectId, occurredAt: '2026-12-06' } });
+  assert.equal(forbiddenCompetition.status, 403);
+  const forbiddenResults = await request(base, `/api/sports/competitions/${competitionId}/results`, { token: student, method: 'POST', body: { results: [] } });
+  assert.equal(forbiddenResults.status, 403);
+
+  const saved = await request(base, `/api/sports/competitions/${competitionId}/results`, { token: admin, method: 'POST', body: { results: [
+    { userId: 'user_wang', value: 130 },
+    { userId: 'user_zhang', value: 150 },
+    { userId: 'user_zhu', value: 140 }
+  ] } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.data.saved, 3);
+
+  const overview = await request(base, `/api/sports/overview?projectId=${projectId}`, { token: student });
+  assert.equal(overview.status, 200, JSON.stringify(overview.body));
+  const analysis = overview.body.data.analysis;
+  assert.equal(analysis.first, 100);
+  assert.equal(analysis.last, 130);
+  assert.equal(analysis.best, 130);
+  assert.equal(analysis.change, 30);
+  assert.deepEqual(analysis.records.map(item => item.value), [100, 120, 130]);
+  assert.equal(analysis.competitions[0].top3.map(item => item.userId).join(','), 'user_zhang,user_zhu,user_wang');
+  assert.deepEqual(analysis.competitions[0].top3.map(item => item.rank), [1, 2, 3]);
+  assert.equal(analysis.competitions[0].my.rank, 3);
+
+  const personal = await request(base, '/api/sports/projects', { token: student, method: 'POST', body: { name: '我的平板支撑', unit: '秒', higherIsBetter: true } });
+  assert.equal(personal.status, 201, JSON.stringify(personal.body));
+  assert.equal(personal.body.data.ownerId, 'user_wang');
+  const personalId = personal.body.data.id;
+  const myOverview = await request(base, '/api/sports/overview', { token: student });
+  assert.ok(myOverview.body.data.projects.some(item => item.id === personalId));
+  const peerOverview = await request(base, '/api/sports/overview', { token: peer });
+  assert.equal(peerOverview.body.data.projects.some(item => item.id === personalId), false);
+  const forbiddenRecord = await request(base, '/api/sports/records', { token: peer, method: 'POST', body: { projectId: personalId, value: 30, occurredAt: '2026-12-06' } });
+  assert.equal(forbiddenRecord.status, 404);
+
+  const adminOverview = await request(base, `/api/sports/overview?projectId=${projectId}&userId=user_wang`, { token: admin });
+  assert.equal(adminOverview.status, 200, JSON.stringify(adminOverview.body));
+  assert.equal(adminOverview.body.data.targetUser.id, 'user_wang');
+  assert.ok(adminOverview.body.data.competitions[0].results.length >= 3);
+  const actions = app.locals.store.data.auditLogs.map(item => item.action);
+  assert.ok(actions.includes('SPORT_PROJECT_CREATED'));
+  assert.ok(actions.includes('SPORT_RECORD_CREATED'));
+  assert.ok(actions.includes('SPORT_COMPETITION_CREATED'));
+  assert.ok(actions.includes('SPORT_COMPETITION_RESULTS_SAVED'));
+});

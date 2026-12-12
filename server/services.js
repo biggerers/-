@@ -438,3 +438,102 @@ export function adminOverview(data) {
     group: data.group
   };
 }
+
+export function sportProjectVisibleTo(project, user) {
+  if (!project || project.status !== 'ACTIVE') return false;
+  if (user.role === 'ADMIN') return true;
+  return !project.ownerId || project.ownerId === user.id;
+}
+
+function sportRanked(records, higherIsBetter) {
+  const sorted = records.slice().sort((a, b) => higherIsBetter ? b.value - a.value : a.value - b.value);
+  let rank = 0;
+  let previous = null;
+  return sorted.map((item, index) => {
+    if (index === 0 || item.value !== previous) rank = index + 1;
+    previous = item.value;
+    return { ...item, rank };
+  });
+}
+
+export function buildSportsOverview(data, user, requestedProjectId = null, targetUserId = null) {
+  const nameOf = id => data.users.find(item => item.id === id)?.displayName || null;
+  const projects = (data.sportProjects || [])
+    .filter(project => sportProjectVisibleTo(project, user))
+    .map(project => {
+      const mine = (data.sportRecords || []).filter(item => item.projectId === project.id && item.userId === user.id);
+      const latest = mine.slice().sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))[0];
+      return {
+        ...project,
+        ownerName: project.ownerId ? nameOf(project.ownerId) : null,
+        isPersonal: Boolean(project.ownerId),
+        myRecordCount: mine.length,
+        latestValue: latest?.value ?? null,
+        bestValue: mine.length ? (project.higherIsBetter ? Math.max(...mine.map(item => item.value)) : Math.min(...mine.map(item => item.value))) : null
+      };
+    })
+    .sort((a, b) => Number(a.isPersonal) - Number(b.isPersonal) || a.createdAt.localeCompare(b.createdAt));
+  const selected = projects.find(item => item.id === requestedProjectId) || projects[0] || null;
+  const analysisUserId = user.role === 'ADMIN' ? (targetUserId || null) : user.id;
+  const visibleProjectIds = new Set(projects.map(item => item.id));
+  const allRecords = (data.sportRecords || []).filter(item => visibleProjectIds.has(item.projectId));
+  const decorate = record => {
+    const project = projects.find(item => item.id === record.projectId);
+    const competition = (data.sportCompetitions || []).find(item => item.id === record.competitionId);
+    return {
+      ...record,
+      userName: nameOf(record.userId),
+      projectName: project?.name || null,
+      unit: project?.unit || '',
+      competitionName: competition?.name || null
+    };
+  };
+  const records = allRecords
+    .filter(record => user.role === 'ADMIN' || record.userId === user.id)
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))
+    .map(decorate);
+  const competitions = (data.sportCompetitions || [])
+    .filter(item => visibleProjectIds.has(item.projectId))
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt))
+    .map(competition => {
+      const project = projects.find(item => item.id === competition.projectId);
+      const ranked = sportRanked(allRecords.filter(item => item.competitionId === competition.id && item.projectId === competition.projectId).map(decorate), project.higherIsBetter);
+      return {
+        ...competition,
+        projectName: project.name,
+        unit: project.unit,
+        higherIsBetter: project.higherIsBetter,
+        participantCount: ranked.length,
+        top3: ranked.slice(0, 3),
+        results: user.role === 'ADMIN' ? ranked : undefined,
+        my: analysisUserId ? ranked.find(item => item.userId === analysisUserId) || null : null
+      };
+    });
+  let analysis = null;
+  if (selected && analysisUserId) {
+    const mine = allRecords
+      .filter(item => item.projectId === selected.id && item.userId === analysisUserId)
+      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.createdAt.localeCompare(b.createdAt))
+      .map(decorate);
+    const values = mine.map(item => item.value);
+    const first = values[0] ?? null;
+    const last = values.at(-1) ?? null;
+    analysis = {
+      project: selected,
+      records: mine,
+      first,
+      last,
+      best: values.length ? (selected.higherIsBetter ? Math.max(...values) : Math.min(...values)) : null,
+      change: first != null && last != null ? round1((last - first) * (selected.higherIsBetter ? 1 : -1)) : null,
+      competitions: competitions.filter(item => item.projectId === selected.id).map(item => ({ id: item.id, name: item.name, occurredAt: item.occurredAt, note: item.note, participantCount: item.participantCount, top3: item.top3, my: item.my }))
+    };
+  }
+  return {
+    projects,
+    records,
+    competitions,
+    analysis,
+    targetUser: analysisUserId ? publicUser(data.users.find(item => item.id === analysisUserId)) : null,
+    students: user.role === 'ADMIN' ? data.users.filter(item => item.role === 'STUDENT' && item.status === 'ACTIVE').map(publicUser) : []
+  };
+}

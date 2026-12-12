@@ -50,6 +50,13 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), tasksCollections: '2026-11-22' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.sportsCollections) {
+      this.data.sportProjects ||= [];
+      this.data.sportRecords ||= [];
+      this.data.sportCompetitions ||= [];
+      this.data.migrations = { ...(this.data.migrations || {}), sportsCollections: '2026-12-07' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.weeklyGapBaseline) {
       const targets = new Map(this.data.targets.filter(item => item.status === 'ACTIVE').map(item => [`${item.userId}:${item.subjectId}`, item]));
       const currentScores = new Map();

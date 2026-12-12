@@ -174,6 +174,21 @@ export function createSeedData() {
     tasks: [],
     taskStatuses: [],
     topics: [],
+    sportProjects: [
+      { id: 'sport_running', name: '800 米跑', unit: '秒', higherIsBetter: false, ownerId: null, status: 'ACTIVE', createdBy: 'user_admin', createdAt: '2026-12-01T08:00:00.000Z' },
+      { id: 'sport_longjump', name: '立定跳远', unit: '厘米', higherIsBetter: true, ownerId: null, status: 'ACTIVE', createdBy: 'user_admin', createdAt: '2026-12-01T08:00:00.000Z' },
+      { id: 'sport_rope', name: '1 分钟跳绳', unit: '次', higherIsBetter: true, ownerId: null, status: 'ACTIVE', createdBy: 'user_admin', createdAt: '2026-12-01T08:00:00.000Z' }
+    ],
+    sportRecords: [
+      { id: 'sportrec_demo_1', userId: 'user_wang', projectId: 'sport_running', value: 218, note: '第一次计时', occurredAt: '2026-12-01', source: 'SELF', competitionId: null, createdBy: 'user_wang', createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'sportrec_demo_2', userId: 'user_wang', projectId: 'sport_running', value: 212, note: '调整呼吸后', occurredAt: '2026-12-04', source: 'SELF', competitionId: null, createdBy: 'user_wang', createdAt: '2026-12-04T10:00:00.000Z' },
+      { id: 'sportrec_demo_3', userId: 'user_wang', projectId: 'sport_running', value: 207, note: '', occurredAt: '2026-12-06', source: 'COMPETITION', competitionId: 'sportcomp_demo_1', createdBy: 'user_admin', createdAt: '2026-12-06T10:00:00.000Z' },
+      { id: 'sportrec_demo_4', userId: 'user_zhang', projectId: 'sport_running', value: 199, note: '', occurredAt: '2026-12-06', source: 'COMPETITION', competitionId: 'sportcomp_demo_1', createdBy: 'user_admin', createdAt: '2026-12-06T10:00:00.000Z' },
+      { id: 'sportrec_demo_5', userId: 'user_zhu', projectId: 'sport_running', value: 215, note: '', occurredAt: '2026-12-06', source: 'COMPETITION', competitionId: 'sportcomp_demo_1', createdBy: 'user_admin', createdAt: '2026-12-06T10:00:00.000Z' }
+    ],
+    sportCompetitions: [
+      { id: 'sportcomp_demo_1', name: '十二月 800 米挑战', projectId: 'sport_running', occurredAt: '2026-12-06', note: '同场计时，按用时从少到多排名', status: 'ACTIVE', createdBy: 'user_admin', createdAt: '2026-12-05T08:00:00.000Z' }
+    ],
     scoreLines: {
       note: '2026 年深圳中考单科等级线；物理 = 物化合卷(140)等级线 × 50% 换算',
       sub_chinese: { aPlus: 102, a: 95, bPlus: 88, b: 76 },
