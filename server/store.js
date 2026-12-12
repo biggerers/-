@@ -51,7 +51,8 @@ export class Store {
       await this.persist(this.data);
     }
     if (!this.data.migrations?.sportsCollections) {
-      this.data.sportProjects ||= [];
+      const sportsSeed = createSeedData();
+      this.data.sportProjects ||= sportsSeed.sportProjects;
       this.data.sportRecords ||= [];
       this.data.sportCompetitions ||= [];
       this.data.migrations = { ...(this.data.migrations || {}), sportsCollections: '2026-12-07' };
