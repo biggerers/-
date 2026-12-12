@@ -630,6 +630,29 @@ test('阅读板块：管理员推荐、学生发布、点赞与点评', async t 
   assert.equal(book.comments.length, 1);
   assert.equal(book.comments[0].user.id, 'user_zhang');
   assert.equal(book.comments[0].content, '这本我也准备读，推荐很具体。');
+
+  const coverForm = new FormData();
+  coverForm.append('title', '带封面的书');
+  coverForm.append('author', '测试作者');
+  coverForm.append('category', '其他');
+  coverForm.append('recommendation', '上传封面后仍可正常编辑和删除。');
+  coverForm.append('cover', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'cover.png');
+  const withCover = await request(base, '/api/books', { token: peer, method: 'POST', body: coverForm });
+  assert.equal(withCover.status, 201, JSON.stringify(withCover.body));
+  assert.match(withCover.body.data.coverUrl, /^\/api\/books\/book_/);
+  const coverResponse = await fetch(`${base}${withCover.body.data.coverUrl}`, { headers: { Authorization: `Bearer ${peer}` } });
+  assert.equal(coverResponse.status, 200);
+  const coverId = withCover.body.data.id;
+  const forbiddenEdit = await request(base, `/api/books/${coverId}`, { token: student, method: 'PUT', body: { title: '无权修改' } });
+  assert.equal(forbiddenEdit.status, 403);
+  const edited = await request(base, `/api/books/${coverId}`, { token: peer, method: 'PUT', body: { title: '带封面的书（已编辑）', author: '测试作者', category: '其他', recommendation: '编辑后封面保留。' } });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(edited.body.data.title, '带封面的书（已编辑）');
+  assert.match(edited.body.data.coverUrl, /^\/api\/books\/book_/);
+  const removed = await request(base, `/api/books/${coverId}`, { token: peer, method: 'DELETE' });
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  const afterDelete = await request(base, '/api/books', { token: peer });
+  assert.equal(afterDelete.body.data.some(item => item.id === coverId), false);
 });
 
 test('我正在做的事情：按学生账号隔离并支持完成状态', async t => {

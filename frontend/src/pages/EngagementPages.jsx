@@ -1,20 +1,42 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BookOpen, CalendarDays, CheckCircle2, Clock3, Heart, MessageCircle, Pencil, Plus, RefreshCw, Send, Sparkles, Trash2 } from 'lucide-react';
-import { api } from '../api.js';
+import { api, getToken } from '../api.js';
 import { cn, date, percent, today } from '../utils.js';
-import { Avatar, Badge, Button, EmptyState, Field, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
+import { Avatar, Badge, Button, EmptyState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
 
 const bookCategories = ['心理成长', '文学艺术', '科学科普', '思维方法', '社会科学', '自我提升', '其他'];
 const workStatusLabel = { PLANNED: '计划中', DOING: '正在做', DONE: '已完成' };
 const workStatusTone = { PLANNED: 'muted', DOING: 'blue', DONE: 'success' };
 const emptyWorkForm = () => ({ title: '', description: '', plannedAt: today(), status: 'DOING' });
 
+const emptyBookForm = () => ({ title: '', author: '', category: '心理成长', recommendation: '' });
+
+function BookCover({ coverUrl, title }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!coverUrl) { setUrl(''); return undefined; }
+    let active = true;
+    fetch(coverUrl, { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(response => response.ok ? response.blob() : Promise.reject(new Error('封面加载失败')))
+      .then(blob => { if (active) setUrl(URL.createObjectURL(blob)); })
+      .catch(() => { if (active) setUrl(''); });
+    return () => { active = false; };
+  }, [coverUrl]);
+  useEffect(() => () => { if (url.startsWith('blob:')) URL.revokeObjectURL(url); }, [url]);
+  return url ? <img className="book-cover-image" src={url} alt={`${title || '书籍'}封面`} /> : <span className="book-cover"><BookOpen size={23} /></span>;
+}
+
 export function ReadingPage({ bootstrap, notify }) {
   const me = bootstrap.user;
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ title: '', author: '', category: '心理成长', recommendation: '' });
-  const [publishing, setPublishing] = useState(false);
+  const [tab, setTab] = useState(me.role === 'ADMIN' ? 'admin' : 'mine');
+  const [editor, setEditor] = useState(null);
+  const [form, setForm] = useState(emptyBookForm());
+  const [coverFile, setCoverFile] = useState(null);
+  const [coverPreview, setCoverPreview] = useState('');
+  const [removeCover, setRemoveCover] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState({});
   const [drafts, setDrafts] = useState({});
   const load = useCallback(async () => {
@@ -24,18 +46,45 @@ export function ReadingPage({ bootstrap, notify }) {
     finally { setLoading(false); }
   }, [notify]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => () => { if (coverPreview.startsWith('blob:')) URL.revokeObjectURL(coverPreview); }, [coverPreview]);
 
-  const publish = async event => {
+  const openCreate = () => {
+    setForm(emptyBookForm()); setCoverFile(null); setCoverPreview(''); setRemoveCover(false);
+    setEditor({ mode: 'create', book: null });
+  };
+  const openEdit = book => {
+    setForm({ title: book.title, author: book.author, category: book.category || '其他', recommendation: book.recommendation });
+    setCoverFile(null); setCoverPreview(''); setRemoveCover(false);
+    setEditor({ mode: 'edit', book });
+  };
+  const closeEditor = () => { setEditor(null); setCoverFile(null); setCoverPreview(''); setRemoveCover(false); };
+  const chooseCover = file => {
+    if (coverPreview.startsWith('blob:')) URL.revokeObjectURL(coverPreview);
+    setCoverFile(file || null); setCoverPreview(file ? URL.createObjectURL(file) : ''); setRemoveCover(false);
+  };
+  const saveBook = async event => {
     event.preventDefault();
-    if (!form.title.trim() || !form.author.trim() || !form.recommendation.trim()) { notify('请填写书名、作者和读书推荐', 'error'); return; }
-    setPublishing(true);
+    if (!editor || !form.title.trim() || !form.author.trim() || !form.recommendation.trim()) { notify('请填写书名、作者和读书推荐', 'error'); return; }
+    setSaving(true);
     try {
-      await api('/api/books', { method: 'POST', body: form });
-      setForm({ title: '', author: '', category: '心理成长', recommendation: '' });
-      notify(me.role === 'ADMIN' ? '推荐新书已发布' : '你的读书推荐已发布，伙伴可以点赞和点评');
+      const body = new FormData();
+      Object.entries(form).forEach(([key, value]) => body.append(key, value));
+      if (coverFile) body.append('cover', coverFile);
+      if (removeCover) body.append('removeCover', 'true');
+      const result = await api(editor.mode === 'edit' ? `/api/books/${editor.book.id}` : '/api/books', { method: editor.mode === 'edit' ? 'PUT' : 'POST', body });
+      closeEditor();
+      notify(editor.mode === 'edit' ? `《${result.title}》已更新` : `《${result.title}》已分享`);
       await load();
     } catch (err) { notify(err.message, 'error'); }
-    finally { setPublishing(false); }
+    finally { setSaving(false); }
+  };
+  const removeBook = async book => {
+    if (!window.confirm(`确定删除《${book.title}》吗？相关点赞和点评也会一起移除。`)) return;
+    try {
+      await api(`/api/books/${book.id}`, { method: 'DELETE' });
+      notify(`《${book.title}》已删除`);
+      await load();
+    } catch (err) { notify(err.message, 'error'); }
   };
   const like = async book => {
     try {
@@ -57,15 +106,17 @@ export function ReadingPage({ bootstrap, notify }) {
 
   const bookCard = book => {
     const mine = book.owner?.id === me.id;
+    const canManage = me.role === 'ADMIN' || mine;
     const showComments = Boolean(expanded[book.id]);
     return <article className="card book-card" key={book.id}>
       <div className="book-head">
-        <span className="book-cover"><BookOpen size={23} /></span>
+        <BookCover coverUrl={book.coverUrl} title={book.title} />
         <div className="book-head-main">
           <div className="book-title-row"><h3>{book.title}</h3><Badge tone={book.source === 'ADMIN' ? 'success' : 'blue'}>{book.source === 'ADMIN' ? '管理员推荐' : '学生分享'}</Badge></div>
           <p>{book.author} · {book.category}</p>
           {book.owner ? <div className="book-owner"><Avatar user={book.owner} size="sm" /><span>{book.owner.displayName} 读后分享</span></div> : <div className="book-owner"><Sparkles size={13} /><span>管理员精选</span></div>}
         </div>
+        {canManage && <div className="book-card-tools"><IconButton icon={Pencil} label={`编辑《${book.title}》`} onClick={() => openEdit(book)} /><IconButton icon={Trash2} label={`删除《${book.title}》`} onClick={() => removeBook(book)} /></div>}
       </div>
       <p className="book-recommendation">{book.recommendation}</p>
       <div className="book-actions">
@@ -82,22 +133,50 @@ export function ReadingPage({ bootstrap, notify }) {
   };
 
   const adminBooks = books.filter(book => book.source === 'ADMIN');
+  const myBooks = books.filter(book => book.owner?.id === me.id);
   const studentBooks = books.filter(book => book.source === 'STUDENT');
+  const partnerBooks = studentBooks.filter(book => book.owner?.id !== me.id);
+  const tabs = me.role === 'ADMIN'
+    ? [{ key: 'admin', label: '管理员推荐', count: adminBooks.length }, { key: 'students', label: '学生分享', count: studentBooks.length }]
+    : [{ key: 'mine', label: '我分享的书', count: myBooks.length }, { key: 'partners', label: '伙伴分享', count: partnerBooks.length }, { key: 'admin', label: '管理员推荐', count: adminBooks.length }];
+  const visibleBooks = tab === 'mine' ? myBooks : tab === 'partners' ? partnerBooks : tab === 'admin' ? adminBooks : studentBooks;
+  const activeTab = tabs.find(item => item.key === tab) || tabs[0];
+  const sectionDescription = { mine: '你分享过的每一本书都在这里，可随时编辑或删除。', partners: '伙伴读后分享的真实推荐。', admin: '由管理员置顶的阅读建议。', students: '同学们读完后的真实推荐。' }[tab];
+
   return <div className="page-enter reading-page">
-    <div className="page-title-row"><div><h1>阅读 · 好书共读</h1><p>{me.role === 'ADMIN' ? '发布推荐新书，也看看同学们读完后的真实反馈。' : '把读完的书和推荐理由分享给伙伴，也去支持别人的书单。'}</p></div><Badge tone="soft"><BookOpen size={14} />{books.length} 本在架</Badge></div>
-    <section className="card book-publish-card">
-      <SectionHeader eyebrow="NEW BOOK" title={me.role === 'ADMIN' ? '发布推荐新书' : '分享我读完的书'} description={me.role === 'ADMIN' ? '管理员推荐会置顶展示。' : '写下推荐语，其他伙伴可以点赞和点评。'} action={<Button size="sm" variant="secondary" icon={RefreshCw} onClick={load}>刷新书单</Button>} />
-      <form className="form-grid" onSubmit={publish}>
+    <div className="page-title-row"><div><h1>阅读 · 好书共读</h1><p>{me.role === 'ADMIN' ? '发布推荐新书，也看看同学们读完后的真实反馈。' : '先管理自己的分享，也去支持伙伴的书单。'}</p></div><Button icon={Plus} onClick={openCreate}>{me.role === 'ADMIN' ? '发布推荐' : '我要分享'}</Button></div>
+    <div className="reading-toolbar card">
+      <div className="segmented">{tabs.map(item => <button key={item.key} className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)}>{item.label} <b>{item.count}</b></button>)}</div>
+      <Button variant="ghost" size="sm" icon={RefreshCw} onClick={load} loading={loading}>刷新书单</Button>
+    </div>
+    {loading ? <PageLoading label="正在加载小组书单…" /> : <section className="reading-section">
+      <SectionHeader title={activeTab.label} description={sectionDescription} />
+      <div className="book-grid">{visibleBooks.length ? visibleBooks.map(bookCard) : <EmptyState icon={BookOpen} title={tab === 'mine' ? '还没有分享过书' : '这里暂时没有书'} description={tab === 'mine' ? '点击右上角“我要分享”，写下你的第一份推荐。' : '其他伙伴分享后会显示在这里。'} action={tab === 'mine' ? <Button icon={Plus} onClick={openCreate}>我要分享</Button> : null} />}</div>
+    </section>}
+
+    {editor && <Modal
+      title={editor.mode === 'edit' ? `编辑分享 · ${editor.book.title}` : me.role === 'ADMIN' ? '发布推荐新书' : '我要分享'}
+      description={editor.mode === 'edit' ? '修改后会同步更新书单；封面可以不改，也可以重新上传。' : '写下书名、作者和推荐理由，也可以上传一张封面照片。'}
+      width="680px"
+      onClose={closeEditor}
+      footer={<><Button variant="ghost" onClick={closeEditor}>取消</Button><Button type="submit" form="book-editor-form" loading={saving}>{editor.mode === 'edit' ? '保存修改' : me.role === 'ADMIN' ? '发布推荐' : '发布分享'}</Button></>}
+    >
+      <form id="book-editor-form" className="form-grid" onSubmit={saveBook}>
+        <div className="field"><span className="field-label">封面照片<small>可选 · JPG / PNG / WebP，不超过 5MB</small></span>
+          <div className="book-cover-editor">
+            <div className="book-cover-preview">{coverPreview ? <img src={coverPreview} alt="封面预览" /> : editor.book?.coverUrl ? <BookCover coverUrl={editor.book.coverUrl} title={editor.book.title} /> : <span className="book-cover"><BookOpen size={23} /></span>}</div>
+            <div className="book-cover-actions">
+              <label className="plan-file-input"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => chooseCover(event.target.files?.[0])} /><span>{coverFile ? coverFile.name : '选择封面照片（可选）'}</span></label>
+              {coverFile && <button type="button" className="text-button muted" onClick={() => chooseCover(null)}>清除选择</button>}
+              {editor.book?.coverUrl && !coverFile && <label className="book-remove-cover"><input type="checkbox" checked={removeCover} onChange={event => setRemoveCover(event.target.checked)} />移除当前封面</label>}
+            </div>
+          </div>
+        </div>
         <div className="grid-2"><Field label="书名" required><input value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="例如：被讨厌的勇气" required /></Field><Field label="作者" required><input value={form.author} onChange={event => setForm({ ...form, author: event.target.value })} placeholder="例如：岸见一郎" required /></Field></div>
         <Field label="分类"><select value={form.category} onChange={event => setForm({ ...form, category: event.target.value })}>{bookCategories.map(category => <option key={category} value={category}>{category}</option>)}</select></Field>
-        <Field label="读书推荐" required hint="说说为什么值得读"><textarea rows="3" value={form.recommendation} onChange={event => setForm({ ...form, recommendation: event.target.value })} placeholder="这本书讲了什么？读完后你有什么变化？" required /></Field>
-        <div className="form-actions"><Button type="submit" icon={Plus} loading={publishing}>{me.role === 'ADMIN' ? '发布推荐' : '发布我的分享'}</Button></div>
+        <Field label="读书推荐" required hint="说说为什么值得读"><textarea rows="4" value={form.recommendation} onChange={event => setForm({ ...form, recommendation: event.target.value })} placeholder="这本书讲了什么？读完后你有什么变化？" required /></Field>
       </form>
-    </section>
-    {loading ? <PageLoading label="正在加载小组书单…" /> : <>
-      <section className="reading-section"><SectionHeader title="管理员推荐" description="由管理员置顶的阅读建议。" /><div className="book-grid">{adminBooks.length ? adminBooks.map(bookCard) : <EmptyState icon={BookOpen} title="暂无推荐新书" description="管理员发布后会出现在这里。" />}</div></section>
-      <section className="reading-section"><SectionHeader title="伙伴读后分享" description="每本书都来自真实阅读后的推荐。" /><div className="book-grid">{studentBooks.length ? studentBooks.map(bookCard) : <EmptyState icon={BookOpen} title="还没有伙伴分享" description="读完一本书后，就把推荐理由留在这里。" />}</div></section>
-    </>}
+    </Modal>}
   </div>;
 }
 

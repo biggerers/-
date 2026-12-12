@@ -379,6 +379,27 @@
 .book-comment-empty,.book-comment-tip{margin:0;font-size:10px;color:#9aa7b1;line-height:1.6}
 .book-comment-form{display:flex;flex-direction:column;gap:8px}
 .book-comment-form textarea{width:100%}
+.reading-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;flex-wrap:wrap}
+.reading-toolbar .segmented button b{margin-left:4px;font-size:9px;opacity:.7}
+.book-cover{overflow:hidden;padding:0}
+.book-cover-image{width:46px;height:56px;flex:none;display:block;object-fit:cover;border-radius:8px;box-shadow:0 6px 16px rgba(23,63,95,.16)}
+.book-card-tools{display:flex;gap:4px;flex:none;margin-left:auto}
+.book-card-tools .icon-button{width:28px;height:28px;border-radius:8px;color:#7c8f9c}
+.book-card-tools .icon-button:hover{background:#eef8f7;color:#0b8f87}
+.book-cover-editor{display:flex;align-items:center;gap:14px;padding:10px;border-radius:12px;background:#f6f9fa}
+.book-cover-preview{width:84px;height:104px;flex:none;display:grid;place-items:center;border-radius:10px;background:#fff;overflow:hidden;border:1px dashed #dbe6e9}
+.book-cover-preview img{width:100%;height:100%;object-fit:cover}
+.book-cover-preview .book-cover{width:52px;height:64px;box-shadow:none}
+.book-cover-actions{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.book-cover-actions .plan-file-input{margin:0;max-width:100%}
+.book-cover-actions .plan-file-input span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.book-remove-cover{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:#7c8f9c;cursor:pointer}
+@media(max-width:640px){
+  .reading-toolbar{align-items:flex-start}
+  .reading-toolbar .segmented{width:100%;overflow-x:auto}
+  .reading-toolbar .segmented button{white-space:nowrap}
+  .book-card-tools{margin-left:0}
+}
 /* 我正在做 */
 .work-item-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
 .work-item{padding:14px;border:1px solid #e7eef1;border-radius:14px;background:#fff;display:flex;flex-direction:column;gap:9px}

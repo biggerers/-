@@ -232,8 +232,8 @@ export function createSeedData() {
     taskLikes: [],
     taskCompletionLikes: [],
     books: [
-      { id: 'book_admin_1', title: '被讨厌的勇气', author: '岸见一郎', category: '心理成长', source: 'ADMIN', ownerId: null, recommendation: '用课题分离重新理解人际压力，适合在紧张备考阶段调整心态。', status: 'ACTIVE', createdBy: 'user_admin', createdAt: '2026-12-01T08:00:00.000Z' },
-      { id: 'book_wang_1', title: '置身事内', author: '兰小欢', category: '社会科学', source: 'STUDENT', ownerId: 'user_wang', recommendation: '把经济运行讲得很具体，读完后更理解新闻里的政策逻辑。', status: 'ACTIVE', createdBy: 'user_wang', createdAt: '2026-12-03T08:00:00.000Z' }
+      { id: 'book_admin_1', title: '被讨厌的勇气', author: '岸见一郎', category: '心理成长', source: 'ADMIN', ownerId: null, recommendation: '用课题分离重新理解人际压力，适合在紧张备考阶段调整心态。', coverFileName: null, status: 'ACTIVE', createdBy: 'user_admin', createdAt: '2026-12-01T08:00:00.000Z' },
+      { id: 'book_wang_1', title: '置身事内', author: '兰小欢', category: '社会科学', source: 'STUDENT', ownerId: 'user_wang', recommendation: '把经济运行讲得很具体，读完后更理解新闻里的政策逻辑。', coverFileName: null, status: 'ACTIVE', createdBy: 'user_wang', createdAt: '2026-12-03T08:00:00.000Z' }
     ],
     bookLikes: [
       { id: 'booklike_demo_1', bookId: 'book_wang_1', userId: 'user_zhang', createdAt: '2026-12-04T08:00:00.000Z' }

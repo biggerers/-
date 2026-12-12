@@ -35,6 +35,10 @@ const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '头像仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
 } });
+const bookUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (req, file, callback) => {
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '封面仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
+} });
 const normalizeSubItemScores = (subject, values, total) => {
   const entries = Array.isArray(values) ? values
     : values && typeof values === 'object' ? Object.entries(values).map(([subItemId, score]) => ({ subItemId, score }))
@@ -1300,11 +1304,19 @@ export async function createApp(options = {}) {
     return {
       ...book,
       owner: book.ownerId ? publicUser(store.data.users.find(user => user.id === book.ownerId)) : null,
+      coverUrl: book.coverFileName ? `/api/books/${book.id}/cover` : null,
       likeCount: likes.length,
       likedByMe: likes.some(item => item.userId === viewerId),
       comments
     };
   };
+  const bookCoverExtension = file => file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
+  app.get('/api/books/:id/cover', auth, (req, res) => {
+    const book = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE' && item.coverFileName);
+    if (!book) fail(404, '封面不存在', 'NOT_FOUND');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.sendFile(path.join(store.directory, 'uploads', path.basename(book.coverFileName)));
+  });
   app.get('/api/books', auth, (req, res) => {
     const books = (store.data.books || [])
       .filter(book => book.status === 'ACTIVE')
@@ -1312,7 +1324,7 @@ export async function createApp(options = {}) {
       .map(book => bookSummary(book, req.user.id));
     send(res, books);
   });
-  app.post('/api/books', auth, asyncRoute(async (req, res) => {
+  app.post('/api/books', auth, bookUpload.single('cover'), asyncRoute(async (req, res) => {
     if (!['ADMIN', 'STUDENT'].includes(req.user.role)) fail(403, '当前账号不能发布书籍', 'FORBIDDEN');
     const title = text(req.body.title, 80);
     const author = text(req.body.author, 60);
@@ -1321,12 +1333,49 @@ export async function createApp(options = {}) {
     if (!title || !author || !recommendation) fail(400, '请填写书名、作者和读书推荐', 'MISSING_FIELDS');
     const isAdmin = req.user.role === 'ADMIN';
     const id = uid('book');
+    const coverFileName = req.file ? `${id}_${crypto.randomUUID()}${bookCoverExtension(req.file)}` : null;
+    if (req.file) await fsPromises.writeFile(path.join(store.directory, 'uploads', coverFileName), req.file.buffer);
     await store.transaction(data => {
       data.books ||= [];
-      data.books.push({ id, title, author, category, source: isAdmin ? 'ADMIN' : 'STUDENT', ownerId: isAdmin ? null : req.user.id, recommendation, status: 'ACTIVE', createdBy: req.user.id, createdAt: now() });
-      addAudit(data, req.user.id, 'BOOK_PUBLISHED', 'BOOK', id, isAdmin ? '管理员发布推荐新书' : '学生发布读完的书与推荐');
+      data.books.push({ id, title, author, category, source: isAdmin ? 'ADMIN' : 'STUDENT', ownerId: isAdmin ? null : req.user.id, recommendation, coverFileName, status: 'ACTIVE', createdBy: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'BOOK_PUBLISHED', 'BOOK', id, isAdmin ? '管理员发布推荐新书' : '学生发布读完的书与推荐', null, { cover: Boolean(coverFileName) });
     });
     send(res, bookSummary(store.data.books.find(book => book.id === id), req.user.id), 201);
+  }));
+  app.put('/api/books/:id', auth, bookUpload.single('cover'), asyncRoute(async (req, res) => {
+    const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
+    if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
+    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能编辑自己分享的书', 'FORBIDDEN');
+    const title = req.body.title !== undefined ? text(req.body.title, 80) : existing.title;
+    const author = req.body.author !== undefined ? text(req.body.author, 60) : existing.author;
+    const category = req.body.category !== undefined ? (text(req.body.category, 30) || '其他') : existing.category;
+    const recommendation = req.body.recommendation !== undefined ? text(req.body.recommendation, 1200) : existing.recommendation;
+    if (!title || !author || !recommendation) fail(400, '请填写书名、作者和读书推荐', 'MISSING_FIELDS');
+    const previousCover = existing.coverFileName || null;
+    let coverFileName = previousCover;
+    if (req.file) coverFileName = `${existing.id}_${crypto.randomUUID()}${bookCoverExtension(req.file)}`;
+    else if (req.body.removeCover === 'true') coverFileName = null;
+    if (req.file) await fsPromises.writeFile(path.join(store.directory, 'uploads', coverFileName), req.file.buffer);
+    await store.transaction(data => {
+      const book = data.books.find(item => item.id === existing.id);
+      Object.assign(book, { title, author, category, recommendation, coverFileName, updatedBy: req.user.id, updatedAt: now() });
+      addAudit(data, req.user.id, 'BOOK_UPDATED', 'BOOK', book.id, '编辑书籍分享', { coverFileName: previousCover }, { coverFileName });
+    });
+    if (previousCover && previousCover !== coverFileName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(previousCover))).catch(() => {});
+    send(res, bookSummary(store.data.books.find(book => book.id === existing.id), req.user.id));
+  }));
+  app.delete('/api/books/:id', auth, asyncRoute(async (req, res) => {
+    const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
+    if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
+    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能删除自己分享的书', 'FORBIDDEN');
+    await store.transaction(data => {
+      data.books = (data.books || []).filter(item => item.id !== existing.id);
+      data.bookLikes = (data.bookLikes || []).filter(item => item.bookId !== existing.id);
+      data.bookComments = (data.bookComments || []).filter(item => item.bookId !== existing.id);
+      addAudit(data, req.user.id, 'BOOK_DELETED', 'BOOK', existing.id, '删除书籍分享', { title: existing.title }, null);
+    });
+    if (existing.coverFileName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(existing.coverFileName))).catch(() => {});
+    send(res, { id: existing.id, deleted: true });
   }));
   app.post('/api/books/:id/like', auth, asyncRoute(async (req, res) => {
     const book = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
