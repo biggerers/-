@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Atom, Bell, BookMarked, CalendarDays, ChevronDown, ClipboardCheck, FileCheck2, GitCommitVertical, History, Layers, LayoutDashboard, LibraryBig, ListChecks, LockKeyhole, LogOut, Menu, Settings, Shapes, ShieldCheck, Target, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
+import { Atom, Bell, BookMarked, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, FileCheck2, GitCommitVertical, History, Layers, LayoutDashboard, LibraryBig, ListChecks, LockKeyhole, LogOut, Menu, Settings, Shapes, ShieldCheck, Target, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, getToken, setToken } from './api.js';
 import { cn, date } from './utils.js';
 import { Avatar, Badge, BrandMark, Button, IconButton, Modal, PageLoading, Toast } from './components/UI.jsx';
@@ -17,6 +17,7 @@ import ChangelogPage from './pages/ChangelogPage.jsx';
 import PointsPage from './pages/PointsPage.jsx';
 import AdminTasksPage from './pages/AdminTasksPage.jsx';
 import SportsPage, { AdminSportsPage } from './pages/SportsPage.jsx';
+import { ReadingPage, WorkItemsPage } from './pages/EngagementPages.jsx';
 
 const studentNav = [
   { id: 'dashboard', label: '学习总览', icon: LayoutDashboard },
@@ -27,6 +28,8 @@ const studentNav = [
   // { id: 'growth', label: '错题与互助', icon: BookMarked, badge: 'P1' },
   { id: 'task', label: '任务', icon: ListChecks },
   { id: 'sports', label: '体育', icon: Trophy },
+  { id: 'reading', label: '阅读', icon: BookOpen },
+  { id: 'workItems', label: '我正在做', icon: CalendarDays },
   { id: 'topics', label: '专题', icon: Layers },
   { id: 'settings', label: '个人设置', icon: Settings, mobileHidden: true }
 ];
@@ -38,6 +41,7 @@ const adminNav = [
   { id: 'points', label: '积分与计划', icon: Trophy, mobileHidden: true },
   { id: 'tasks', label: '任务发布', icon: ListChecks },
   { id: 'adminSports', label: '体育管理', icon: Trophy },
+  { id: 'adminReading', label: '阅读板块', icon: BookOpen },
   { id: 'topics', label: '专题管理', icon: Layers },
   { id: 'audit', label: '审计日志', icon: History },
   { id: 'changelog', label: '更新日志', icon: GitCommitVertical, mobileHidden: true }
@@ -96,6 +100,9 @@ export default function App() {
     case 'task': content = <TaskPage {...common} />; break;
     case 'topics': content = <TopicsPage {...common} />; break;
     case 'sports': content = <SportsPage {...common} />; break;
+    case 'reading': content = <ReadingPage {...common} />; break;
+    case 'workItems': content = <WorkItemsPage {...common} />; break;
+    case 'adminReading': content = <ReadingPage {...common} />; break;
     case 'settings': content = <SettingsPage {...common} onUserChange={updated => setBootstrap(current => ({ ...current, user: updated }))} />; break;
     case 'adminDashboard': content = <AdminDashboard {...common} />; break;
     case 'users': content = <UsersPage {...common} />; break;

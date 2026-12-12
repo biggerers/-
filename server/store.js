@@ -58,6 +58,15 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), sportsCollections: '2026-12-07' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.engagementCollections) {
+      this.data.taskLikes ||= [];
+      this.data.books ||= [];
+      this.data.bookLikes ||= [];
+      this.data.bookComments ||= [];
+      this.data.workItems ||= [];
+      this.data.migrations = { ...(this.data.migrations || {}), engagementCollections: '2026-12-12' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.weeklyGapBaseline) {
       const targets = new Map(this.data.targets.filter(item => item.status === 'ACTIVE').map(item => [`${item.userId}:${item.subjectId}`, item]));
       const currentScores = new Map();

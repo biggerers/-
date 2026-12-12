@@ -1,6 +1,6 @@
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Target, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, Heart, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Target, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, downloadFile, getToken } from '../api.js';
 import { cn, compressImage, date, difficultyName, endOfDayIso, percent, score, sourceName, statusName, today } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, ErrorState, Field, InlineLink, MetricCard, Modal, PageLoading, PlanImage, ProgressBar, SectionHeader, StatusBadge, SubjectIcon } from '../components/UI.jsx';
@@ -45,9 +45,30 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
   if (error && !data) return <ErrorState message={error} retry={load} />;
   if (!data) return null;
   const firstName = data.user.displayName;
+  const weekly = data.weeklyCompletion;
+  const countdown = data.examCountdown;
   const hour = new Date().getHours(); const greeting = hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
   return <div className="dashboard-page page-enter">
     <div className="welcome-row"><div><p className="welcome-kicker">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })} · {data.group.term}</p><h1>{greeting}，{firstName} <span>。</span></h1><p>不和别人比快慢，只专注今天比昨天更进一步。</p></div><Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>刷新数据</Button></div>
+    {weekly && countdown && <section className="weekly-overview-grid">
+      <article className="card weekly-leaderboard-card">
+        <div className="card-topline"><div><span className="eyebrow">THIS WEEK</span><h3>本周完成情况排行榜</h3><p>按本周完成的任务数统计 · {weekly.weekStart} 起</p></div><Badge tone="soft"><Trophy size={13} />共 {weekly.leaderboard.length} 人</Badge></div>
+        <div className="weekly-leaderboard-list">{weekly.leaderboard.map(item => <div key={item.userId} className={cn('weekly-leader-row', item.userId === data.user.id && 'self')}>
+          <span className={cn('weekly-rank', item.rank <= 3 && `rank-${item.rank}`)}>{item.rank}</span>
+          <Avatar user={item} size="sm" />
+          <div className="weekly-leader-name"><b>{item.displayName}{item.userId === data.user.id ? '（我）' : ''}</b><small>{item.completedTasks.length ? item.completedTasks.map(task => task.title).join('、') : '本周还没有完成任务'}</small></div>
+          <strong>{item.completedCount} <small>项</small></strong>
+        </div>)}</div>
+      </article>
+      <article className="card weekly-analysis-card">
+        <div className="exam-countdown-banner"><span><CalendarDays size={22} /></span><div><small>距离期末考试</small><strong>{countdown.label}</strong></div><Badge tone="blue">{countdown.date}</Badge></div>
+        <div className="card-topline"><div><span className="eyebrow">MY WEEK</span><h3>我的本周完成分析</h3></div><Badge tone={weekly.mine.rank === 1 ? 'success' : 'soft'}>第 {weekly.mine.rank} 名</Badge></div>
+        <div className="weekly-mine-metrics"><div><span>本周完成</span><strong>{weekly.mine.completedCount}</strong><small>项任务</small></div><div><span>待完成</span><strong>{weekly.mine.pendingCount}</strong><small>项任务</small></div><div><span>已超期</span><strong>{weekly.mine.overdueCount}</strong><small>项任务</small></div></div>
+        <div className="weekly-rate"><span>本周任务完成率</span><b>{percent(weekly.mine.completionRate)}</b></div>
+        <ProgressBar value={weekly.mine.completionRate ?? 0} color="#0b8f87" />
+        <p className="weekly-analysis-note"><Info size={13} />完成率按“本周已完成 ÷（本周已完成 + 当前待完成）”计算，过期未完成任务仍计入待完成。</p>
+      </article>
+    </section>}
     <section className="hero-grid">
       <article className="goal-hero">
         <div className="hero-decoration" /><div className="hero-label"><Target size={16} />我的期末目标地图<Badge tone="glass">第 14 周</Badge></div>
@@ -354,6 +375,17 @@ export function TaskPage({ bootstrap, notify }) {
     try { await api(`/api/tasks/${task.id}`, { method: 'DELETE' }); setDetailId(null); await load(); notify('任务已删除'); }
     catch (err) { notify(err.message, 'error'); }
   };
+  const toggleLike = async task => {
+    try {
+      const result = await api(`/api/tasks/${task.id}/like`, { method: 'POST' });
+      setTasks(current => current.map(item => item.id === task.id ? { ...item, likeCount: result.likeCount, likedByMe: result.likedByMe } : item));
+      notify(result.likedByMe ? `已为同伴的「${task.note || '任务'}」点赞` : '已撤回点赞');
+    } catch (err) { notify(err.message, 'error'); }
+  };
+  const likeButton = task => {
+    if (task.ownerId === me.id) return <span className="task-like-muted">—</span>;
+    return <button type="button" className={cn('task-like-button', task.likedByMe && 'liked')} onClick={event => { event.stopPropagation(); toggleLike(task); }} aria-label={task.likedByMe ? '取消点赞' : '给同伴任务点赞'}><Heart size={15} fill={task.likedByMe ? 'currentColor' : 'none'} /><span>{task.likeCount || 0}</span></button>;
+  };
   const doneRankOf = task => {
     const done = (task.progress || []).filter(item => item.completedAt).sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt));
     return new Map(done.map((item, index) => [item.userId, index + 1]));
@@ -385,6 +417,7 @@ export function TaskPage({ bootstrap, notify }) {
       <th>科目</th>
       <th>类型</th>
       <th>进度</th>
+      <th>点赞</th>
       <th>任务说明</th>
     </tr></thead>
     <tbody>{list.map((task, index) => {
@@ -396,10 +429,11 @@ export function TaskPage({ bootstrap, notify }) {
         <td><b className="subject-label">{task.subject?.name || '通用'}</b><small className="table-sub">{task.deadline ? date(task.deadline) : '无截止'}</small></td>
         <td className="type-cell">{kindBadge(task)}<small className="table-sub">{task.topicId ? `专题 · ${topicNameOf(task)}` : task.kind === 'PERSONAL' && task.owner && task.owner.id === me.id ? '我发布' : ''}</small></td>
         <td><b className={cn('progress-value', `pv-${overdue ? 'OVERDUE' : progressStatus(pct)}`)}>{pct}%</b></td>
+        <td>{likeButton(task)}</td>
         <td className="note-cell" title={task.note || '点击查看详情'}>{task.note || '查看详情'}</td>
       </tr>;
       return showPeerRow ? <Fragment key={task.id}>
-        <tr className="owner-row"><td colSpan="4"><div><Avatar user={task.owner} size="sm" />{task.owner.displayName} 的个人任务</div></td></tr>
+        <tr className="owner-row"><td colSpan="5"><div><Avatar user={task.owner} size="sm" />{task.owner.displayName} 的个人任务</div></td></tr>
         {row}
       </Fragment> : row;
     })}</tbody>
@@ -434,6 +468,7 @@ export function TaskPage({ bootstrap, notify }) {
       {detailTask && <Modal title={`任务详情 · ${detailTask.subject?.name || '通用'}`} description={detailTask.deadline ? `${date(detailTask.deadline)}${new Date(detailTask.deadline) < nowTs ? ' · 已截止' : ` · ${remainingLabel(detailTask.deadline)}`}` : '未设截止时间'} onClose={() => setDetailId(null)} footer={<><Button variant="ghost" onClick={() => setDetailId(null)}>关闭</Button>{detailTask.kind === 'PERSONAL' && detailTask.ownerId === me.id && <Button tone="danger" variant="ghost" icon={Trash2} onClick={() => deleteTask(detailTask)}>删除任务</Button>}</>}>
         <div className="plan-images">{(detailTask.files || []).map((file, index) => <TaskImage key={file.storedName} taskId={detailTask.id} index={index} />)}</div>
         {detailTask.note && <p className="plan-note">{detailTask.note}</p>}
+        <div className="task-detail-like"><span>给同伴的任务打气</span>{likeButton(detailTask)}</div>
         {(detailTask.kind !== 'PERSONAL' || detailTask.ownerId === me.id) && progressEditor(detailTask)}
         <div className="task-peers">{peerChips(detailTask)}</div>
       </Modal>}

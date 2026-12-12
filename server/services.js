@@ -143,6 +143,67 @@ function buildBurnDown(data, userId, summary) {
   };
 }
 
+function shanghaiDateOf(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : new Date(date.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+export function buildExamCountdown(data) {
+  const date = data.group?.examWeekEnd || '2027-01-17';
+  const target = Date.parse(`${date}T23:59:59+08:00`);
+  const daysLeft = Number.isFinite(target) ? Math.max(0, Math.ceil((target - Date.now()) / 86400000)) : null;
+  return { date, daysLeft, label: daysLeft == null ? '考试周待定' : daysLeft > 0 ? `还有 ${daysLeft} 天` : '考试周已开始' };
+}
+
+export function buildWeeklyCompletion(data, userId) {
+  const today = shanghaiDateOf(new Date());
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const weekStart = new Date(Date.parse(`${today}T00:00:00Z`) - ((weekday + 6) % 7) * 86400000).toISOString().slice(0, 10);
+  const students = (data.users || []).filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE');
+  const taskMap = new Map((data.tasks || []).map(task => [task.id, task]));
+  const visibleTasksOf = id => (data.tasks || []).filter(task => taskVisibleToUser(task, { id, role: 'STUDENT' }));
+  const completedTasksOf = id => {
+    const visibleIds = new Set(visibleTasksOf(id).map(task => task.id));
+    return (data.taskStatuses || []).filter(record => {
+      if (record.userId !== id || !visibleIds.has(record.taskId) || taskProgressPercent(record) < 100) return false;
+      return shanghaiDateOf(record.completedAt || record.updatedAt) >= weekStart;
+    });
+  };
+  const ranked = students.map(student => {
+    const completed = completedTasksOf(student.id);
+    return {
+      userId: student.id,
+      displayName: student.displayName,
+      avatarColor: student.avatarColor,
+      completedCount: completed.length,
+      completedTasks: completed.slice(0, 3).map(record => {
+        const task = taskMap.get(record.taskId);
+        return { id: record.taskId, title: task?.note || task?.subjectId || '任务', completedAt: record.completedAt || record.updatedAt };
+      })
+    };
+  }).sort((a, b) => b.completedCount - a.completedCount || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
+  const leaderboard = ranked.map((item, index) => ({ ...item, rank: index + 1 }));
+  const mine = leaderboard.find(item => item.userId === userId) || { userId, completedCount: 0, rank: leaderboard.length + 1, completedTasks: [] };
+  const visible = visibleTasksOf(userId);
+  const myStatuses = (data.taskStatuses || []).filter(record => record.userId === userId);
+  const statusOf = taskId => myStatuses.find(record => record.taskId === taskId);
+  const pending = visible.filter(task => taskProgressPercent(statusOf(task.id)) < 100);
+  const overdue = pending.filter(task => task.deadline && new Date(task.deadline) < Date.now());
+  const denominator = mine.completedCount + pending.length;
+  return {
+    weekStart,
+    today,
+    leaderboard,
+    mine: {
+      ...mine,
+      pendingCount: pending.length,
+      overdueCount: overdue.length,
+      totalVisible: visible.length,
+      completionRate: denominator ? round1(mine.completedCount / denominator * 100) : null
+    }
+  };
+}
+
 export function buildDashboard(data, userId) {
   const user = data.users.find(item => item.id === userId);
   const gapTrendData = buildGapTrend(data);
@@ -226,6 +287,8 @@ export function buildDashboard(data, userId) {
     summary,
     subjects: rows,
     weekly: { previousGap, currentGap: summary.gap, shrinkRate, closureCount: postedCount + 1, weekStart: snapshot?.weekStart ?? null },
+    examCountdown: buildExamCountdown(data),
+    weeklyCompletion: buildWeeklyCompletion(data, userId),
     burnDown,
     gapTrend: gapTrendData,
     killLine: {

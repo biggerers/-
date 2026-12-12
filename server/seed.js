@@ -189,6 +189,21 @@ export function createSeedData() {
     sportCompetitions: [
       { id: 'sportcomp_demo_1', name: '十二月 800 米挑战', projectId: 'sport_running', occurredAt: '2026-12-06', note: '同场计时，按用时从少到多排名', status: 'ACTIVE', createdBy: 'user_admin', createdAt: '2026-12-05T08:00:00.000Z' }
     ],
+    taskLikes: [],
+    books: [
+      { id: 'book_admin_1', title: '被讨厌的勇气', author: '岸见一郎', category: '心理成长', source: 'ADMIN', ownerId: null, recommendation: '用课题分离重新理解人际压力，适合在紧张备考阶段调整心态。', status: 'ACTIVE', createdBy: 'user_admin', createdAt: '2026-12-01T08:00:00.000Z' },
+      { id: 'book_wang_1', title: '置身事内', author: '兰小欢', category: '社会科学', source: 'STUDENT', ownerId: 'user_wang', recommendation: '把经济运行讲得很具体，读完后更理解新闻里的政策逻辑。', status: 'ACTIVE', createdBy: 'user_wang', createdAt: '2026-12-03T08:00:00.000Z' }
+    ],
+    bookLikes: [
+      { id: 'booklike_demo_1', bookId: 'book_wang_1', userId: 'user_zhang', createdAt: '2026-12-04T08:00:00.000Z' }
+    ],
+    bookComments: [
+      { id: 'bookcomment_demo_1', bookId: 'book_wang_1', userId: 'user_zhang', content: '这本我也想读，先标记一下。', createdAt: '2026-12-04T09:00:00.000Z' }
+    ],
+    workItems: [
+      { id: 'work_demo_1', userId: 'user_wang', title: '整理数学错题本', description: '把本周错题按题型归类，并写出错因。', plannedAt: '2026-12-14', status: 'DOING', createdAt: '2026-12-10T08:00:00.000Z', completedAt: null },
+      { id: 'work_demo_2', userId: 'user_wang', title: '英语听力训练', description: '完成两套听力并核对答案。', plannedAt: '2026-12-16', status: 'DOING', createdAt: '2026-12-11T08:00:00.000Z', completedAt: null }
+    ],
     scoreLines: {
       note: '2026 年深圳中考单科等级线；物理 = 物化合卷(140)等级线 × 50% 换算',
       sub_chinese: { aPlus: 102, a: 95, bPlus: 88, b: 76 },

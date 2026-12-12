@@ -400,3 +400,131 @@ test('体育项目编辑：管理员可编辑任意项目，学生仅可编辑�
   const updates = app.locals.store.data.auditLogs.filter(item => item.action === 'SPORT_PROJECT_UPDATED');
   assert.equal(updates.length, 2);
 });
+
+test('期末倒计时、本周完成榜与任务点赞', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const dashboard = await request(base, '/api/dashboard', { token: student });
+  assert.equal(dashboard.status, 200);
+  assert.equal(dashboard.body.data.examCountdown.date, '2027-01-17');
+  assert.match(dashboard.body.data.examCountdown.label, /^(还有 \d+ 天|考试周已开始)$/);
+  assert.equal(dashboard.body.data.weeklyCompletion.leaderboard.length, 3);
+  assert.equal(dashboard.body.data.weeklyCompletion.mine.userId, 'user_wang');
+
+  const taskBody = new FormData();
+  taskBody.append('note', '本周共同任务：整理错题');
+  taskBody.append('deadline', new Date(Date.now() + 7 * 86400000).toISOString());
+  const created = await request(base, '/api/tasks', { token: admin, method: 'POST', body: taskBody });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const taskId = created.body.data.id;
+  assert.equal(created.body.data.likeCount, 0);
+  assert.equal(created.body.data.likedByMe, false);
+
+  const completedAt = new Date().toISOString();
+  app.locals.store.data.taskStatuses.push({ taskId, userId: 'user_wang', percent: 100, note: '', updatedAt: completedAt, completedAt });
+  const completedDashboard = await request(base, '/api/dashboard', { token: student });
+  const weekly = completedDashboard.body.data.weeklyCompletion;
+  assert.equal(weekly.mine.completedCount, 1);
+  assert.equal(weekly.leaderboard[0].userId, 'user_wang');
+  assert.equal(weekly.leaderboard[0].rank, 1);
+  assert.match(weekly.mine.completedTasks[0].title, /整理错题/);
+
+  const myList = await request(base, '/api/tasks', { token: student });
+  assert.equal(myList.body.data.find(item => item.id === taskId).likedByMe, false);
+  const liked = await request(base, `/api/tasks/${taskId}/like`, { token: student, method: 'POST' });
+  assert.equal(liked.status, 200, JSON.stringify(liked.body));
+  assert.equal(liked.body.data.likeCount, 1);
+  assert.equal(liked.body.data.likedByMe, true);
+  const adminLike = await request(base, `/api/tasks/${taskId}/like`, { token: admin, method: 'POST' });
+  assert.equal(adminLike.status, 403);
+  const peerList = await request(base, '/api/tasks', { token: peer });
+  assert.equal(peerList.body.data.find(item => item.id === taskId).likeCount, 1);
+  assert.equal(peerList.body.data.find(item => item.id === taskId).likedByMe, false);
+  const unliked = await request(base, `/api/tasks/${taskId}/like`, { token: student, method: 'POST' });
+  assert.equal(unliked.body.data.likeCount, 0);
+  assert.equal(unliked.body.data.likedByMe, false);
+});
+
+test('阅读板块：管理员推荐、学生发布、点赞与点评', async t => {
+  const { base } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const initial = await request(base, '/api/books', { token: student });
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.data.find(book => book.source === 'ADMIN').title, '被讨厌的勇气');
+  const peerBook = initial.body.data.find(book => book.id === 'book_wang_1');
+  assert.equal(peerBook.owner.id, 'user_wang');
+  assert.equal(peerBook.likeCount, 1);
+
+  const selfLike = await request(base, `/api/books/${peerBook.id}/like`, { token: student, method: 'POST' });
+  assert.equal(selfLike.status, 400);
+  const adminPublished = await request(base, '/api/books', { token: admin, method: 'POST', body: { title: '认知觉醒', author: '周岭', category: '自我提升', recommendation: '把长期目标拆成每天能完成的小行动。' } });
+  assert.equal(adminPublished.status, 201, JSON.stringify(adminPublished.body));
+  assert.equal(adminPublished.body.data.source, 'ADMIN');
+  assert.equal(adminPublished.body.data.owner, null);
+
+  const studentPublished = await request(base, '/api/books', { token: student, method: 'POST', body: { title: '学会提问', author: '尼尔·布朗', category: '思维方法', recommendation: '读完后我发现，先问证据再下判断。' } });
+  assert.equal(studentPublished.status, 201, JSON.stringify(studentPublished.body));
+  assert.equal(studentPublished.body.data.source, 'STUDENT');
+  assert.equal(studentPublished.body.data.owner.id, 'user_wang');
+
+  const bookId = studentPublished.body.data.id;
+  const selfComment = await request(base, `/api/books/${bookId}/comments`, { token: student, method: 'POST', body: { content: '自己的书不能自评' } });
+  assert.equal(selfComment.status, 400);
+  const liked = await request(base, `/api/books/${bookId}/like`, { token: peer, method: 'POST' });
+  assert.equal(liked.status, 200, JSON.stringify(liked.body));
+  assert.equal(liked.body.data.likeCount, 1);
+  assert.equal(liked.body.data.likedByMe, true);
+  const commented = await request(base, `/api/books/${bookId}/comments`, { token: peer, method: 'POST', body: { content: '这本我也准备读，推荐很具体。' } });
+  assert.equal(commented.status, 201, JSON.stringify(commented.body));
+
+  const after = await request(base, '/api/books', { token: student });
+  const book = after.body.data.find(item => item.id === bookId);
+  assert.equal(book.likeCount, 1);
+  assert.equal(book.likedByMe, false);
+  assert.equal(book.comments.length, 1);
+  assert.equal(book.comments[0].user.id, 'user_zhang');
+  assert.equal(book.comments[0].content, '这本我也准备读，推荐很具体。');
+});
+
+test('我正在做的事情：按学生账号隔离并支持完成状态', async t => {
+  const { base } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const adminForbidden = await request(base, '/api/work-items', { token: admin });
+  assert.equal(adminForbidden.status, 403);
+  const seeded = await request(base, '/api/work-items', { token: student });
+  assert.equal(seeded.body.data.length, 2);
+  const peerItems = await request(base, '/api/work-items', { token: peer });
+  assert.equal(peerItems.body.data.length, 0);
+
+  const created = await request(base, '/api/work-items', { token: student, method: 'POST', body: { title: '阅读《学会提问》', description: '每天读两章并写一条笔记。', plannedAt: '2026-12-20', status: 'PLANNED' } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.data.plannedAt, '2026-12-20');
+  assert.equal(created.body.data.completedAt, null);
+  const id = created.body.data.id;
+
+  const peerUpdate = await request(base, `/api/work-items/${id}`, { token: peer, method: 'PATCH', body: { status: 'DONE' } });
+  assert.equal(peerUpdate.status, 404);
+  const peerDelete = await request(base, `/api/work-items/${id}`, { token: peer, method: 'DELETE' });
+  assert.equal(peerDelete.status, 404);
+
+  const done = await request(base, `/api/work-items/${id}`, { token: student, method: 'PATCH', body: { status: 'DONE' } });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.data.status, 'DONE');
+  assert.ok(done.body.data.completedAt);
+  const list = await request(base, '/api/work-items', { token: student });
+  assert.equal(list.body.data.find(item => item.id === id).status, 'DONE');
+
+  const removed = await request(base, `/api/work-items/${id}`, { token: student, method: 'DELETE' });
+  assert.equal(removed.status, 200);
+  const after = await request(base, '/api/work-items', { token: student });
+  assert.equal(after.body.data.some(item => item.id === id), false);
+});
