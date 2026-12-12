@@ -105,6 +105,28 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), historyMoralitySubjects: '2026-12-12' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.historyMoralityQuestionBank) {
+      const seed = createSeedData();
+      const addedCodes = new Set(['HISTORY', 'MORALITY']);
+      const seedSubjectById = new Map(seed.subjects.map(subject => [subject.id, subject]));
+      seed.questions.filter(question => addedCodes.has(seedSubjectById.get(question.subjectId)?.code)).forEach(question => {
+        const seedSubject = seedSubjectById.get(question.subjectId);
+        const subject = this.data.subjects.find(item => item.code === seedSubject.code);
+        if (!subject) return;
+        const seedSubItem = seedSubject.subItems.find(item => item.id === question.subItemId);
+        const subItem = subject.subItems.find(item => item.name === seedSubItem?.name) || subject.subItems[0];
+        const nextQuestion = {
+          ...question,
+          subjectId: subject.id,
+          subItemId: subItem?.id ?? question.subItemId,
+          knowledge: subItem?.name ?? question.knowledge
+        };
+        const exists = this.data.questions.some(item => item.id === nextQuestion.id || item.canonicalId === nextQuestion.canonicalId);
+        if (!exists) this.data.questions.push(nextQuestion);
+      });
+      this.data.migrations = { ...(this.data.migrations || {}), historyMoralityQuestionBank: '2026-12-12' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.weeklyGapBaseline) {
       const targets = new Map(this.data.targets.filter(item => item.status === 'ACTIVE').map(item => [`${item.userId}:${item.subjectId}`, item]));
       const currentScores = new Map();

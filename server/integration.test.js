@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from './app.js';
+import { Store } from './store.js';
+import { createSeedData } from './seed.js';
 import PDFDocument from 'pdfkit';
 
 async function startServer(t) {
@@ -583,4 +585,31 @@ test('历史与道法纳入科目体系、成绩目标和斩杀线图', async t 
   assert.equal(overview.body.data.gapTrend.students.length, 3);
   assert.equal(app.locals.store.data.questions.filter(item => item.subjectId === 'sub_history').length, 6);
   assert.equal(app.locals.store.data.questions.filter(item => item.subjectId === 'sub_morality').length, 6);
+  const student = await login(base, 'wangsy', '1');
+  const historyQuestions = await request(base, '/api/practice/available', { token: student, method: 'POST', body: { subjectId: 'sub_history' } });
+  const moralityQuestions = await request(base, '/api/practice/available', { token: student, method: 'POST', body: { subjectId: 'sub_morality' } });
+  assert.equal(historyQuestions.body.data.count, 6);
+  assert.equal(moralityQuestions.body.data.count, 6);
+});
+
+test('线上旧库迁移补齐历史与道法题库且不重复', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'tongchuang-legacy-'));
+  t.after(async () => { await fs.rm(directory, { recursive: true, force: true }); });
+  const legacy = createSeedData();
+  const codeBySubjectId = new Map(legacy.subjects.map(subject => [subject.id, subject.code]));
+  legacy.questions = legacy.questions.filter(question => !['HISTORY', 'MORALITY'].includes(codeBySubjectId.get(question.subjectId)));
+  legacy.migrations = { ...(legacy.migrations || {}), historyMoralitySubjects: '2026-12-12' };
+  await fs.writeFile(path.join(directory, 'db.json'), JSON.stringify(legacy), 'utf8');
+
+  const store = await new Store(directory).init();
+  const countQuestions = () => store.data.questions.filter(question => ['sub_history', 'sub_morality'].includes(question.subjectId)).length;
+  assert.equal(countQuestions(), 12);
+  assert.equal(store.data.migrations.historyMoralityQuestionBank, '2026-12-12');
+  const subItemsBySubject = new Map(store.data.subjects.map(subject => [subject.id, subject.subItems]));
+  assert.ok(store.data.questions
+    .filter(question => ['sub_history', 'sub_morality'].includes(question.subjectId))
+    .every(question => subItemsBySubject.get(question.subjectId).some(item => item.id === question.subItemId)));
+
+  await new Store(directory).init();
+  assert.equal(countQuestions(), 12);
 });
