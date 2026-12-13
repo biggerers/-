@@ -68,6 +68,28 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), engagementCollections: '2026-12-12' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.projectsCollections) {
+      this.data.projects ||= [];
+      this.data.projectUpdates ||= [];
+      this.data.projectComments ||= [];
+      (this.data.workItems || []).forEach(item => {
+        if (this.data.projects.some(project => project.id === item.id)) return;
+        this.data.projects.push({
+          id: item.id,
+          ownerId: item.userId,
+          name: item.title,
+          description: item.description,
+          plannedAt: item.plannedAt,
+          closed: item.status === 'DONE',
+          closedAt: item.completedAt || null,
+          createdAt: item.createdAt,
+          updatedAt: item.completedAt || null
+        });
+      });
+      this.data.workItems = [];
+      this.data.migrations = { ...(this.data.migrations || {}), projectsCollections: '2026-12-13' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.userAvatars) {
       (this.data.users || []).forEach(user => {
         const defaultUrl = defaultAvatarUrl(user);

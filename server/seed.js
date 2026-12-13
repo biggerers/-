@@ -241,9 +241,17 @@ export function createSeedData() {
     bookComments: [
       { id: 'bookcomment_demo_1', bookId: 'book_wang_1', userId: 'user_zhang', content: '这本我也想读，先标记一下。', createdAt: '2026-12-04T09:00:00.000Z' }
     ],
-    workItems: [
-      { id: 'work_demo_1', userId: 'user_wang', title: '整理数学错题本', description: '把本周错题按题型归类，并写出错因。', plannedAt: '2026-12-14', status: 'DOING', createdAt: '2026-12-10T08:00:00.000Z', completedAt: null },
-      { id: 'work_demo_2', userId: 'user_wang', title: '英语听力训练', description: '完成两套听力并核对答案。', plannedAt: '2026-12-16', status: 'DOING', createdAt: '2026-12-11T08:00:00.000Z', completedAt: null }
+    projects: [
+      { id: 'project_demo_1', ownerId: 'user_wang', name: '整理数学错题本', description: '把本周错题按题型归类，并写出错因。', plannedAt: '2026-12-14', closed: false, closedAt: null, createdAt: '2026-12-10T08:00:00.000Z', updatedAt: '2026-12-12T08:00:00.000Z' },
+      { id: 'project_demo_2', ownerId: 'user_wang', name: '英语听力训练', description: '完成两套听力并核对答案。', plannedAt: '2026-12-16', closed: false, closedAt: null, createdAt: '2026-12-11T08:00:00.000Z', updatedAt: null },
+      { id: 'project_demo_3', ownerId: 'user_zhang', name: '物理实验记录整理', description: '把本学期的实验按章节整理成册，配上结论和错因。', plannedAt: '2026-12-20', closed: false, closedAt: null, createdAt: '2026-12-11T09:00:00.000Z', updatedAt: '2026-12-12T10:00:00.000Z' }
+    ],
+    projectUpdates: [
+      { id: 'projectupdate_demo_1', projectId: 'project_demo_1', authorId: 'user_wang', content: '先按函数和几何两类归档，已经整理完 12 道题。', images: [], createdAt: '2026-12-12T08:00:00.000Z' },
+      { id: 'projectupdate_demo_2', projectId: 'project_demo_3', authorId: 'user_zhang', content: '完成第一章的实验记录，结论部分还在补充。', images: [], createdAt: '2026-12-12T10:00:00.000Z' }
+    ],
+    projectComments: [
+      { id: 'projectcomment_demo_1', projectId: 'project_demo_1', userId: 'user_zhang', content: '这个归类方式很清楚，我也想照着做一遍。', createdAt: '2026-12-12T09:00:00.000Z' }
     ],
     scoreLines: {
       note: '2026 年深圳中考单科等级线；物理 = 物化合卷(140)等级线 × 50% 换算',

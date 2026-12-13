@@ -695,41 +695,103 @@ test('阅读板块：管理员推荐、学生发布、点赞与点评', async t 
   assert.equal(afterDelete.body.data.some(item => item.id === coverId), false);
 });
 
-test('我正在做的事情：按学生账号隔离并支持完成状态', async t => {
+test('项目板块：我的项目、伙伴项目、过程更新与评论', async t => {
   const { base } = await startServer(t);
   const admin = await login(base, 'admin', 'Admin@2026');
   const student = await login(base, 'wangsy', '1');
   const peer = await login(base, 'zhangxy', '1');
 
-  const adminForbidden = await request(base, '/api/work-items', { token: admin });
+  const adminForbidden = await request(base, '/api/projects', { token: admin });
   assert.equal(adminForbidden.status, 403);
-  const seeded = await request(base, '/api/work-items', { token: student });
-  assert.equal(seeded.body.data.length, 2);
-  const peerItems = await request(base, '/api/work-items', { token: peer });
-  assert.equal(peerItems.body.data.length, 0);
+  const seeded = await request(base, '/api/projects', { token: student });
+  assert.equal(seeded.status, 200);
+  assert.equal(seeded.body.data.length, 3);
+  assert.equal(seeded.body.data.filter(item => item.isMine).length, 2);
+  const peerProject = seeded.body.data.find(item => !item.isMine);
+  assert.equal(peerProject.owner.displayName, '张轩翊');
+  assert.equal(peerProject.updates.length, 1);
 
-  const created = await request(base, '/api/work-items', { token: student, method: 'POST', body: { title: '阅读《学会提问》', description: '每天读两章并写一条笔记。', plannedAt: '2026-12-20', status: 'PLANNED' } });
+  const missing = await request(base, '/api/projects', { token: student, method: 'POST', body: { name: '只有名称' } });
+  assert.equal(missing.status, 400);
+
+  const created = await request(base, '/api/projects', { token: student, method: 'POST', body: { name: '阅读《学会提问》', description: '每天读两章并写一条笔记。', plannedAt: '2026-12-20' } });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   assert.equal(created.body.data.plannedAt, '2026-12-20');
-  assert.equal(created.body.data.completedAt, null);
+  assert.equal(created.body.data.closed, false);
+  assert.equal(created.body.data.isMine, true);
   const id = created.body.data.id;
 
-  const peerUpdate = await request(base, `/api/work-items/${id}`, { token: peer, method: 'PATCH', body: { status: 'DONE' } });
-  assert.equal(peerUpdate.status, 404);
-  const peerDelete = await request(base, `/api/work-items/${id}`, { token: peer, method: 'DELETE' });
+  const peerPatch = await request(base, `/api/projects/${id}`, { token: peer, method: 'PATCH', body: { closed: true } });
+  assert.equal(peerPatch.status, 404);
+  const peerDelete = await request(base, `/api/projects/${id}`, { token: peer, method: 'DELETE' });
   assert.equal(peerDelete.status, 404);
+  const peerUpdate = await request(base, `/api/projects/${id}/updates`, { token: peer, method: 'POST', body: { content: '越权更新' } });
+  assert.equal(peerUpdate.status, 404);
 
-  const done = await request(base, `/api/work-items/${id}`, { token: student, method: 'PATCH', body: { status: 'DONE' } });
-  assert.equal(done.status, 200, JSON.stringify(done.body));
-  assert.equal(done.body.data.status, 'DONE');
-  assert.ok(done.body.data.completedAt);
-  const list = await request(base, '/api/work-items', { token: student });
-  assert.equal(list.body.data.find(item => item.id === id).status, 'DONE');
+  const emptyUpdate = await request(base, `/api/projects/${id}/updates`, { token: student, method: 'POST', body: { content: '   ' } });
+  assert.equal(emptyUpdate.status, 400);
 
-  const removed = await request(base, `/api/work-items/${id}`, { token: student, method: 'DELETE' });
+  const textUpdate = await request(base, `/api/projects/${id}/updates`, { token: student, method: 'POST', body: { content: '读完第一章，记了三条笔记。' } });
+  assert.equal(textUpdate.status, 201, JSON.stringify(textUpdate.body));
+  assert.equal(textUpdate.body.data.updateCount, 1);
+  assert.equal(textUpdate.body.data.updates[0].content, '读完第一章，记了三条笔记。');
+
+  const form = new FormData();
+  form.append('content', '第二章配图');
+  form.append('images', new Blob([Buffer.from('project-image-bytes')], { type: 'image/png' }), 'note.png');
+  const imageUpdate = await request(base, `/api/projects/${id}/updates`, { token: student, method: 'POST', body: form });
+  assert.equal(imageUpdate.status, 201, JSON.stringify(imageUpdate.body));
+  const latest = imageUpdate.body.data.updates[0];
+  assert.equal(latest.images.length, 1);
+  const image = await fetch(`${base}${latest.images[0].url}`, { headers: { Authorization: `Bearer ${student}` } });
+  assert.equal(image.status, 200);
+
+  const ownComment = await request(base, `/api/projects/${id}/comments`, { token: student, method: 'POST', body: { content: '自评' } });
+  assert.equal(ownComment.status, 400);
+  const peerComment = await request(base, `/api/projects/${id}/comments`, { token: peer, method: 'POST', body: { content: '坚持得不错！' } });
+  assert.equal(peerComment.status, 201, JSON.stringify(peerComment.body));
+  assert.equal(peerComment.body.data.comments[0].user.displayName, '张轩翊');
+
+  const closed = await request(base, `/api/projects/${id}`, { token: student, method: 'PATCH', body: { closed: true } });
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
+  assert.equal(closed.body.data.closed, true);
+  assert.ok(closed.body.data.closedAt);
+  const afterClose = await request(base, `/api/projects/${id}/updates`, { token: student, method: 'POST', body: { content: '结项后更新' } });
+  assert.equal(afterClose.status, 400);
+
+  const removedUpdate = await request(base, `/api/projects/${id}/updates/${latest.id}`, { token: student, method: 'DELETE' });
+  assert.equal(removedUpdate.status, 200, JSON.stringify(removedUpdate.body));
+  assert.equal(removedUpdate.body.data.updateCount, 1);
+
+  const removed = await request(base, `/api/projects/${id}`, { token: student, method: 'DELETE' });
   assert.equal(removed.status, 200);
-  const after = await request(base, '/api/work-items', { token: student });
+  const after = await request(base, '/api/projects', { token: student });
   assert.equal(after.body.data.some(item => item.id === id), false);
+});
+
+test('线上旧库迁移：我正在做事项转为项目且不重复', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'tongchuang-legacy-projects-'));
+  t.after(async () => { await fs.rm(directory, { recursive: true, force: true }); });
+  const legacy = createSeedData();
+  legacy.projects = [];
+  legacy.projectUpdates = [];
+  legacy.projectComments = [];
+  legacy.workItems = [
+    { id: 'work_legacy_1', userId: 'user_wang', title: '旧事项', description: '旧说明', plannedAt: '2026-12-18', status: 'DONE', createdAt: '2026-12-01T08:00:00.000Z', completedAt: '2026-12-05T08:00:00.000Z' },
+    { id: 'work_legacy_2', userId: 'user_zhang', title: '伙伴旧事项', description: '伙伴说明', plannedAt: '2026-12-19', status: 'DOING', createdAt: '2026-12-02T08:00:00.000Z', completedAt: null }
+  ];
+  await fs.writeFile(path.join(directory, 'db.json'), JSON.stringify(legacy), 'utf8');
+
+  const store = await new Store(directory).init();
+  assert.equal(store.data.projects.length, 2);
+  const migrated = store.data.projects.find(item => item.id === 'work_legacy_1');
+  assert.equal(migrated.name, '旧事项');
+  assert.equal(migrated.ownerId, 'user_wang');
+  assert.equal(migrated.closed, true);
+  assert.equal(store.data.workItems.length, 0);
+
+  await new Store(directory).init();
+  assert.equal(store.data.projects.length, 2);
 });
 
 test('用户头像：默认头像、上传与恢复默认', async t => {

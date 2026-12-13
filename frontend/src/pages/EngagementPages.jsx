@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BookOpen, CalendarDays, CheckCircle2, Clock3, Heart, MessageCircle, Pencil, Plus, RefreshCw, Send, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, CalendarDays, CheckCircle2, Clock3, FolderKanban, Heart, MessageCircle, Pencil, Plus, RefreshCw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api, getToken } from '../api.js';
-import { cn, date, percent, today } from '../utils.js';
+import { cn, date, today } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
 
 const bookCategories = ['心理成长', '文学艺术', '科学科普', '思维方法', '社会科学', '自我提升', '其他'];
-const workStatusLabel = { PLANNED: '计划中', DOING: '正在做', DONE: '已完成' };
-const workStatusTone = { PLANNED: 'muted', DOING: 'blue', DONE: 'success' };
-const emptyWorkForm = () => ({ title: '', description: '', plannedAt: today(), status: 'DOING' });
+const emptyProjectForm = () => ({ name: '', description: '', plannedAt: today(), closed: false });
+const MAX_UPDATE_IMAGES = 6;
 
 const emptyBookForm = () => ({ title: '', author: '', category: '心理成长', recommendation: '' });
 
@@ -24,6 +23,20 @@ function BookCover({ coverUrl, title }) {
   }, [coverUrl]);
   useEffect(() => () => { if (url.startsWith('blob:')) URL.revokeObjectURL(url); }, [url]);
   return url ? <img className="book-cover-image" src={url} alt={`${title || '书籍'}封面`} /> : <span className="book-cover"><BookOpen size={23} /></span>;
+}
+
+function ProjectImage({ url, alt }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let active = true;
+    fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(response => response.ok ? response.blob() : Promise.reject(new Error('图片加载失败')))
+      .then(blob => { if (active) setSrc(URL.createObjectURL(blob)); })
+      .catch(() => { if (active) setSrc(''); });
+    return () => { active = false; };
+  }, [url]);
+  useEffect(() => () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); }, [src]);
+  return src ? <img className="project-update-image" src={src} alt={alt} /> : <span className="project-update-image loading" />;
 }
 
 export function ReadingPage({ bootstrap, notify }) {
@@ -180,87 +193,190 @@ export function ReadingPage({ bootstrap, notify }) {
   </div>;
 }
 
-export function WorkItemsPage({ bootstrap, notify }) {
-  const [items, setItems] = useState([]);
-  const [form, setForm] = useState(emptyWorkForm());
-  const [editing, setEditing] = useState(null);
+export function ProjectsPage({ bootstrap, notify }) {
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('mine');
+  const [editor, setEditor] = useState(null);
+  const [form, setForm] = useState(emptyProjectForm());
+  const [updateTarget, setUpdateTarget] = useState(null);
+  const [updateContent, setUpdateContent] = useState('');
+  const [updateFiles, setUpdateFiles] = useState([]);
+  const [commentDrafts, setCommentDrafts] = useState({});
   const [saving, setSaving] = useState(false);
+
   const load = useCallback(async () => {
-    try { setItems(await api('/api/work-items')); }
+    setLoading(true);
+    try { setProjects(await api('/api/projects')); }
     catch (err) { notify(err.message, 'error'); }
+    finally { setLoading(false); }
   }, [notify]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => () => { updateFiles.forEach(item => { if (item.preview.startsWith('blob:')) URL.revokeObjectURL(item.preview); }); }, [updateFiles]);
 
-  const create = async event => {
+  const replaceProject = updated => setProjects(current => current.map(item => item.id === updated.id ? updated : item));
+  const openCreate = () => { setForm(emptyProjectForm()); setEditor({ mode: 'create', project: null }); };
+  const openEdit = project => { setForm({ name: project.name, description: project.description, plannedAt: project.plannedAt, closed: project.closed }); setEditor({ mode: 'edit', project }); };
+  const saveProject = async event => {
     event.preventDefault();
-    if (!form.title.trim() || !form.description.trim() || !form.plannedAt) { notify('请填写事项名称、说明和计划完成时间', 'error'); return; }
+    if (!editor) return;
+    if (!form.name.trim() || !form.description.trim() || !form.plannedAt) { notify('请填写项目名称、项目说明和计划完成时间', 'error'); return; }
     setSaving(true);
     try {
-      await api('/api/work-items', { method: 'POST', body: form });
-      setForm(emptyWorkForm());
-      notify('正在做事项已添加');
-      await load();
+      const result = await api(editor.mode === 'edit' ? `/api/projects/${editor.project.id}` : '/api/projects', { method: editor.mode === 'edit' ? 'PATCH' : 'POST', body: form });
+      const mode = editor.mode;
+      setEditor(null);
+      if (mode === 'edit') { replaceProject(result); notify('项目已更新'); }
+      else { notify('项目已创建'); await load(); }
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
   };
-  const update = async () => {
-    if (!editing) return;
-    if (!editing.title.trim() || !editing.description.trim() || !editing.plannedAt) { notify('请填写事项名称、说明和计划完成时间', 'error'); return; }
+  const toggleClosed = async project => {
+    try {
+      const result = await api(`/api/projects/${project.id}`, { method: 'PATCH', body: { closed: !project.closed } });
+      replaceProject(result);
+      notify(result.closed ? '项目已结项' : '项目已重新打开');
+    } catch (err) { notify(err.message, 'error'); }
+  };
+  const removeProject = async project => {
+    if (!window.confirm(`确定删除项目「${project.name}」吗？过程更新和评论也会一起移除。`)) return;
+    try {
+      await api(`/api/projects/${project.id}`, { method: 'DELETE' });
+      setProjects(current => current.filter(item => item.id !== project.id));
+      notify('项目已删除');
+    } catch (err) { notify(err.message, 'error'); }
+  };
+  const openUpdate = project => { setUpdateTarget(project); setUpdateContent(''); setUpdateFiles([]); };
+  const closeUpdate = () => {
+    updateFiles.forEach(item => { if (item.preview.startsWith('blob:')) URL.revokeObjectURL(item.preview); });
+    setUpdateTarget(null); setUpdateContent(''); setUpdateFiles([]);
+  };
+  const chooseImages = fileList => {
+    const picked = Array.from(fileList || []).filter(file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type));
+    if (!picked.length) { notify('请选择 JPG、PNG 或 WebP 图片', 'error'); return; }
+    setUpdateFiles(current => {
+      if (current.length + picked.length > MAX_UPDATE_IMAGES) notify(`一次最多上传 ${MAX_UPDATE_IMAGES} 张图片`, 'error');
+      return [...current, ...picked.map(file => ({ file, preview: URL.createObjectURL(file) }))].slice(0, MAX_UPDATE_IMAGES);
+    });
+  };
+  const dropImage = index => setUpdateFiles(current => current.filter((item, position) => {
+    if (position === index && item.preview.startsWith('blob:')) URL.revokeObjectURL(item.preview);
+    return position !== index;
+  }));
+  const submitUpdate = async event => {
+    event.preventDefault();
+    if (!updateTarget) return;
+    if (!updateContent.trim() && !updateFiles.length) { notify('请填写更新内容或上传图片', 'error'); return; }
     setSaving(true);
     try {
-      await api(`/api/work-items/${editing.id}`, { method: 'PATCH', body: { title: editing.title, description: editing.description, plannedAt: editing.plannedAt, status: editing.status } });
-      setEditing(null);
-      notify('事项已更新');
-      await load();
+      const body = new FormData();
+      body.append('content', updateContent);
+      updateFiles.forEach(item => body.append('images', item.file));
+      const result = await api(`/api/projects/${updateTarget.id}/updates`, { method: 'POST', body });
+      replaceProject(result);
+      closeUpdate();
+      notify('过程更新已添加');
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
   };
-  const setStatus = async (item, status) => {
+  const removeUpdate = async (project, update) => {
+    if (!window.confirm('确定删除这条过程更新吗？')) return;
     try {
-      await api(`/api/work-items/${item.id}`, { method: 'PATCH', body: { status } });
-      notify(status === 'DONE' ? '太好了，这件事已完成' : '事项已重新打开');
-      await load();
+      const result = await api(`/api/projects/${project.id}/updates/${update.id}`, { method: 'DELETE' });
+      replaceProject(result);
+      notify('更新已删除');
     } catch (err) { notify(err.message, 'error'); }
   };
-  const remove = async item => {
-    if (!window.confirm(`确定删除「${item.title}」吗？`)) return;
+  const comment = async project => {
+    const content = commentDrafts[project.id] || '';
+    if (!content.trim()) { notify('请先写下评论内容', 'error'); return; }
     try {
-      await api(`/api/work-items/${item.id}`, { method: 'DELETE' });
-      notify('事项已删除');
-      await load();
+      const result = await api(`/api/projects/${project.id}/comments`, { method: 'POST', body: { content } });
+      setCommentDrafts(current => ({ ...current, [project.id]: '' }));
+      replaceProject(result);
+      notify('评论已发表');
     } catch (err) { notify(err.message, 'error'); }
   };
-  const fields = (value, onChange, allowDone = false) => <div className="form-grid">
-    <Field label="我在做的事情" required><input value={value.title} onChange={event => onChange({ ...value, title: event.target.value })} placeholder="例如：整理数学错题本" required /></Field>
-    <Field label="事项说明" required hint="写清具体要做什么"><textarea rows="3" value={value.description} onChange={event => onChange({ ...value, description: event.target.value })} placeholder="例如：把本周错题按题型归类，并写出错因。" required /></Field>
-    <div className="grid-2">
-      <Field label="计划完成时间" required><input type="date" value={value.plannedAt} onChange={event => onChange({ ...value, plannedAt: event.target.value })} required /></Field>
-      <Field label="状态"><select value={value.status} onChange={event => onChange({ ...value, status: event.target.value })}><option value="PLANNED">计划中</option><option value="DOING">正在做</option>{allowDone && <option value="DONE">已完成</option>}</select></Field>
-    </div>
-  </div>;
-  const activeCount = items.filter(item => item.status !== 'DONE').length;
 
-  return <div className="page-enter work-page">
-    <div className="page-title-row"><div><h1>我正在做的事情</h1><p>写清要做什么、什么时候做完；完成后自己确认，不被系统自动判定。</p></div><Badge tone="soft"><Clock3 size={14} />进行中 {activeCount}</Badge></div>
-    <section className="card work-form-card">
-      <SectionHeader eyebrow="DOING NOW" title="添加一件正在做的事" description="事项只对你自己可见，不会被计入同伴排行榜。" action={<Plus size={20} className="accent-icon" />} />
-      <form onSubmit={create}>{fields(form, next => setForm(next))}<div className="form-actions"><Button type="submit" loading={saving} icon={Plus}>添加事项</Button></div></form>
-    </section>
-    <section className="card work-list-card">
-      <SectionHeader title="我的事项清单" description="按计划完成时间排列，已完成的事项移到最后。" action={<Badge tone="muted">{items.length} 件</Badge>} />
-      {items.length ? <div className="work-item-list">{items.map(item => <article className={cn('work-item', item.status === 'DONE' && 'done')} key={item.id}>
-        <div className="work-item-top"><h3>{item.title}</h3><Badge tone={workStatusTone[item.status]}>{workStatusLabel[item.status]}</Badge></div>
-        <p className="work-description">{item.description}</p>
-        <div className="work-item-meta"><span><CalendarDays size={13} />计划 {date(item.plannedAt)}</span><span><Clock3 size={13} />创建 {date(item.createdAt, true)}</span>{item.completedAt && <span><CheckCircle2 size={13} />完成 {date(item.completedAt, true)}</span>}</div>
-        <div className="work-item-actions">
-          <Button size="sm" variant="soft" icon={CheckCircle2} onClick={() => setStatus(item, item.status === 'DONE' ? 'DOING' : 'DONE')}>{item.status === 'DONE' ? '重新打开' : '标记完成'}</Button>
-          <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEditing({ ...item })}>编辑</Button>
-          <Button size="sm" variant="ghost" icon={Trash2} onClick={() => remove(item)}>删除</Button>
+  const myProjects = projects.filter(project => project.isMine);
+  const partnerProjects = projects.filter(project => !project.isMine);
+  const tabs = [{ key: 'mine', label: '我的项目', count: myProjects.length }, { key: 'partners', label: '伙伴项目', count: partnerProjects.length }];
+  const visibleProjects = tab === 'mine' ? myProjects : partnerProjects;
+  const sectionDescription = tab === 'mine'
+    ? '项目名、说明、计划完成时间和是否结项都可以随时调整；过程更新按时间倒序展示。'
+    : '看看伙伴们正在做的项目，在下方给他们留言。';
+
+  const projectCard = project => <article className={cn('card project-card', project.closed && 'closed')} key={project.id}>
+    <div className="project-head">
+      <div className="project-head-main">
+        <div className="project-title-row"><h3>{project.name}</h3><Badge tone={project.closed ? 'muted' : 'success'}>{project.closed ? '已结项' : '进行中'}</Badge></div>
+        <p className="project-description">{project.description}</p>
+        <div className="project-meta">
+          <span><CalendarDays size={13} />计划完成 {date(project.plannedAt)}</span>
+          <span><Clock3 size={13} />创建 {date(project.createdAt)}</span>
+          {project.closedAt && <span><CheckCircle2 size={13} />结项 {date(project.closedAt, true)}</span>}
         </div>
-      </article>)}</div> : <EmptyState icon={Clock3} title="还没有正在做的事" description="从上方添加第一件，写下说明和计划完成时间。" />}
-    </section>
-    {editing && <Modal title="编辑事项" description="完成后由你自己确认状态。" onClose={() => setEditing(null)} footer={<><Button variant="ghost" onClick={() => setEditing(null)}>取消</Button><Button loading={saving} onClick={update}>保存修改</Button></>}>
-      {fields(editing, next => setEditing(next), true)}
+        {!project.isMine && <div className="project-owner"><Avatar user={project.owner} size="sm" /><span>{project.owner?.displayName || '同窗'} 的项目</span></div>}
+      </div>
+      {project.isMine && <div className="project-card-tools">
+        <Button size="sm" variant="soft" icon={CheckCircle2} onClick={() => toggleClosed(project)}>{project.closed ? '重新打开' : '结项'}</Button>
+        <Button size="sm" variant="ghost" icon={Pencil} onClick={() => openEdit(project)}>编辑</Button>
+        <Button size="sm" variant="ghost" icon={Trash2} onClick={() => removeProject(project)}>删除</Button>
+      </div>}
+    </div>
+
+    <div className="project-updates">
+      <div className="project-updates-head"><b>过程更新</b><Badge tone="muted">{project.updateCount} 次</Badge>
+        {project.isMine && !project.closed && <Button size="sm" icon={Plus} onClick={() => openUpdate(project)}>添加更新</Button>}
+      </div>
+      {project.updates.length ? <ol className="project-timeline">{project.updates.map(update => <li className="project-update" key={update.id}>
+        <span className="project-update-dot" />
+        <div className="project-update-body">
+          <div className="project-update-top"><time>{date(update.createdAt, true)}</time>{project.isMine && <button type="button" className="text-button muted" onClick={() => removeUpdate(project, update)}>删除</button>}</div>
+          {update.content && <p>{update.content}</p>}
+          {update.images.length ? <div className="project-update-images">{update.images.map(image => <ProjectImage key={image.index} url={image.url} alt={`${project.name} 的过程更新图片`} />)}</div> : null}
+        </div>
+      </li>)}</ol> : <p className="project-updates-empty">{project.isMine ? '还没有过程更新，记录下第一笔进展吧。' : '这个项目还没有过程更新。'}</p>}
+    </div>
+
+    <div className="project-comments">
+      <div className="project-comments-head"><MessageCircle size={14} /><b>伙伴评论</b><Badge tone="muted">{project.commentCount} 条</Badge></div>
+      {project.comments.length ? project.comments.map(item => <div className="book-comment" key={item.id}><Avatar user={item.user} size="sm" /><div><b>{item.user?.displayName || '同窗'}</b><small>{date(item.createdAt, true)}</small><p>{item.content}</p></div></div>) : <p className="book-comment-empty">还没有评论。</p>}
+      {!project.isMine && <div className="book-comment-form"><textarea rows="2" value={commentDrafts[project.id] || ''} onChange={event => setCommentDrafts(current => ({ ...current, [project.id]: event.target.value }))} placeholder="写下你的想法或鼓励…" /><Button size="sm" icon={Send} onClick={() => comment(project)}>发表评论</Button></div>}
+      {project.isMine && <div className="book-comment-tip">伙伴们可以在这里评论你的项目。</div>}
+    </div>
+  </article>;
+
+  return <div className="page-enter project-page">
+    <div className="page-title-row"><div><h1>项目</h1><p>管理自己的项目，记录每一次过程更新，也看看伙伴们在做什么。</p></div><Button icon={Plus} onClick={openCreate}>创建新项目</Button></div>
+    <div className="reading-toolbar card">
+      <div className="segmented">{tabs.map(item => <button key={item.key} className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)}>{item.label} <b>{item.count}</b></button>)}</div>
+      <Button variant="ghost" size="sm" icon={RefreshCw} onClick={load} loading={loading}>刷新项目</Button>
+    </div>
+    {loading ? <PageLoading label="正在加载项目…" /> : <section className="project-section">
+      <SectionHeader title={tab === 'mine' ? '我的项目' : '伙伴项目'} description={sectionDescription} />
+      {visibleProjects.length ? <div className="project-list">{visibleProjects.map(projectCard)}</div> : <EmptyState icon={FolderKanban} title={tab === 'mine' ? '还没有项目' : '伙伴们还没有项目'} description={tab === 'mine' ? '点击右上角“创建新项目”，写下项目名、说明和计划完成时间。' : '伙伴创建项目后会显示在这里。'} action={tab === 'mine' ? <Button icon={Plus} onClick={openCreate}>创建新项目</Button> : null} />}
+    </section>}
+
+    {editor && <Modal title={editor.mode === 'edit' ? `编辑项目 · ${editor.project.name}` : '创建新项目'} description="项目名、说明和计划完成时间都可以随时调整。" onClose={() => setEditor(null)} footer={<><Button variant="ghost" onClick={() => setEditor(null)}>取消</Button><Button type="submit" form="project-editor-form" loading={saving}>{editor.mode === 'edit' ? '保存修改' : '创建项目'}</Button></>}>
+      <form id="project-editor-form" className="form-grid" onSubmit={saveProject}>
+        <Field label="项目名称" required><input value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="例如：整理数学错题本" maxLength={100} required /></Field>
+        <Field label="项目说明" required hint="写清要做什么、做到什么程度"><textarea rows="4" value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} placeholder="例如：把本周错题按题型归类，并写出错因。" maxLength={2000} required /></Field>
+        <div className="grid-2">
+          <Field label="计划完成时间" required><input type="date" value={form.plannedAt} onChange={event => setForm({ ...form, plannedAt: event.target.value })} required /></Field>
+          <Field label="是否结项"><select value={form.closed ? 'closed' : 'open'} onChange={event => setForm({ ...form, closed: event.target.value === 'closed' })}><option value="open">进行中</option><option value="closed">已结项</option></select></Field>
+        </div>
+      </form>
+    </Modal>}
+
+    {updateTarget && <Modal title={`添加过程更新 · ${updateTarget.name}`} description="写下这次做了什么，也可以配上图片。" onClose={closeUpdate} footer={<><Button variant="ghost" onClick={closeUpdate}>取消</Button><Button type="submit" form="project-update-form" loading={saving}>发布更新</Button></>}>
+      <form id="project-update-form" className="project-update-editor" onSubmit={submitUpdate}>
+        <Field label="更新内容" hint="可以只发图片"><textarea rows="4" value={updateContent} onChange={event => setUpdateContent(event.target.value)} placeholder="这次完成了什么？遇到什么问题？下一步打算怎么做？" maxLength={2000} /></Field>
+        <div className="field"><span className="field-label">图片<small>可选 · 最多 {MAX_UPDATE_IMAGES} 张，JPG / PNG / WebP，单张不超过 5MB</small></span>
+          <label className="plan-file-input"><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { chooseImages(event.target.files); event.target.value = ''; }} /><span>选择图片</span></label>
+          {updateFiles.length ? <div className="project-update-previews">{updateFiles.map((item, index) => <div className="project-update-preview" key={item.preview}><img src={item.preview} alt={`待上传图片 ${index + 1}`} /><button type="button" className="text-button muted" onClick={() => dropImage(index)}>移除</button></div>)}</div> : null}
+        </div>
+      </form>
     </Modal>}
   </div>;
 }

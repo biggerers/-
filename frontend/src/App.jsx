@@ -17,7 +17,7 @@ import ChangelogPage from './pages/ChangelogPage.jsx';
 import PointsPage from './pages/PointsPage.jsx';
 import AdminTasksPage from './pages/AdminTasksPage.jsx';
 import SportsPage, { AdminSportsPage } from './pages/SportsPage.jsx';
-import { ReadingPage, WorkItemsPage } from './pages/EngagementPages.jsx';
+import { ReadingPage, ProjectsPage } from './pages/EngagementPages.jsx';
 
 const studentNav = [
   { id: 'dashboard', label: '学习总览', icon: LayoutDashboard },
@@ -29,7 +29,7 @@ const studentNav = [
   { id: 'task', label: '任务', icon: ListChecks },
   { id: 'sports', label: '体育', icon: Trophy },
   { id: 'reading', label: '阅读', icon: BookOpen },
-  { id: 'workItems', label: '我正在做', icon: CalendarDays },
+  { id: 'projects', label: '项目', icon: CalendarDays },
   { id: 'topics', label: '专题', icon: Layers },
   { id: 'settings', label: '个人设置', icon: Settings, mobileHidden: true }
 ];
@@ -101,7 +101,7 @@ export default function App() {
     case 'topics': content = <TopicsPage {...common} />; break;
     case 'sports': content = <SportsPage {...common} />; break;
     case 'reading': content = <ReadingPage {...common} />; break;
-    case 'workItems': content = <WorkItemsPage {...common} />; break;
+    case 'projects': content = <ProjectsPage {...common} />; break;
     case 'adminReading': content = <ReadingPage {...common} />; break;
     case 'settings': content = <SettingsPage {...common} onUserChange={updated => setBootstrap(current => ({ ...current, user: updated }))} />; break;
     case 'adminDashboard': content = <AdminDashboard {...common} />; break;

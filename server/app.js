@@ -39,6 +39,10 @@ const bookUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize:
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '封面仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
 } });
+const projectUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 6 }, fileFilter: (req, file, callback) => {
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '项目图片仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
+} });
 const normalizeSubItemScores = (subject, values, total) => {
   const entries = Array.isArray(values) ? values
     : values && typeof values === 'object' ? Object.entries(values).map(([subItemId, score]) => ({ subItemId, score }))
@@ -1418,56 +1422,153 @@ export async function createApp(options = {}) {
   }));
 
   const requireStudent = user => { if (user.role !== 'STUDENT') fail(403, '请使用学生账号操作', 'FORBIDDEN'); };
-  const workItemInput = (body, existing) => {
-    const title = body.title !== undefined ? text(body.title, 100) : existing?.title;
-    const description = body.description !== undefined ? text(body.description, 800) : existing?.description;
+  const projectInput = (body, existing) => {
+    const name = body.name !== undefined ? text(body.name, 100) : existing?.name;
+    const description = body.description !== undefined ? text(body.description, 2000) : existing?.description;
     const plannedAt = body.plannedAt !== undefined ? dateValue(body.plannedAt) : existing?.plannedAt;
-    const status = body.status !== undefined && ['PLANNED', 'DOING', 'DONE'].includes(body.status) ? body.status : (existing?.status || 'DOING');
-    if (!title || !description || !plannedAt) fail(400, '请填写事项名称、说明和计划完成时间', 'MISSING_FIELDS');
-    return { title, description, plannedAt, status };
+    const closed = body.closed !== undefined ? Boolean(body.closed) : Boolean(existing?.closed);
+    if (!name || !description || !plannedAt) fail(400, '请填写项目名称、项目说明和计划完成时间', 'MISSING_FIELDS');
+    return { name, description, plannedAt, closed };
   };
-  const workItemRank = item => item.status === 'DONE' ? 1 : 0;
-  app.get('/api/work-items', auth, (req, res) => {
+  const projectImageExtension = file => file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
+  const projectSummary = (project, viewerId) => {
+    const updates = (store.data.projectUpdates || [])
+      .filter(item => item.projectId === project.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(item => ({
+        id: item.id,
+        content: item.content,
+        createdAt: item.createdAt,
+        images: (item.images || []).map((image, index) => ({ index, url: `/api/projects/${project.id}/updates/${item.id}/images/${index}` }))
+      }));
+    const comments = (store.data.projectComments || [])
+      .filter(item => item.projectId === project.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(item => ({ id: item.id, content: item.content, createdAt: item.createdAt, user: publicUser(store.data.users.find(user => user.id === item.userId)) }));
+    return {
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      plannedAt: project.plannedAt,
+      closed: Boolean(project.closed),
+      closedAt: project.closedAt || null,
+      createdAt: project.createdAt,
+      updatedAt: project.updatedAt || null,
+      ownerId: project.ownerId,
+      owner: publicUser(store.data.users.find(user => user.id === project.ownerId)),
+      isMine: project.ownerId === viewerId,
+      updateCount: updates.length,
+      commentCount: comments.length,
+      updates,
+      comments
+    };
+  };
+  const projectImagePaths = projectId => (store.data.projectUpdates || [])
+    .filter(item => item.projectId === projectId)
+    .flatMap(item => (item.images || []).map(image => path.join(store.directory, 'uploads', path.basename(image.storedName))));
+  app.get('/api/projects', auth, (req, res) => {
     requireStudent(req.user);
-    const items = (store.data.workItems || [])
-      .filter(item => item.userId === req.user.id)
-      .sort((a, b) => workItemRank(a) - workItemRank(b) || a.plannedAt.localeCompare(b.plannedAt) || b.createdAt.localeCompare(a.createdAt));
-    send(res, items);
+    const projects = (store.data.projects || [])
+      .filter(item => store.data.users.some(user => user.id === item.ownerId))
+      .sort((a, b) => (a.closed ? 1 : 0) - (b.closed ? 1 : 0) || a.plannedAt.localeCompare(b.plannedAt) || b.createdAt.localeCompare(a.createdAt))
+      .map(item => projectSummary(item, req.user.id));
+    send(res, projects);
   });
-  app.post('/api/work-items', auth, asyncRoute(async (req, res) => {
+  app.post('/api/projects', auth, asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const input = workItemInput(req.body, null);
-    const id = uid('work');
+    const input = projectInput(req.body, null);
+    const id = uid('project');
     await store.transaction(data => {
-      data.workItems ||= [];
-      data.workItems.push({ id, userId: req.user.id, ...input, createdAt: now(), completedAt: input.status === 'DONE' ? now() : null });
-      addAudit(data, req.user.id, 'WORK_ITEM_CREATED', 'WORK_ITEM', id, '创建正在做事项', null, input);
+      data.projects ||= [];
+      data.projects.push({ id, ownerId: req.user.id, ...input, closedAt: input.closed ? now() : null, createdAt: now(), updatedAt: null });
+      addAudit(data, req.user.id, 'PROJECT_CREATED', 'PROJECT', id, '创建项目', null, input);
     });
-    send(res, store.data.workItems.find(item => item.id === id), 201);
+    send(res, projectSummary(store.data.projects.find(item => item.id === id), req.user.id), 201);
   }));
-  app.patch('/api/work-items/:id', auth, asyncRoute(async (req, res) => {
+  app.patch('/api/projects/:id', auth, asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const existing = (store.data.workItems || []).find(item => item.id === req.params.id && item.userId === req.user.id);
-    if (!existing) fail(404, '事项不存在或无权操作', 'NOT_FOUND');
-    const input = workItemInput(req.body, existing);
+    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
+    const input = projectInput(req.body, existing);
     await store.transaction(data => {
-      const item = data.workItems.find(row => row.id === existing.id);
-      const before = { ...item };
-      Object.assign(item, input);
-      item.completedAt = input.status === 'DONE' ? (item.completedAt || now()) : null;
-      addAudit(data, req.user.id, 'WORK_ITEM_UPDATED', 'WORK_ITEM', item.id, '更新正在做事项', before, { ...item });
+      const project = data.projects.find(item => item.id === existing.id);
+      const before = { ...project };
+      Object.assign(project, input);
+      project.closedAt = input.closed ? (project.closedAt || now()) : null;
+      project.updatedAt = now();
+      addAudit(data, req.user.id, 'PROJECT_UPDATED', 'PROJECT', project.id, input.closed ? '项目结项' : '更新项目信息', before, { ...project });
     });
-    send(res, store.data.workItems.find(item => item.id === existing.id));
+    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id));
   }));
-  app.delete('/api/work-items/:id', auth, asyncRoute(async (req, res) => {
+  app.delete('/api/projects/:id', auth, asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const existing = (store.data.workItems || []).find(item => item.id === req.params.id && item.userId === req.user.id);
-    if (!existing) fail(404, '事项不存在或无权操作', 'NOT_FOUND');
+    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
+    const files = projectImagePaths(existing.id);
     await store.transaction(data => {
-      data.workItems = data.workItems.filter(item => item.id !== existing.id);
-      addAudit(data, req.user.id, 'WORK_ITEM_DELETED', 'WORK_ITEM', existing.id, '删除正在做事项', existing, null);
+      data.projects = (data.projects || []).filter(item => item.id !== existing.id);
+      data.projectUpdates = (data.projectUpdates || []).filter(item => item.projectId !== existing.id);
+      data.projectComments = (data.projectComments || []).filter(item => item.projectId !== existing.id);
+      addAudit(data, req.user.id, 'PROJECT_DELETED', 'PROJECT', existing.id, '删除项目', existing, null);
     });
-    send(res, { success: true });
+    await Promise.all(files.map(file => fsPromises.rm(file, { force: true })));
+    send(res, { id: existing.id, deleted: true });
+  }));
+  app.post('/api/projects/:id/updates', auth, projectUpload.array('images', 6), asyncRoute(async (req, res) => {
+    requireStudent(req.user);
+    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
+    if (existing.closed) fail(400, '项目已结项，重新打开后才能继续更新', 'PROJECT_CLOSED');
+    const content = text(req.body.content, 2000);
+    const files = req.files || [];
+    if (!content && !files.length) fail(400, '请填写更新内容或上传图片', 'MISSING_CONTENT');
+    const id = uid('projectupdate');
+    const images = files.map((file, index) => ({ storedName: `${id}_${index}_${crypto.randomUUID()}${projectImageExtension(file)}`, mimeType: file.mimetype }));
+    await Promise.all(files.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', images[index].storedName), file.buffer)));
+    await store.transaction(data => {
+      data.projectUpdates ||= [];
+      data.projectUpdates.push({ id, projectId: existing.id, authorId: req.user.id, content, images, createdAt: now() });
+      const project = data.projects.find(item => item.id === existing.id);
+      project.updatedAt = now();
+      addAudit(data, req.user.id, 'PROJECT_UPDATE_ADDED', 'PROJECT', existing.id, '添加项目过程更新', null, { updateId: id, images: images.length });
+    });
+    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id), 201);
+  }));
+  app.delete('/api/projects/:id/updates/:updateId', auth, asyncRoute(async (req, res) => {
+    requireStudent(req.user);
+    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
+    const update = (store.data.projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === existing.id);
+    if (!update) fail(404, '更新记录不存在', 'NOT_FOUND');
+    const files = (update.images || []).map(image => path.join(store.directory, 'uploads', path.basename(image.storedName)));
+    await store.transaction(data => {
+      data.projectUpdates = (data.projectUpdates || []).filter(item => item.id !== update.id);
+      addAudit(data, req.user.id, 'PROJECT_UPDATE_DELETED', 'PROJECT', existing.id, '删除项目过程更新', { updateId: update.id }, null);
+    });
+    await Promise.all(files.map(file => fsPromises.rm(file, { force: true })));
+    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id));
+  }));
+  app.get('/api/projects/:id/updates/:updateId/images/:index', auth, (req, res) => {
+    const update = (store.data.projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === req.params.id);
+    const image = update?.images?.[Number(req.params.index)];
+    if (!image) fail(404, '图片不存在', 'NOT_FOUND');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.sendFile(path.join(store.directory, 'uploads', path.basename(image.storedName)));
+  });
+  app.post('/api/projects/:id/comments', auth, asyncRoute(async (req, res) => {
+    requireStudent(req.user);
+    const project = (store.data.projects || []).find(item => item.id === req.params.id);
+    if (!project) fail(404, '项目不存在', 'NOT_FOUND');
+    if (project.ownerId === req.user.id) fail(400, '不能评论自己的项目', 'INVALID_TARGET');
+    const content = text(req.body.content, 1000);
+    if (!content) fail(400, '请填写评论内容', 'MISSING_CONTENT');
+    const id = uid('projectcomment');
+    await store.transaction(data => {
+      data.projectComments ||= [];
+      data.projectComments.push({ id, projectId: project.id, userId: req.user.id, content, createdAt: now() });
+      addAudit(data, req.user.id, 'PROJECT_COMMENTED', 'PROJECT', project.id, '评论伙伴项目');
+    });
+    send(res, projectSummary(store.data.projects.find(item => item.id === project.id), req.user.id), 201);
   }));
 
   app.get('/api/audit-logs', auth, adminOnly, (req, res) => {
