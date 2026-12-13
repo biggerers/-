@@ -6,11 +6,19 @@ export function publicUser(user) {
   return safe;
 }
 
+export function weekStartTime(date = new Date()) {
+  const shifted = new Date(new Date(date).getTime() + 8 * 60 * 60 * 1000);
+  const day = (shifted.getUTCDay() + 6) % 7;
+  shifted.setUTCDate(shifted.getUTCDate() - day);
+  shifted.setUTCHours(0, 0, 0, 0);
+  return shifted.getTime() - 8 * 60 * 60 * 1000;
+}
+
 export function taskVisibleToUser(task, user) {
   if (!user) return false;
   if (user.role === 'ADMIN') return true;
   if (user.role !== 'STUDENT') return false;
-  if ((task.kind || 'PUBLIC') === 'PERSONAL') return task.ownerId === user.id || !task.deadline || new Date(task.deadline) >= Date.now();
+  if ((task.kind || 'PUBLIC') === 'PERSONAL') return task.ownerId === user.id || !task.deadline || new Date(task.deadline).getTime() >= weekStartTime();
   return !task.recipients?.length || task.recipients.includes(user.id);
 }
 

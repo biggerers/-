@@ -1,4 +1,4 @@
-import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, Heart, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Target, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, downloadFile, getToken } from '../api.js';
@@ -6,6 +6,21 @@ import { cn, compressImage, date, difficultyName, endOfDayIso, percent, score, s
 import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Field, InlineLink, MetricCard, Modal, PageLoading, PlanImage, ProgressBar, SectionHeader, StatusBadge, SubjectIcon } from '../components/UI.jsx';
 import GapTrendCard from '../components/GapTrendCard.jsx';
 import ScoreLineCard from '../components/ScoreLineCard.jsx';
+
+const SHANGHAI_OFFSET = 8 * 60 * 60 * 1000;
+const shanghaiWeekStart = value => {
+  const shifted = new Date(new Date(value).getTime() + SHANGHAI_OFFSET);
+  const day = (shifted.getUTCDay() + 6) % 7;
+  shifted.setUTCDate(shifted.getUTCDate() - day);
+  return shifted.toISOString().slice(0, 10);
+};
+const shanghaiWeekStartTime = value => new Date(`${shanghaiWeekStart(value)}T00:00:00+08:00`).getTime();
+const addDays = (dateText, days) => {
+  const shifted = new Date(`${dateText}T00:00:00Z`);
+  shifted.setUTCDate(shifted.getUTCDate() + days);
+  return shifted.toISOString().slice(0, 10);
+};
+const shortDate = dateText => dateText.slice(5).replace('-', '/');
 
 export function ScoreRequestModal({ subject, onClose, onSuccess }) {
   const [form, setForm] = useState({ subItemScores: Object.fromEntries((subject.subItems || []).map(item => [item.id, item.current ?? ''])), occurredAt: today(), note: '' });
@@ -493,15 +508,12 @@ export function TaskPage({ bootstrap, notify }) {
   const [detailId, setDetailId] = useState(null);
   const [showExpired, setShowExpired] = useState(false);
   const detailTask = (tasks || []).find(task => task.id === detailId) || null;
-  const allTasks = (tasks || []).slice().sort((a, b) => {
-    const rank = task => task.kind === 'PUBLIC' ? 0 : task.ownerId === me.id ? 1 : 2;
-    const ka = rank(a), kb = rank(b);
-    if (ka !== kb) return ka - kb;
-    if (ka === 2) return (a.owner?.displayName || '').localeCompare(b.owner?.displayName || '', 'zh-Hans-CN') || new Date(a.deadline || 0) - new Date(b.deadline || 0);
-    return new Date(a.deadline || 0) - new Date(b.deadline || 0);
-  });
-  const activeTasks = allTasks.filter(task => !task.deadline || new Date(task.deadline) >= nowTs);
-  const expiredTasks = allTasks.filter(task => task.deadline && new Date(task.deadline) < nowTs).reverse();
+  const byDeadline = (a, b) => new Date(a.deadline || 0) - new Date(b.deadline || 0);
+  const allTasks = (tasks || []).slice().sort(byDeadline);
+  const weekStartTs = shanghaiWeekStartTime(nowTs);
+  const isThisWeekOrLater = task => !task.deadline || new Date(task.deadline).getTime() >= weekStartTs;
+  const activeTasks = allTasks.filter(isThisWeekOrLater);
+  const expiredTasks = allTasks.filter(task => !isThisWeekOrLater(task));
   const kindBadge = task => task.kind === 'PERSONAL'
     ? <Badge tone="blue" >个</Badge>
     : task.topicId ? <Badge tone="warning">专</Badge> : <Badge tone="soft">共</Badge>;
@@ -512,6 +524,34 @@ export function TaskPage({ bootstrap, notify }) {
     if (typeof record.percent === 'number') return record.percent;
     return record.status === 'DONE' ? 100 : 0;
   };
+  const ownerPercentOf = task => percentOf(task, task.kind === 'PERSONAL' ? task.ownerId : me.id);
+  const activeGroups = (() => {
+    const groups = [];
+    const shared = activeTasks.filter(task => task.kind !== 'PERSONAL');
+    if (shared.length) groups.push({ key: 'shared', owner: null, title: '公共与专题任务', tasks: shared });
+    const byOwner = new Map();
+    activeTasks.filter(task => task.kind === 'PERSONAL').forEach(task => {
+      const key = task.ownerId || 'unknown';
+      if (!byOwner.has(key)) byOwner.set(key, { key, owner: task.owner || null, title: `${task.owner?.displayName || '同窗'}${key === me.id ? '（我）' : ''} 的个人任务`, tasks: [] });
+      byOwner.get(key).tasks.push(task);
+    });
+    const owners = [...byOwner.values()].sort((a, b) => (a.key === me.id ? -1 : b.key === me.id ? 1 : a.title.localeCompare(b.title, 'zh-Hans-CN')));
+    return [...groups, ...owners];
+  })();
+  const expiredGroups = (() => {
+    const byWeek = new Map();
+    expiredTasks.forEach(task => {
+      const weekStart = shanghaiWeekStart(task.deadline);
+      if (!byWeek.has(weekStart)) byWeek.set(weekStart, []);
+      byWeek.get(weekStart).push(task);
+    });
+    return [...byWeek.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([weekStart, list]) => {
+      const sorted = list.slice().sort(byDeadline);
+      const total = sorted.length;
+      const done = sorted.filter(task => ownerPercentOf(task) >= 100).length;
+      return { weekStart, weekEnd: addDays(weekStart, 6), tasks: sorted, total, done, rate: total ? Math.round((done / total) * 100) : 0 };
+    });
+  })();
   const saveProgress = async task => {
     const percent = Number(drafts[task.id] ?? percentOf(task, me.id));
     if (!Number.isInteger(percent) || percent < 0 || percent > 100) { notify('完成比例需为 0-100 的整数', 'error'); return; }
@@ -591,26 +631,20 @@ export function TaskPage({ bootstrap, notify }) {
       <th>点赞</th>
       <th>任务说明</th>
     </tr></thead>
-    <tbody>{list.map((task, index) => {
-      const pct = percentOf(task, task.kind === 'PERSONAL' ? task.ownerId : me.id);
+    <tbody>{list.map(task => {
+      const pct = ownerPercentOf(task);
       const overdue = task.deadline && new Date(task.deadline) < nowTs && pct < 100;
-      const prev = index > 0 ? list[index - 1] : null;
-      const showPeerRow = task.kind === 'PERSONAL' && task.ownerId !== me.id && task.owner && (!prev || prev.ownerId !== task.ownerId);
-      const row = <tr key={task.id} className={cn(overdue && 'overdue', 'clickable')} onClick={() => setDetailId(task.id)}>
+      return <tr key={task.id} className={cn(overdue && 'overdue', 'clickable')} onClick={() => setDetailId(task.id)}>
         <td><b className="subject-label">{task.subject?.name || '通用'}</b><small className="table-sub">{task.deadline ? date(task.deadline) : '无截止'}</small></td>
         <td className="type-cell">{kindBadge(task)}<small className="table-sub">{task.topicId ? `专题 · ${topicNameOf(task)}` : task.kind === 'PERSONAL' && task.owner && task.owner.id === me.id ? '我发布' : ''}</small></td>
         <td><b className={cn('progress-value', `pv-${overdue ? 'OVERDUE' : progressStatus(pct)}`)}>{pct}%</b></td>
         <td>{likeButton(task)}</td>
         <td className="note-cell" title={task.note || '点击查看详情'}>{task.note || '查看详情'}</td>
       </tr>;
-      return showPeerRow ? <Fragment key={task.id}>
-        <tr className="owner-row"><td colSpan="5"><div><Avatar user={task.owner} size="sm" />{task.owner.displayName} 的个人任务</div></td></tr>
-        {row}
-      </Fragment> : row;
     })}</tbody>
   </table></div>;
   return <div className="page-enter">
-    <div className="page-title-row"><div><h1>任务 · 公共与个人</h1><p>本周任务在前，过期任务默认收起；点「查看」看题目详情并更新进度。</p></div><Badge tone="soft"><ListChecks size={14} />进行中 {activeTasks.length} · 过期 {expiredTasks.length}</Badge></div>
+    <div className="page-title-row"><div><h1>任务 · 公共与个人</h1><p>本周与未来的任务按伙伴分组；过往过期任务按周收起，点任务可看详情并更新进度。</p></div><Badge tone="soft"><ListChecks size={14} />本周进行中 {activeTasks.length} · 过往过期 {expiredTasks.length}</Badge></div>
     {tasks === null ? <PageLoading /> : <>
       {showForm && <section className="card">
         <SectionHeader title="发布个人任务" description="给自己定一个小目标；可选科目与截止日期（默认最近的一个周六），可附图片，发布后同伴可以看到。" action={<ListChecks size={21} className="accent-icon" />} />
@@ -628,13 +662,19 @@ export function TaskPage({ bootstrap, notify }) {
       <section className="card">
         <SectionHeader title="任务列表" description="公共任务与个人任务统一列表；点「查看」更新完成比例，同伴进度实时可见。" action={<Button size="sm" variant="secondary" icon={Plus} onClick={() => setShowForm(true)}>发布个人任务</Button>} />
         <div className="week-group-label"><b>本周 · 进行中（{activeTasks.length}）</b><i /></div>
-        {activeTasks.length ? taskTable(activeTasks) : <EmptyState icon={ListChecks} title="暂无进行中任务" description="新发布的任务会出现在这里。" />}
+        {activeTasks.length ? activeGroups.map(group => <div className="task-peer-group" key={group.key}>
+          <div className="task-peer-group-head">{group.owner ? <Avatar user={group.owner} size="sm" /> : <ListChecks size={16} className="accent-icon" />}<b>{group.title}</b><Badge tone="muted">{group.tasks.length} 项</Badge></div>
+          {taskTable(group.tasks)}
+        </div>) : <EmptyState icon={ListChecks} title="暂无进行中任务" description="新发布的任务会出现在这里。" />}
         {expiredTasks.length > 0 && <div className="week-group-label expired"><button type="button" className="expired-toggle" onClick={() => setShowExpired(current => !current)}>
           {showExpired ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          <b>已过期任务（{expiredTasks.length}）</b>
+          <b>过往过期任务（{expiredTasks.length}）</b>
           <span>{showExpired ? '收起' : '展开查看'}</span>
         </button><i /></div>}
-        {showExpired && expiredTasks.length > 0 && taskTable(expiredTasks)}
+        {showExpired && expiredGroups.map(group => <div className="task-week-group" key={group.weekStart}>
+          <div className="task-week-group-head"><b>{shortDate(group.weekStart)} – {shortDate(group.weekEnd)}</b><span>完成 {group.done}/{group.total}</span><Badge tone={group.rate >= 100 ? 'success' : group.rate > 0 ? 'blue' : 'muted'}>{group.rate}%</Badge></div>
+          {taskTable(group.tasks)}
+        </div>)}
       </section>
       {detailTask && <Modal title={`任务详情 · ${detailTask.subject?.name || '通用'}`} description={detailTask.deadline ? `${date(detailTask.deadline)}${new Date(detailTask.deadline) < nowTs ? ' · 已截止' : ` · ${remainingLabel(detailTask.deadline)}`}` : '未设截止时间'} onClose={() => setDetailId(null)} footer={<><Button variant="ghost" onClick={() => setDetailId(null)}>关闭</Button>{detailTask.kind === 'PERSONAL' && detailTask.ownerId === me.id && <Button tone="danger" variant="ghost" icon={Trash2} onClick={() => deleteTask(detailTask)}>删除任务</Button>}</>}>
         <div className="plan-images">{(detailTask.files || []).map((file, index) => <TaskImage key={file.storedName} taskId={detailTask.id} index={index} />)}</div>

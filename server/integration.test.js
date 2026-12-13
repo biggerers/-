@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createApp } from './app.js';
 import { Store } from './store.js';
 import { createSeedData } from './seed.js';
+import { weekStartTime } from './services.js';
 import PDFDocument from 'pdfkit';
 
 async function startServer(t) {
@@ -218,6 +219,8 @@ test('首页必做任务排除已过期任务且保留未过期口径', async t 
   const student = await login(base, 'wangsy', '1');
   const day = 86400000;
   const iso = offset => new Date(Date.now() + offset).toISOString();
+  const weekStart = weekStartTime();
+  const thisWeekExpired = Math.max(weekStart + 60000, Date.now() - 3600000);
   const task = (id, overrides) => ({
     id, kind: 'PUBLIC', ownerId: 'user_admin', subjectId: 'sub_math', topicId: null,
     subItemIds: [], note: id, deadline: iso(day), recipients: ['user_wang'], files: [],
@@ -227,7 +230,8 @@ test('首页必做任务排除已过期任务且保留未过期口径', async t 
     task('task_own_personal', { kind: 'PERSONAL', ownerId: 'user_wang', createdBy: 'user_wang', note: '自己的个人任务' }),
     task('task_own_expired', { kind: 'PERSONAL', ownerId: 'user_wang', createdBy: 'user_wang', deadline: iso(-day), note: '自己已过期的个人任务' }),
     task('task_peer_active', { kind: 'PERSONAL', ownerId: 'user_zhang', createdBy: 'user_zhang', note: '同伴的个人任务' }),
-    task('task_peer_expired', { kind: 'PERSONAL', ownerId: 'user_zhang', createdBy: 'user_zhang', deadline: iso(-day), note: '同伴已过期个人任务' }),
+    task('task_peer_expired', { kind: 'PERSONAL', ownerId: 'user_zhang', createdBy: 'user_zhang', deadline: new Date(weekStart - day).toISOString(), note: '同伴上周已过期个人任务' }),
+    task('task_peer_expired_this_week', { kind: 'PERSONAL', ownerId: 'user_zhang', createdBy: 'user_zhang', deadline: new Date(thisWeekExpired).toISOString(), note: '同伴本周已过期个人任务' }),
     task('task_public_expired', { deadline: iso(-day), note: '已过期公共任务' }),
     task('task_public_done', { note: '已完成公共任务' }),
     task('task_no_deadline', { deadline: null, topicId: 'topic_demo', note: '专题任务' })
@@ -244,6 +248,7 @@ test('首页必做任务排除已过期任务且保留未过期口径', async t 
   assert.ok(visibleIds.includes('task_own_personal'));
   assert.ok(visibleIds.includes('task_own_expired'));
   assert.ok(visibleIds.includes('task_peer_active'));
+  assert.ok(visibleIds.includes('task_peer_expired_this_week'));
   assert.equal(visibleIds.includes('task_peer_expired'), false);
   assert.ok(visibleIds.includes('task_public_expired'));
   assert.ok(visibleIds.includes('task_no_deadline'));
@@ -258,6 +263,7 @@ test('首页必做任务排除已过期任务且保留未过期口径', async t 
   assert.equal(mustIds.includes('task_public_expired'), false);
   assert.equal(mustIds.includes('task_public_done'), false);
   assert.equal(mustIds.includes('task_peer_expired'), false);
+  assert.equal(mustIds.includes('task_peer_expired_this_week'), thisWeekExpired >= Date.now());
 });
 
 test('体育板块：项目、成绩、比赛排名与个人项目权限', async t => {
