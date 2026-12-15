@@ -105,7 +105,7 @@ npm run build
 
 以上运行数据均被 Git 忽略。可通过 `DATA_DIR` 修改目录。停止服务后删除 `data/db.json` 可在下次启动重新生成演示数据。
 
-复制 `.env.example` 中的配置到进程环境即可调整 `PORT`、`DATA_DIR` 和 `PDF_FONT`。项目不依赖第三方字体 CDN 运行；界面字体加载失败时自动使用系统中文字体。
+复制 `.env.example` 中的配置到进程环境即可调整 `PORT`、`DATA_DIR` 和 `PDF_FONT`。项目不依赖第三方字体 CDN；界面使用系统中文字体栈，避免外部字体请求阻塞首屏渲染。
 
 ## Docker
 

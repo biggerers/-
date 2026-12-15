@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import multer from 'multer';
 import bcrypt from 'bcryptjs';
@@ -127,6 +128,7 @@ export async function createApp(options = {}) {
   app.locals.sessions = sessions;
   app.disable('x-powered-by');
   app.use(cors({ origin: true, credentials: false }));
+  app.use(compression());
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use((req, res, next) => { req.requestId = crypto.randomUUID().slice(0, 8); res.setHeader('X-Request-Id', req.requestId); next(); });
