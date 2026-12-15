@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "阅读 · 好书共读",
+  "usingComponents": {
+    "avatar": "/components/avatar/avatar"
+  }
+}

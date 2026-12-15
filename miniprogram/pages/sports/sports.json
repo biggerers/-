@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "体育成长",
+  "usingComponents": {
+    "avatar": "/components/avatar/avatar"
+  }
+}

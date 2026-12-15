@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "学习总览",
+  "usingComponents": {
+    "avatar": "/components/avatar/avatar",
+    "score-modal": "/components/score-modal/score-modal"
+  }
+}

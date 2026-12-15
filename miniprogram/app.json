@@ -1,0 +1,35 @@
+{
+  "pages": [
+    "pages/login/login",
+    "pages/dashboard/dashboard",
+    "pages/scores/scores",
+    "pages/tasks/tasks",
+    "pages/sports/sports",
+    "pages/me/me",
+    "pages/reading/reading",
+    "pages/projects/projects",
+    "pages/topics/topics",
+    "pages/settings/settings"
+  ],
+  "window": {
+    "navigationBarTitleText": "同窗进阶",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f4f7f8",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#718094",
+    "selectedColor": "#0b8f87",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/dashboard/dashboard", "text": "总览" },
+      { "pagePath": "pages/scores/scores", "text": "成绩" },
+      { "pagePath": "pages/tasks/tasks", "text": "任务" },
+      { "pagePath": "pages/sports/sports", "text": "体育" },
+      { "pagePath": "pages/me/me", "text": "我的" }
+    ]
+  },
+  "style": "v2"
+}

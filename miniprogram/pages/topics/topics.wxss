@@ -1,0 +1,8 @@
+.topic-icon { width: 64rpx; height: 64rpx; border-radius: 18rpx; background: #e9f7f4; color: #0b8f87; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 30rpx; flex-shrink: 0; }
+.week-label { display: flex; align-items: center; justify-content: space-between; margin: 22rpx 0 12rpx; padding: 12rpx 16rpx; background: #f2faf8; border-radius: 14rpx; color: #08766f; font-weight: 600; }
+.week-label.expired { background: #f6f8fa; color: #53677a; }
+.topic-task { padding: 18rpx 14rpx; border-radius: 16rpx; background: #fbfcfd; margin-bottom: 12rpx; border: 1rpx solid #eef3f5; }
+.ml { margin-left: 14rpx; }
+.note-box { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; color: #53677a; line-height: 1.6; }
+.detail-image { width: 100%; border-radius: 16rpx; margin-bottom: 12rpx; }
+.peer-row { padding: 14rpx 0; border-bottom: 1rpx dashed #edf1f4; }

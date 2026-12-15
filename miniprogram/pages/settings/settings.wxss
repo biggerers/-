@@ -1,0 +1,4 @@
+.page-head { margin-bottom: 22rpx; }
+.mock-note { margin-top: 18rpx; padding: 16rpx 18rpx; border-radius: 14rpx; background: #fff5e9; color: #9a621c; font-size: 21rpx; line-height: 1.6; }
+.note-box { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 24rpx; color: #53677a; line-height: 1.6; }
+.privacy-item { font-size: 25rpx; color: #53677a; margin-top: 14rpx; line-height: 1.6; }

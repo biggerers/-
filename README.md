@@ -115,6 +115,36 @@ docker compose up --build
 
 Docker 默认访问 `http://localhost:3005`（宿主机 3005 映射容器 3000），业务数据挂载到本机 `data/`。远端部署可使用 `scripts/remote_deploy.py`，SSH 密码优先读 `DEPLOY_PASSWORD` 环境变量，未设置时自动读取项目根 `.env`；`.env` 已由 `.gitignore` 忽略，不会提交到仓库。
 
+## 微信小程序（学生端）
+
+仓库内的 `miniprogram/` 是原生微信小程序工程，复刻学生端全部功能（学习总览、成绩与目标、任务、体育、阅读、项目、专题、个人设置），管理端仍使用网页。
+
+### 配置
+
+1. `miniprogram/utils/config.js`：
+   - 本地预览：`baseUrl: 'http://localhost:3000'`，`wechatMock: true`（用本机持久化的开发微信标识模拟 `wx.login`，无需真实 AppID 即可跑通绑定流程）。
+   - 正式发布：改为线上 HTTPS 域名，并在微信公众平台配置 request/uploadFile/downloadFile 合法域名；填入真实小程序 AppID 后将 `wechatMock` 设为 `false`，改用 `wx.login` 换取 code。
+2. 服务端环境变量：
+   - `WECHAT_MINI_APPID`（或 `WECHAT_APPID`）
+   - `WECHAT_MINI_SECRET`（或 `WECHAT_SECRET`）
+   - 未配置且 `NODE_ENV=production` 时，`/api/auth/wechat/login` 会返回 `WECHAT_NOT_CONFIGURED`；本地/测试环境仅接受 `dev:<标识>` 形式的模拟 code。
+
+### 微信登录与绑定流程
+
+- `POST /api/auth/wechat/login` `{ code }`：用 code 换取 openid；已绑定则直接返回会话 token，未绑定返回 10 分钟有效的 `bindTicket`。
+- `POST /api/auth/wechat/bind` `{ ticket, account, password }`：校验学号账号密码后把 openid 绑定到该学生账号并登录；一个微信仅能绑定一个学生账号，管理端账号不能绑定。
+- `POST /api/me/wechat/bind` `{ code }` / `DELETE /api/me/wechat`：已登录学生在个人设置中绑定或解绑微信。
+- 用户资料接口只返回 `wechatBound` 布尔值，不暴露 openid/unionid。
+- 小程序内仍保留“账号密码登录”入口作为降级；管理员登录会被拒绝并提示使用网页端。
+
+### 上传说明
+
+小程序端使用 `wx.uploadFile`（只能单文件 POST），保持与网页端一致的多图能力补充了以下接口：
+
+- `POST /api/tasks/:id/files`：为个人任务追加图片（最多 4 张）
+- `POST /api/projects/:id/updates/:updateId/images`：为过程更新追加图片（最多 6 张）
+- `POST /api/books/:id/cover`：单独更新书籍封面
+
 ## AI 与生产部署边界
 
 当前 OCR/LLM 为**明确标识的本地模拟适配器**，不会上传试卷到外部服务，也不伪装成真实模型。所有 AI 建议均必须人工复核。手工成绩、题库和 PDF 组卷不依赖 AI。

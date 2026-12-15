@@ -1,0 +1,27 @@
+.sport-hero { background: linear-gradient(135deg, #102d46, #1c4a68); color: #fff; border-radius: 26rpx; padding: 30rpx; margin-bottom: 24rpx; }
+.sport-hero .muted { color: rgba(255, 255, 255, 0.72); }
+.sport-hero .eyebrow { color: #7fe0d5; }
+.focus-value { font-size: 48rpx; font-weight: 700; margin-top: 10rpx; color: #0b8f87; }
+.medal-grid { display: flex; gap: 14rpx; }
+.medal-chip { flex: 1; text-align: center; padding: 20rpx 0; border-radius: 18rpx; }
+.medal-chip.gold { background: #fff6df; }
+.medal-chip.silver { background: #eef3f8; }
+.medal-chip.bronze { background: #fbeee2; }
+.medal-num { font-size: 42rpx; font-weight: 700; }
+.medal-rank { width: 46rpx; height: 46rpx; border-radius: 50%; background: #eef3f6; color: #53677a; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 23rpx; flex-shrink: 0; }
+.refresh-summary { display: flex; align-items: center; gap: 20rpx; }
+.refresh-num { font-size: 56rpx; font-weight: 700; color: #0b8f87; }
+.refresh-row { display: flex; align-items: center; gap: 14rpx; padding: 16rpx 10rpx; border-bottom: 1rpx solid #f0f4f6; }
+.refresh-row.self { background: #f2faf8; border-radius: 14rpx; }
+.activity-person { border-bottom: 1rpx solid #edf1f4; padding: 16rpx 0; }
+.activity-detail { margin-top: 14rpx; padding: 14rpx 16rpx; background: #f7fafb; border-radius: 14rpx; }
+.activity-record { padding: 10rpx 0; }
+.trend-chart { display: flex; align-items: flex-end; gap: 8rpx; height: 320rpx; padding-top: 20rpx; }
+.trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+.trend-value { font-size: 18rpx; color: #53677a; margin-bottom: 6rpx; white-space: nowrap; }
+.trend-bar-wrap { width: 100%; height: 200rpx; display: flex; align-items: flex-end; justify-content: center; }
+.trend-bar { width: 60%; max-width: 36rpx; background: linear-gradient(180deg, #2bb3a8, #0b8f87); border-radius: 10rpx 10rpx 0 0; min-height: 10rpx; }
+.trend-date { font-size: 18rpx; color: #8b99a8; margin-top: 8rpx; }
+.record-row { padding: 18rpx 0; border-bottom: 1rpx solid #f0f4f6; }
+.refresh-record-row { display: flex; align-items: center; gap: 14rpx; padding: 18rpx 0; border-bottom: 1rpx dashed #edf1f4; }
+.text-right { text-align: right; }

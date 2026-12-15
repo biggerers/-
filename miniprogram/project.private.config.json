@@ -1,0 +1,18 @@
+{
+  "condition": {
+    "miniprogram": {
+      "list": [
+        { "name": "登录绑定", "pathName": "pages/login/login", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "学习总览", "pathName": "pages/dashboard/dashboard", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "成绩与目标", "pathName": "pages/scores/scores", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "任务", "pathName": "pages/tasks/tasks", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "体育", "pathName": "pages/sports/sports", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "我的", "pathName": "pages/me/me", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "阅读", "pathName": "pages/reading/reading", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "项目", "pathName": "pages/projects/projects", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "专题", "pathName": "pages/topics/topics", "query": "", "scene": null, "launchMode": "default" },
+        { "name": "个人设置", "pathName": "pages/settings/settings", "query": "", "scene": null, "launchMode": "default" }
+      ]
+    }
+  }
+}

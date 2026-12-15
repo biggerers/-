@@ -1,0 +1,41 @@
+.welcome { margin-bottom: 20rpx; }
+.countdown { display: inline-flex; align-items: center; gap: 12rpx; background: #e9f7f4; color: #08766f; padding: 10rpx 20rpx; border-radius: 999rpx; }
+.countdown-num { font-size: 27rpx; }
+.quick-row { display: flex; gap: 14rpx; margin-bottom: 24rpx; }
+.quick-item { flex: 1; text-align: center; background: #fff; border: 1rpx solid #e2e9ed; border-radius: 18rpx; padding: 18rpx 0; font-size: 25rpx; font-weight: 600; color: #33465a; }
+.leader-row { display: flex; align-items: center; gap: 14rpx; padding: 18rpx 12rpx; border-radius: 16rpx; border-bottom: 1rpx solid #f0f4f6; }
+.leader-row.self { background: #f2faf8; }
+.rank { width: 44rpx; height: 44rpx; border-radius: 50%; background: #eef3f6; color: #53677a; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 24rpx; flex-shrink: 0; }
+.rank-1 { background: #fff1d8; color: #b86a14; }
+.rank-2 { background: #e9f0f8; color: #3979c9; }
+.rank-3 { background: #f8ece2; color: #a9642c; }
+.leader-main { overflow: hidden; }
+.leader-stat { text-align: center; min-width: 96rpx; }
+.goal-hero { background: linear-gradient(135deg, #102d46, #1a4666); color: #fff; border-radius: 26rpx; padding: 30rpx; margin-bottom: 24rpx; }
+.hero-label { font-weight: 600; font-size: 27rpx; }
+.badge-glass { background: rgba(255, 255, 255, 0.14); color: #d7f5f1; }
+.hero-main { display: flex; align-items: center; gap: 24rpx; margin-top: 24rpx; }
+.hero-ring { width: 190rpx; height: 190rpx; border-radius: 50%; border: 14rpx solid rgba(127, 224, 213, 0.35); border-top-color: #7fe0d5; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
+.hero-ring-value { font-size: 40rpx; font-weight: 700; }
+.hero-ring-note { color: rgba(255, 255, 255, 0.7); font-size: 19rpx; text-align: center; padding: 0 8rpx; }
+.hero-score { min-width: 0; }
+.hero-muted { color: rgba(255, 255, 255, 0.68); }
+.hero-total { margin-top: 8rpx; }
+.hero-num { font-size: 56rpx; font-weight: 700; }
+.hero-diff { color: #ffcf8a; }
+.hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 26rpx; padding-top: 22rpx; border-top: 1rpx solid rgba(255, 255, 255, 0.14); font-size: 24rpx; }
+.hero-link { color: #9ee9df; font-weight: 600; white-space: nowrap; }
+.trend-row { display: flex; align-items: center; gap: 16rpx; padding: 12rpx 0; border-bottom: 1rpx dashed #edf1f4; }
+.trend-week { width: 130rpx; font-weight: 600; font-size: 24rpx; }
+.trend-week text { display: block; font-weight: 400; }
+.trend-bar { height: 12rpx; background: #e7eef1; border-radius: 999rpx; overflow: hidden; }
+.trend-fill { height: 100%; border-radius: 999rpx; }
+.trend-fill.ref { background: #b7d9d5; }
+.trend-fill.mine { background: #0b8f87; }
+.trend-values { width: 140rpx; text-align: right; }
+.subject-card .subject-dot { width: 76rpx; height: 76rpx; border-radius: 22rpx; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 32rpx; flex-shrink: 0; }
+.text-right { text-align: right; }
+.task-card { background: #f7fafb; border-radius: 18rpx; padding: 20rpx; margin-bottom: 14rpx; }
+.overlay-top { z-index: 950; background: rgba(15, 32, 48, 0.65); }
+.note-box { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; color: #53677a; line-height: 1.6; }
+.changelog-item { padding: 18rpx 0; border-bottom: 1rpx dashed #e7edf0; }

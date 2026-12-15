@@ -1,0 +1,11 @@
+.book-cover { width: 140rpx; height: 190rpx; border-radius: 14rpx; flex-shrink: 0; background: #e9f7f4; }
+.book-cover.placeholder { display: flex; align-items: center; justify-content: center; color: #0b8f87; font-size: 40rpx; font-weight: 700; }
+.book-head { align-items: flex-start; }
+.recommendation { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; line-height: 1.7; color: #33465a; }
+.like-btn { padding: 6rpx 16rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 22rpx; color: #b54444; }
+.like-btn.liked { background: #fcecec; }
+.comments { border-top: 1rpx dashed #e7edf0; padding-top: 18rpx; }
+.comment-row { padding: 12rpx 0; align-items: flex-start; }
+.comment-input { min-height: 100rpx; }
+.cover-preview { width: 140rpx; height: 190rpx; border-radius: 14rpx; flex-shrink: 0; background: #e9f7f4; }
+.cover-preview.placeholder { display: flex; align-items: center; justify-content: center; color: #0b8f87; font-size: 40rpx; font-weight: 700; }

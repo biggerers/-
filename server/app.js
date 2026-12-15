@@ -85,6 +85,44 @@ export async function createApp(options = {}) {
   const app = express();
   const sessions = new Map();
   const attempts = new Map();
+  const wechatBindTickets = new Map();
+  const wechatAppId = () => process.env.WECHAT_MINI_APPID || process.env.WECHAT_APPID || '';
+  const wechatSecret = () => process.env.WECHAT_MINI_SECRET || process.env.WECHAT_SECRET || '';
+  const resolveWechatIdentity = async rawCode => {
+    const code = text(rawCode, 256);
+    if (!code) fail(400, '缺少微信登录凭证', 'MISSING_WECHAT_CODE');
+    const appid = wechatAppId(); const secret = wechatSecret();
+    if (!appid || !secret) {
+      const devAllowed = process.env.NODE_ENV !== 'production' || process.env.WECHAT_MOCK === '1';
+      if (!devAllowed) fail(503, '小程序微信登录尚未配置，请联系管理员', 'WECHAT_NOT_CONFIGURED');
+      if (!code.startsWith('dev:')) fail(400, '当前未配置微信小程序凭据，仅支持开发模式登录', 'WECHAT_NOT_CONFIGURED');
+      const suffix = code.slice(4).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || crypto.randomBytes(8).toString('hex');
+      return { openid: `wxdev_${suffix}`, unionid: null };
+    }
+    let response;
+    try {
+      const url = new URL('https://api.weixin.qq.com/sns/jscode2session');
+      url.searchParams.set('appid', appid);
+      url.searchParams.set('secret', secret);
+      url.searchParams.set('js_code', code);
+      url.searchParams.set('grant_type', 'authorization_code');
+      response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    } catch {
+      fail(502, '微信登录服务暂时不可用，请稍后重试', 'WECHAT_UNAVAILABLE');
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.errcode || !payload.openid) fail(502, `微信登录失败：${payload.errmsg || '无法获取用户标识'}`, 'WECHAT_AUTH_FAILED');
+    return { openid: payload.openid, unionid: payload.unionid || null };
+  };
+  const startSession = async user => {
+    const token = crypto.randomBytes(32).toString('hex');
+    sessions.set(token, { userId: user.id, createdAt: Date.now() });
+    await store.transaction(data => {
+      const target = data.users.find(item => item.id === user.id);
+      if (target) target.lastLoginAt = now();
+    });
+    return token;
+  };
   app.locals.store = store;
   app.locals.sessions = sessions;
   app.disable('x-powered-by');
@@ -125,6 +163,78 @@ export async function createApp(options = {}) {
       target.lastLoginAt = now();
     });
     send(res, { token, user: publicUser(store.data.users.find(item => item.id === user.id)) });
+  }));
+
+  app.post('/api/auth/wechat/login', asyncRoute(async (req, res) => {
+    const { openid, unionid } = await resolveWechatIdentity(req.body.code);
+    const boundUser = store.data.users.find(item => item.wechatOpenId === openid);
+    if (boundUser) {
+      if (boundUser.status !== 'ACTIVE') fail(403, '账号不可用，请联系管理员', 'ACCOUNT_DISABLED');
+      if (boundUser.role !== 'STUDENT') fail(403, '小程序仅面向学生使用，管理端请访问网页', 'STUDENT_ONLY');
+      const token = await startSession(boundUser);
+      send(res, { bound: true, token, user: publicUser(store.data.users.find(item => item.id === boundUser.id)) });
+      return;
+    }
+    const ticket = crypto.randomBytes(24).toString('hex');
+    const current = Date.now();
+    for (const [key, value] of wechatBindTickets) if (value.expiresAt <= current) wechatBindTickets.delete(key);
+    wechatBindTickets.set(ticket, { openid, unionid, expiresAt: current + 10 * 60 * 1000 });
+    send(res, { bound: false, bindTicket: ticket, expiresIn: 600 });
+  }));
+  app.post('/api/auth/wechat/bind', asyncRoute(async (req, res) => {
+    const ticket = text(req.body.ticket, 128);
+    const pending = wechatBindTickets.get(ticket);
+    if (!pending || pending.expiresAt <= Date.now()) fail(400, '绑定请求已过期，请重新发起微信登录', 'WECHAT_TICKET_EXPIRED');
+    const account = text(req.body.account, 32).toLowerCase();
+    const key = `${req.ip}:${account}`;
+    const attempt = attempts.get(key);
+    if (attempt && attempt.count >= 5 && Date.now() - attempt.startedAt < 10 * 60 * 1000) fail(429, '登录尝试过多，请 10 分钟后再试', 'LOGIN_RATE_LIMIT');
+    const user = store.data.users.find(item => item.account.toLowerCase() === account && item.status === 'ACTIVE' && item.role === 'STUDENT');
+    if (!user || !await bcrypt.compare(String(req.body.password ?? ''), user.passwordHash)) {
+      const current = attempt && Date.now() - attempt.startedAt < 10 * 60 * 1000 ? attempt : { count: 0, startedAt: Date.now() };
+      current.count += 1; attempts.set(key, current);
+      fail(401, '账号或密码不正确', 'INVALID_CREDENTIALS');
+    }
+    attempts.delete(key);
+    if (store.data.users.some(item => item.wechatOpenId === pending.openid && item.id !== user.id)) fail(409, '该微信已绑定其他账号', 'WECHAT_ALREADY_BOUND');
+    if (user.wechatOpenId && user.wechatOpenId !== pending.openid) fail(409, '该账号已绑定其他微信，请先处理原绑定', 'ACCOUNT_WECHAT_BOUND');
+    await store.transaction(data => {
+      const target = data.users.find(item => item.id === user.id);
+      target.wechatOpenId = pending.openid;
+      target.wechatUnionId = pending.unionid || null;
+      target.wechatBoundAt = now();
+      target.lastLoginAt = now();
+      addAudit(data, user.id, 'WECHAT_BOUND', 'USER', user.id, '小程序绑定微信');
+    });
+    wechatBindTickets.delete(ticket);
+    const token = crypto.randomBytes(32).toString('hex');
+    sessions.set(token, { userId: user.id, createdAt: Date.now() });
+    send(res, { bound: true, token, user: publicUser(store.data.users.find(item => item.id === user.id)) });
+  }));
+  app.post('/api/me/wechat/bind', auth, asyncRoute(async (req, res) => {
+    if (req.user.role !== 'STUDENT') fail(403, '小程序仅面向学生使用，管理端请访问网页', 'STUDENT_ONLY');
+    const { openid, unionid } = await resolveWechatIdentity(req.body.code);
+    if (req.user.wechatOpenId && req.user.wechatOpenId !== openid) fail(409, '当前账号已绑定其他微信，请先解绑', 'ACCOUNT_WECHAT_BOUND');
+    if (store.data.users.some(item => item.wechatOpenId === openid && item.id !== req.user.id)) fail(409, '该微信已绑定其他账号', 'WECHAT_ALREADY_BOUND');
+    await store.transaction(data => {
+      const user = data.users.find(item => item.id === req.user.id);
+      user.wechatOpenId = openid;
+      user.wechatUnionId = unionid || null;
+      user.wechatBoundAt = now();
+      addAudit(data, req.user.id, 'WECHAT_BOUND', 'USER', req.user.id, '绑定微信');
+    });
+    send(res, { user: publicUser(store.data.users.find(item => item.id === req.user.id)), message: '微信已绑定' });
+  }));
+  app.delete('/api/me/wechat', auth, asyncRoute(async (req, res) => {
+    if (!req.user.wechatOpenId) fail(400, '当前账号尚未绑定微信', 'WECHAT_NOT_BOUND');
+    await store.transaction(data => {
+      const user = data.users.find(item => item.id === req.user.id);
+      user.wechatOpenId = null;
+      user.wechatUnionId = null;
+      user.wechatBoundAt = null;
+      addAudit(data, req.user.id, 'WECHAT_UNBOUND', 'USER', req.user.id, '解绑微信');
+    });
+    send(res, { user: publicUser(store.data.users.find(item => item.id === req.user.id)), message: '微信已解绑' });
   }));
 
   app.get('/api/auth/me', auth, (req, res) => send(res, { user: publicUser(req.user) }));
@@ -962,6 +1072,24 @@ export async function createApp(options = {}) {
     res.setHeader('Cache-Control', 'private, no-store');
     res.sendFile(path.join(store.directory, 'uploads', file.storedName));
   });
+  app.post('/api/tasks/:id/files', auth, taskUpload.single('file'), asyncRoute(async (req, res) => {
+    const task = store.data.tasks.find(item => item.id === req.params.id);
+    if (!task) fail(404, '任务不存在', 'NOT_FOUND');
+    const isOwnerPersonal = task.kind === 'PERSONAL' && task.ownerId === req.user.id;
+    if (!isOwnerPersonal && req.user.role !== 'ADMIN') fail(403, '无权为该任务添加图片', 'FORBIDDEN');
+    if (!req.file) fail(400, '请选择图片', 'MISSING_FILE');
+    if ((task.files || []).length >= 4) fail(400, '每个任务最多 4 张图片', 'FILE_LIMIT');
+    const extension = req.file.mimetype === 'image/png' ? '.png' : req.file.mimetype === 'image/webp' ? '.webp' : '.jpg';
+    const storedName = `${task.id}_${crypto.randomUUID()}${extension}`;
+    await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), req.file.buffer);
+    await store.transaction(data => {
+      const target = data.tasks.find(item => item.id === task.id);
+      target.files ||= [];
+      target.files.push({ storedName, originalName: req.file.originalname, size: req.file.size, mimeType: req.file.mimetype, sort: target.files.length + 1 });
+      addAudit(data, req.user.id, 'TASK_FILE_ADDED', 'TASK', task.id, '为任务追加图片');
+    });
+    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id), 201);
+  }));
   app.post('/api/tasks/:id/progress', auth, asyncRoute(async (req, res) => {
     const task = store.data.tasks.find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权操作', 'NOT_FOUND');
@@ -1373,6 +1501,24 @@ export async function createApp(options = {}) {
     if (previousCover && previousCover !== coverFileName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(previousCover))).catch(() => {});
     send(res, bookSummary(store.data.books.find(book => book.id === existing.id), req.user.id));
   }));
+  app.post('/api/books/:id/cover', auth, bookUpload.single('cover'), asyncRoute(async (req, res) => {
+    const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
+    if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
+    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能编辑自己分享的书', 'FORBIDDEN');
+    if (!req.file) fail(400, '请选择封面图片', 'MISSING_FILE');
+    const previousCover = existing.coverFileName || null;
+    const coverFileName = `${existing.id}_${crypto.randomUUID()}${bookCoverExtension(req.file)}`;
+    await fsPromises.writeFile(path.join(store.directory, 'uploads', coverFileName), req.file.buffer);
+    await store.transaction(data => {
+      const book = data.books.find(item => item.id === existing.id);
+      book.coverFileName = coverFileName;
+      book.updatedBy = req.user.id;
+      book.updatedAt = now();
+      addAudit(data, req.user.id, 'BOOK_COVER_UPDATED', 'BOOK', book.id, '更新书籍封面', { coverFileName: previousCover }, { coverFileName });
+    });
+    if (previousCover && previousCover !== coverFileName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(previousCover))).catch(() => {});
+    send(res, bookSummary(store.data.books.find(book => book.id === existing.id), req.user.id));
+  }));
   app.delete('/api/books/:id', auth, asyncRoute(async (req, res) => {
     const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
@@ -1555,6 +1701,26 @@ export async function createApp(options = {}) {
     res.setHeader('Cache-Control', 'private, no-store');
     res.sendFile(path.join(store.directory, 'uploads', path.basename(image.storedName)));
   });
+  app.post('/api/projects/:id/updates/:updateId/images', auth, projectUpload.single('image'), asyncRoute(async (req, res) => {
+    requireStudent(req.user);
+    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
+    if (existing.closed) fail(400, '项目已结项，重新打开后才能继续更新', 'PROJECT_CLOSED');
+    const update = (store.data.projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === existing.id);
+    if (!update) fail(404, '更新记录不存在', 'NOT_FOUND');
+    if (!req.file) fail(400, '请选择图片', 'MISSING_FILE');
+    if ((update.images || []).length >= 6) fail(400, '每次更新最多 6 张图片', 'FILE_LIMIT');
+    const storedName = `${update.id}_${(update.images || []).length}_${crypto.randomUUID()}${projectImageExtension(req.file)}`;
+    await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), req.file.buffer);
+    await store.transaction(data => {
+      const target = data.projectUpdates.find(item => item.id === update.id);
+      target.images ||= [];
+      target.images.push({ storedName, mimeType: req.file.mimetype });
+      data.projects.find(item => item.id === existing.id).updatedAt = now();
+      addAudit(data, req.user.id, 'PROJECT_UPDATE_IMAGE_ADDED', 'PROJECT', existing.id, '为过程更新追加图片', { updateId: update.id }, null);
+    });
+    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id), 201);
+  }));
   app.post('/api/projects/:id/comments', auth, asyncRoute(async (req, res) => {
     requireStudent(req.user);
     const project = (store.data.projects || []).find(item => item.id === req.params.id);

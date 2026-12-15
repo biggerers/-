@@ -1,0 +1,122 @@
+<view class="page">
+  <view class="between">
+    <view><view class="h1">项目</view><view class="small muted mt-sm">管理自己的项目，记录每一次过程更新，也看看伙伴们在做什么。</view></view>
+    <button class="btn btn-sm" bindtap="openCreate">创建新项目</button>
+  </view>
+
+  <view class="tabs mt">
+    <view wx:for="{{tabs}}" wx:key="key" class="tab {{tab === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="switchTab">{{item.label}} {{item.count}}</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="card empty">正在加载项目…</view>
+  <view wx:elif="{{!visibleProjects.length}}" class="card empty">
+    <view class="empty-title">{{tab === 'mine' ? '还没有项目' : '伙伴们还没有项目'}}</view>
+    <view>{{tab === 'mine' ? '点击右上角“创建新项目”，写下项目名、说明和计划完成时间。' : '伙伴创建项目后会显示在这里。'}}</view>
+  </view>
+  <view wx:for="{{visibleProjects}}" wx:key="id" class="card project-card {{item.closed ? 'closed' : ''}}">
+    <view class="between">
+      <view class="flex-1">
+        <view class="row gap wrap">
+          <view class="h3">{{item.name}}</view>
+          <view class="badge badge-{{item.closed ? 'muted' : 'success'}}">{{item.closed ? '已结项' : '进行中'}}</view>
+        </view>
+        <view class="small muted mt-sm">{{item.plannedText ? '计划完成 ' + item.plannedText : ''}} · 创建 {{item.createdText}}</view>
+        <view wx:if="{{item.closedAt}}" class="small muted mt-sm">结项 {{item.closedText}}</view>
+      </view>
+      <view wx:if="{{!item.isMine}}" class="row gap">
+        <avatar user="{{item.owner}}" size="sm" />
+        <view class="small muted">{{item.owner.displayName}}</view>
+      </view>
+    </view>
+    <view class="description mt">{{item.description}}</view>
+    <view wx:if="{{item.isMine}}" class="row gap mt-sm wrap">
+      <button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="toggleClosed">{{item.closed ? '重新打开' : '结项'}}</button>
+      <button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="openEdit">编辑</button>
+      <button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="removeProject">删除</button>
+    </view>
+
+    <view class="section-mini between mt">
+      <view class="strong">过程更新 <text class="small muted">{{item.updateCount}} 次</text></view>
+      <button wx:if="{{item.isMine && !item.closed}}" class="btn btn-sm" data-id="{{item.id}}" bindtap="openUpdate">添加更新</button>
+    </view>
+    <view wx:if="{{!item.updates.length}}" class="small muted mt-sm">{{item.isMine ? '还没有过程更新，记录下第一笔进展吧。' : '这个项目还没有过程更新。'}}</view>
+    <view wx:for="{{item.updates}}" wx:for-item="update" wx:key="id" class="update-item">
+      <view class="between">
+        <view class="small muted">{{update.dateText}}</view>
+        <view wx:if="{{item.isMine}}" class="link small" data-id="{{item.id}}" data-update-id="{{update.id}}" bindtap="removeUpdate">删除</view>
+      </view>
+      <view wx:if="{{update.content}}" class="mt-sm">{{update.content}}</view>
+      <view wx:if="{{update.images.length}}" class="update-images mt-sm">
+        <image wx:for="{{update.images}}" wx:for-item="image" wx:key="index" src="{{image.src}}" mode="aspectFill" class="update-image" data-src="{{image.src}}" bindtap="previewImage"></image>
+      </view>
+    </view>
+
+    <view class="section-mini mt">
+      <view class="strong">伙伴评论 <text class="small muted">{{item.commentCount}} 条</text></view>
+    </view>
+    <view wx:if="{{!item.comments.length}}" class="small muted mt-sm">还没有评论。</view>
+    <view wx:for="{{item.comments}}" wx:for-item="comment" wx:key="id" class="row gap comment-row">
+      <avatar user="{{comment.user}}" size="sm" />
+      <view class="flex-1">
+        <view class="between"><text class="strong small">{{comment.user.displayName || '同窗'}}</text><text class="small muted">{{comment.dateText}}</text></view>
+        <view class="small mt-sm">{{comment.content}}</view>
+      </view>
+    </view>
+    <view wx:if="{{!item.isMine}}" class="row gap mt-sm">
+      <textarea class="textarea flex-1 comment-input" value="{{commentDrafts[item.id] || ''}}" data-id="{{item.id}}" bindinput="onCommentInput" placeholder="写下你的想法或鼓励…"></textarea>
+      <button class="btn btn-sm" data-id="{{item.id}}" bindtap="submitComment">发表</button>
+    </view>
+    <view wx:else class="small muted mt-sm">伙伴们可以在这里评论你的项目。</view>
+  </view>
+
+  <view wx:if="{{editor}}" class="overlay" bindtap="closeEditor">
+    <view class="modal" catchtap="noop">
+      <view class="modal-head">
+        <view><view class="h2">{{editorMode === 'edit' ? '编辑项目' : '创建新项目'}}</view><view class="small muted mt-sm">项目名、说明和计划完成时间都可以随时调整。</view></view>
+        <view class="modal-close" bindtap="closeEditor">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view class="field"><view class="field-label">项目名称 *</view><input class="input" value="{{form.name}}" bindinput="onNameInput" maxlength="100" placeholder="例如：整理数学错题本" /></view>
+        <view class="field"><view class="field-label">项目说明 *</view><textarea class="textarea" value="{{form.description}}" bindinput="onDescriptionInput" maxlength="2000" placeholder="写清要做什么、做到什么程度"></textarea></view>
+        <view class="grid-2">
+          <view class="field"><view class="field-label">计划完成时间 *</view>
+            <picker mode="date" value="{{form.plannedAt}}" bindchange="onPlannedChange"><view class="picker-box"><text>{{form.plannedAt}}</text><text class="muted">选择</text></view></picker>
+          </view>
+          <view class="field"><view class="field-label">是否结项</view>
+            <picker range="{{closedOptions}}" value="{{closedIndex}}" bindchange="onClosedChange"><view class="picker-box"><text>{{closedOptions[closedIndex]}}</text><text class="muted">选择</text></view></picker>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="modal-foot">
+        <button class="btn btn-secondary" bindtap="closeEditor">取消</button>
+        <button class="btn" loading="{{saving}}" bindtap="saveProject">{{editorMode === 'edit' ? '保存修改' : '创建项目'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{updateTarget}}" class="overlay" bindtap="closeUpdate">
+    <view class="modal" catchtap="noop">
+      <view class="modal-head">
+        <view><view class="h2">添加过程更新 · {{updateTarget.name}}</view><view class="small muted mt-sm">写下这次做了什么，也可以配上图片。</view></view>
+        <view class="modal-close" bindtap="closeUpdate">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view class="field"><view class="field-label">更新内容 <text class="hint">可以只发图片</text></view><textarea class="textarea" value="{{updateContent}}" bindinput="onUpdateContent" maxlength="2000" placeholder="这次完成了什么？遇到什么问题？下一步打算怎么做？"></textarea></view>
+        <view class="field">
+          <view class="field-label">图片 <text class="hint">可选，最多 6 张</text></view>
+          <button class="btn btn-secondary btn-sm" bindtap="chooseUpdateImages">选择图片（{{updatePreviews.length}}/6）</button>
+          <view wx:if="{{updatePreviews.length}}" class="row gap wrap mt-sm">
+            <view wx:for="{{updatePreviews}}" wx:key="*this" class="image-tile">
+              <image src="{{item}}" mode="aspectFill"></image>
+              <view class="image-remove" data-index="{{index}}" bindtap="removeUpdateImage">×</view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="modal-foot">
+        <button class="btn btn-secondary" bindtap="closeUpdate">取消</button>
+        <button class="btn" loading="{{saving}}" bindtap="submitUpdate">发布更新</button>
+      </view>
+    </view>
+  </view>
+</view>

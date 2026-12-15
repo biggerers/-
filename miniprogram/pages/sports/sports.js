@@ -1,0 +1,275 @@
+const { request, getToken } = require('../../utils/request.js');
+const fmt = require('../../utils/format.js');
+
+Page({
+  data: {
+    loading: true,
+    error: '',
+    projects: [],
+    projectPills: [],
+    projectId: '',
+    data: null,
+    project: null,
+    projectName: '',
+    analysis: null,
+    bestHighlight: null,
+    medals: { counts: {}, items: [] },
+    monthly: null,
+    monthlyRows: [],
+    activityRows: [],
+    expandedActivity: {},
+    trendRows: [],
+    records: [],
+    visibleRecords: [],
+    showAllRecords: false,
+    historyCount: 0,
+    showRecord: false,
+    recordForm: { projectId: '', value: '', occurredAt: '', note: '' },
+    recordProject: null,
+    saving: false,
+    showProject: false,
+    projectForm: { name: '', unit: '', higherIsBetter: true },
+    projectDirectionIndex: 0,
+    directionOptions: ['数值越高越好', '数值越低越好'],
+    refreshPerson: null,
+    refreshRecords: [],
+    refreshLoading: false,
+    refreshError: '',
+    selectedRefreshRecord: null,
+    refreshing: false
+  },
+  onShow() {
+    if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    this.load();
+  },
+  async load() {
+    this.setData({ error: '' });
+    try {
+      await getApp().ensureBootstrap(true);
+      const query = this.data.projectId ? `?projectId=${encodeURIComponent(this.data.projectId)}` : '';
+      const data = await request(`/api/sports/overview${query}`);
+      const projects = data.projects || [];
+      if (!this.data.projectId && projects.length) {
+        this.setData({ projectId: projects[0].id });
+        return this.load();
+      }
+      this.applyData(data);
+    } catch (error) {
+      if (error.status !== 401) this.setData({ loading: false, error: error.message });
+    }
+  },
+  applyData(data) {
+    const projects = data.projects || [];
+    const projectId = this.data.projectId || (projects[0] && projects[0].id) || '';
+    const project = (data.analysis && data.analysis.project) || projects.find(item => item.id === projectId) || null;
+    const analysis = data.analysis || {};
+    const best = (data.bestStrongholds || [])[0] || null;
+    const medalCounts = (data.competitionMedals && data.competitionMedals.counts) || {};
+    const medalItems = ((data.competitionMedals && data.competitionMedals.items) || []).map(item => ({
+      ...item, dateText: fmt.date(item.occurredAt), valueText: fmt.formatSportValue(item.value, item.unit)
+    }));
+    const monthlyRaw = data.monthly || {};
+    const monthLeaderboard = (monthlyRaw.leaderboard || []).filter(item => item.refreshCount > 0);
+    const monthlyRows = monthLeaderboard.slice(0, 5).map(item => ({
+      ...item,
+      isSelf: Boolean(item.isSelf),
+      rankLabel: item.rank
+    }));
+    const myMonthlyRank = (monthLeaderboard.find(item => item.isSelf) || {}).rank || null;
+    const monthly = {
+      month: monthlyRaw.month,
+      monthLabel: monthlyRaw.month ? `${Number(monthlyRaw.month.slice(5))}月` : '本月',
+      mineRefresh: (monthlyRaw.mine && monthlyRaw.mine.refreshCount) || 0,
+      myRankText: myMonthlyRank ? `伙伴榜第 ${myMonthlyRank} 名` : '暂未上榜',
+      leaderboard: monthlyRows
+    };
+    const expanded = this.data.expandedActivity || {};
+    const activityRows = (monthlyRaw.activity || [])
+      .filter(item => item.recordCount > 0)
+      .sort((a, b) => b.recordCount - a.recordCount || b.refreshCount - a.refreshCount)
+      .map(item => ({
+        ...item,
+        isSelf: Boolean(item.isSelf),
+        expanded: Boolean(expanded[item.userId]),
+        records: (item.records || []).map(record => ({
+          ...record,
+          dateText: fmt.date(record.occurredAt),
+          valueText: fmt.formatSportValue(record.value, record.unit),
+          sourceText: record.source === 'COMPETITION' ? (record.competitionName || '比赛') : '个人记录'
+        }))
+      }));
+    const history = (data.records || []).map(item => ({
+      ...item,
+      dateText: fmt.date(item.occurredAt),
+      valueText: fmt.formatSportValue(item.value, item.unit),
+      sourceText: item.source === 'COMPETITION' ? (item.competitionName || '比赛') : '个人记录'
+    }));
+    let changeText = '暂无变化'; let changeTone = 'muted';
+    if (analysis.change != null) {
+      const amount = fmt.isTimeUnit(project && project.unit) ? fmt.formatSportValue(Math.abs(analysis.change), '秒') : Math.abs(analysis.change);
+      if (analysis.change > 0) { changeText = `${project && project.higherIsBetter ? '进步' : '用时减少'} ${amount}`; changeTone = 'success'; }
+      else if (analysis.change < 0) { changeText = `${project && project.higherIsBetter ? '退步' : '用时增加'} ${amount}`; changeTone = 'danger'; }
+      else { changeText = '保持稳定'; changeTone = 'soft'; }
+    }
+    const trendPoints = (analysis.records || []).filter(item => Number.isFinite(item.value)).slice(-10);
+    let trendRows = [];
+    if (trendPoints.length >= 2) {
+      const values = trendPoints.map(item => item.value);
+      const min = Math.min(...values); const max = Math.max(...values); const span = max - min || 1;
+      trendRows = trendPoints.map(item => ({
+        id: item.id,
+        height: Math.round(25 + ((item.value - min) / span) * 70),
+        valueText: fmt.formatSportValue(item.value, project && project.unit),
+        dateText: String(item.occurredAt || '').slice(5)
+      }));
+    }
+    const showAll = this.data.showAllRecords;
+    const bestHighlight = best ? {
+      ...best,
+      valueText: fmt.formatSportValue(best.value, best.unit),
+      noteText: best.runnerUp ? `领先 ${best.runnerUp.userName} ${fmt.formatSportValue(Math.abs(Number(best.value) - Number(best.runnerUp.value)), best.unit)}` : '你的个人最好成绩暂列第一'
+    } : null;
+    const recordOptions = projects.map(item => ({ id: item.id, label: `${item.name}${item.isPersonal ? '（个人）' : ''}` }));
+    recordOptions.push({ id: '__new_project__', label: '＋ 新建项目' });
+    const currentProjectId = this.data.recordForm.projectId || projectId;
+    this.setData({
+      loading: false, data,
+      projects, recordOptions,
+      recordProjectIndex: Math.max(0, recordOptions.findIndex(item => item.id === currentProjectId)),
+      projectPills: projects.map(item => ({ ...item, label: `${item.name}${item.isPersonal ? '（个人）' : ''}` })),
+      projectId, project, projectName: project ? project.name : '暂无项目',
+      analysis: {
+        ...analysis,
+        lastText: fmt.formatSportValue(analysis.last, project && project.unit),
+        bestText: fmt.formatSportValue(analysis.best, project && project.unit),
+        changeText, changeTone
+      },
+      bestHighlight,
+      medals: { counts: medalCounts, items: medalItems },
+      monthly, activityRows, trendRows,
+      records: history, historyCount: history.length,
+      visibleRecords: showAll ? history : history.slice(0, 3),
+      recordForm: this.data.recordForm.projectId ? this.data.recordForm : { ...this.data.recordForm, projectId: projectId, occurredAt: this.data.recordForm.occurredAt || fmt.today() },
+      recordProject: projects.find(item => item.id === (this.data.recordForm.projectId || projectId)) || project,
+      refreshRecords: this.data.refreshRecords
+    });
+  },
+  selectProject(event) {
+    const id = event.currentTarget.dataset.id;
+    if (id === this.data.projectId) return;
+    this.setData({ projectId: id });
+    this.load();
+  },
+  refresh() { this.setData({ loading: true }); this.load(); },
+  toggleShowAll() { const next = !this.data.showAllRecords; this.setData({ showAllRecords: next, visibleRecords: next ? this.data.records : this.data.records.slice(0, 3) }); },
+  toggleActivity(event) {
+    const userId = event.currentTarget.dataset.id;
+    const expandedActivity = { ...this.data.expandedActivity, [userId]: !this.data.expandedActivity[userId] };
+    this.setData({ expandedActivity });
+    const rows = this.data.activityRows.map(item => item.userId === userId ? { ...item, expanded: expandedActivity[userId] } : item);
+    this.setData({ activityRows: rows });
+  },
+  openRecord() {
+    const options = this.data.projects.map(item => ({ id: item.id, label: `${item.name}${item.isPersonal ? '（个人）' : ''}` }));
+    options.push({ id: '__new_project__', label: '＋ 新建项目' });
+    const projectId = this.data.projectId || (this.data.projects[0] && this.data.projects[0].id) || '';
+    this.setData({
+      showRecord: true,
+      recordOptions: options,
+      recordProjectIndex: Math.max(0, options.findIndex(item => item.id === projectId)),
+      recordForm: { ...this.data.recordForm, projectId, occurredAt: this.data.recordForm.occurredAt || fmt.today() },
+      recordProject: this.data.projects.find(item => item.id === projectId) || this.data.project || null
+    });
+  },
+  closeRecord() { this.setData({ showRecord: false }); },
+  onRecordProjectChange(event) {
+    const index = Number(event.detail.value);
+    const option = this.data.recordOptions[index];
+    if (!option) return;
+    if (option.id === '__new_project__') {
+      this.openProjectFromRecord();
+      return;
+    }
+    const project = this.data.projects.find(item => item.id === option.id) || null;
+    this.setData({
+      recordProjectIndex: index,
+      recordForm: { ...this.data.recordForm, projectId: option.id, value: '' },
+      recordProject: project
+    });
+    if (project && project.id !== this.data.projectId) { this.setData({ projectId: project.id }); }
+  },
+  onRecordValue(event) { this.setData({ recordForm: { ...this.data.recordForm, value: event.detail.value } }); },
+  onRecordDate(event) { this.setData({ recordForm: { ...this.data.recordForm, occurredAt: event.detail.value } }); },
+  onRecordNote(event) { this.setData({ recordForm: { ...this.data.recordForm, note: event.detail.value } }); },
+  async submitRecord() {
+    if (this.data.saving) return;
+    const { recordForm, recordProject } = this.data;
+    if (!recordForm.projectId || !recordForm.value) { wx.showToast({ title: '请选择项目并填写成绩', icon: 'none' }); return; }
+    const value = fmt.parseSportValue(recordForm.value, recordProject && recordProject.unit);
+    if (!Number.isFinite(value) || value <= 0) {
+      wx.showToast({ title: fmt.isTimeUnit(recordProject && recordProject.unit) ? '请按“3分25秒”或“3:25”填写成绩' : '请填写有效成绩', icon: 'none' });
+      return;
+    }
+    this.setData({ saving: true });
+    try {
+      await request('/api/sports/records', { method: 'POST', data: { ...recordForm, value } });
+      this.setData({ showRecord: false, recordForm: { ...recordForm, value: '', note: '' } });
+      wx.showToast({ title: '体育成绩已记录', icon: 'success' });
+      await this.load();
+    } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
+    finally { this.setData({ saving: false }); }
+  },
+  openProject() { this.setData({ showProject: true, projectForm: { name: '', unit: '', higherIsBetter: true } }); },
+  openProjectFromRecord() { this.setData({ showRecord: false, resumeRecord: true }); this.openProject(); },
+  closeProject() {
+    const resume = this.data.resumeRecord;
+    this.setData({ showProject: false, resumeRecord: false });
+    if (resume) this.setData({ showRecord: true });
+  },
+  onProjectName(event) { this.setData({ projectForm: { ...this.data.projectForm, name: event.detail.value } }); },
+  onProjectUnit(event) { this.setData({ projectForm: { ...this.data.projectForm, unit: event.detail.value } }); },
+  onProjectDirection(event) { this.setData({ projectForm: { ...this.data.projectForm, higherIsBetter: event.detail.value === 'high' } }); this.setData({ projectDirectionIndex: event.detail.value === 'high' ? 0 : 1 }); },
+  async createProject() {
+    if (this.data.saving) return;
+    if (!this.data.projectForm.name.trim()) { wx.showToast({ title: '请填写项目名称', icon: 'none' }); return; }
+    this.setData({ saving: true });
+    try {
+      const project = await request('/api/sports/projects', { method: 'POST', data: this.data.projectForm });
+      const resume = this.data.resumeRecord;
+      this.setData({ showProject: false, projectForm: { name: '', unit: '', higherIsBetter: true }, projectId: project.id, recordForm: { ...this.data.recordForm, projectId: project.id, value: '' }, resumeRecord: false });
+      wx.showToast({ title: '个人项目已创建', icon: 'success' });
+      await this.load();
+      if (resume) { this.setData({ showRecord: true }); }
+    } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
+    finally { this.setData({ saving: false }); }
+  },
+  async openRefresh(event) {
+    const userId = event.currentTarget.dataset.id;
+    const person = (this.data.monthly.leaderboard || []).find(item => item.userId === userId);
+    if (!person) return;
+    this.setData({ refreshPerson: person, refreshRecords: [], selectedRefreshRecord: null, refreshLoading: true, refreshError: '' });
+    try {
+      const month = this.data.monthly && this.data.monthly.month;
+      const query = month ? `?month=${encodeURIComponent(month)}` : '';
+      const result = await request(`/api/sports/monthly-refreshes/${person.userId}${query}`);
+      this.setData({ refreshRecords: (result.records || []).map(item => ({
+        ...item,
+        dateText: fmt.date(item.occurredAt),
+        valueText: fmt.formatSportValue(item.value, item.unit),
+        previousText: item.previousBest == null ? '首次记录' : fmt.formatSportValue(item.previousBest, item.unit),
+        improvementText: item.improvement == null ? '—' : fmt.formatSportValue(item.improvement, item.unit),
+        createdText: fmt.date(item.createdAt, true),
+        sourceText: item.source === 'COMPETITION' ? (item.competitionName || '比赛') : '个人记录'
+      })) });
+    } catch (error) { this.setData({ refreshError: error.message }); }
+    finally { this.setData({ refreshLoading: false }); }
+  },
+  closeRefresh() { this.setData({ refreshPerson: null, refreshRecords: [], selectedRefreshRecord: null, refreshError: '' }); },
+  selectRefreshRecord(event) {
+    const id = event.currentTarget.dataset.id;
+    const record = this.data.refreshRecords.find(item => item.id === id);
+    if (record) this.setData({ selectedRefreshRecord: record });
+  },
+  backRefresh() { this.setData({ selectedRefreshRecord: null }); },
+  noop() {}
+});

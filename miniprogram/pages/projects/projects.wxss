@@ -1,0 +1,11 @@
+.description { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; line-height: 1.7; color: #33465a; }
+.project-card.closed { opacity: 0.85; }
+.section-mini { padding: 18rpx 0 8rpx; border-top: 1rpx dashed #e7edf0; }
+.update-item { padding: 16rpx 0; border-bottom: 1rpx solid #f0f4f6; }
+.update-images { display: flex; flex-wrap: wrap; gap: 10rpx; }
+.update-image { width: 200rpx; height: 150rpx; border-radius: 12rpx; background: #eef3f6; }
+.comment-row { padding: 12rpx 0; align-items: flex-start; }
+.comment-input { min-height: 100rpx; }
+.image-tile { position: relative; width: 140rpx; height: 140rpx; border-radius: 14rpx; overflow: hidden; }
+.image-tile image { width: 100%; height: 100%; display: block; }
+.image-remove { position: absolute; right: 0; top: 0; width: 40rpx; height: 40rpx; background: rgba(15, 32, 48, 0.65); color: #fff; text-align: center; line-height: 40rpx; border-bottom-left-radius: 12rpx; }

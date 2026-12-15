@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "成绩与目标",
+  "usingComponents": {
+    "avatar": "/components/avatar/avatar",
+    "score-modal": "/components/score-modal/score-modal"
+  }
+}

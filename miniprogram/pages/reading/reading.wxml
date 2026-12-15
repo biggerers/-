@@ -1,0 +1,102 @@
+<view class="page">
+  <view class="between">
+    <view><view class="h1">阅读 · 好书共读</view><view class="small muted mt-sm">先管理自己的分享，也去支持伙伴的书单。</view></view>
+    <button class="btn btn-sm" bindtap="openCreate">我要分享</button>
+  </view>
+
+  <view class="tabs mt">
+    <view wx:for="{{tabs}}" wx:key="key" class="tab {{tab === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="switchTab">{{item.label}} {{item.count}}</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="card empty">正在加载小组书单…</view>
+  <view wx:elif="{{!visibleBooks.length}}" class="card empty">
+    <view class="empty-title">{{tab === 'mine' ? '还没有分享过书' : '这里暂时没有书'}}</view>
+    <view>{{tab === 'mine' ? '点击右上角“我要分享”，写下你的第一份推荐。' : '其他伙伴分享后会显示在这里。'}}</view>
+  </view>
+  <view wx:for="{{visibleBooks}}" wx:key="id" class="card book-card">
+    <view class="row gap book-head">
+      <image wx:if="{{item.coverSrc}}" src="{{item.coverSrc}}" mode="aspectFill" class="book-cover"></image>
+      <view wx:else class="book-cover placeholder">书</view>
+      <view class="flex-1">
+        <view class="row gap wrap">
+          <view class="h3">{{item.title}}</view>
+          <view class="badge badge-{{item.sourceTone}}">{{item.sourceLabel}}</view>
+        </view>
+        <view class="small muted mt-sm">{{item.author}} · {{item.category}}</view>
+        <view class="row gap mt-sm">
+          <avatar wx:if="{{item.owner}}" user="{{item.owner}}" size="sm" />
+          <view class="small muted">{{item.owner ? item.owner.displayName + ' 读后分享' : '管理员精选'}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="recommendation mt">{{item.recommendation}}</view>
+    <view class="between mt">
+      <view class="row gap">
+        <view wx:if="{{!item.mine}}" class="like-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeBook">{{item.likedByMe ? '♥' : '♡'}} {{item.likeCount || 0}} 赞</view>
+        <view wx:else class="small muted">♥ {{item.likeCount || 0}} 赞</view>
+        <view class="link small" data-id="{{item.id}}" bindtap="toggleComments">{{item.comments.length}} 条点评 {{item.expanded ? '▾' : '▸'}}</view>
+      </view>
+      <view class="small muted">{{item.dateText}}</view>
+    </view>
+    <view wx:if="{{item.mine}}" class="row gap mt-sm">
+      <button class="btn btn-secondary btn-sm" data-id="{{item.id}}" bindtap="openEdit">编辑</button>
+      <button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="removeBook">删除</button>
+    </view>
+    <view wx:if="{{item.expanded}}" class="comments mt">
+      <view wx:if="{{!item.comments.length}}" class="small muted">还没有点评，来做第一个留言的伙伴。</view>
+      <view wx:for="{{item.comments}}" wx:for-item="comment" wx:key="id" class="row gap comment-row">
+        <avatar user="{{comment.user}}" size="sm" />
+        <view class="flex-1">
+          <view class="between"><text class="strong small">{{comment.user.displayName || '同窗'}}</text><text class="small muted">{{comment.dateText}}</text></view>
+          <view class="small mt-sm">{{comment.content}}</view>
+        </view>
+      </view>
+      <view wx:if="{{!item.mine}}" class="row gap mt-sm">
+        <textarea class="textarea flex-1 comment-input" value="{{drafts[item.id] || ''}}" data-id="{{item.id}}" bindinput="onCommentInput" placeholder="写下你的想法或读后问题…" />
+        <button class="btn btn-sm" data-id="{{item.id}}" bindtap="submitComment">发表</button>
+      </view>
+      <view wx:else class="small muted mt-sm">这是你分享的书，伙伴们可以在这里点赞和点评。</view>
+    </view>
+  </view>
+
+  <view wx:if="{{editor}}" class="overlay" bindtap="closeEditor">
+    <view class="modal" catchtap="noop">
+      <view class="modal-head">
+        <view><view class="h2">{{editorMode === 'edit' ? '编辑分享' : '我要分享'}}</view><view class="small muted mt-sm">写下书名、作者和推荐理由，也可以上传一张封面照片。</view></view>
+        <view class="modal-close" bindtap="closeEditor">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view class="field">
+          <view class="field-label">封面照片 <text class="hint">可选，JPG / PNG / WebP</text></view>
+          <view class="row gap">
+            <image wx:if="{{coverPreview}}" src="{{coverPreview}}" mode="aspectFill" class="cover-preview"></image>
+            <view wx:else class="cover-preview placeholder">书</view>
+            <view class="flex-1">
+              <button class="btn btn-secondary btn-sm" bindtap="chooseCover">{{coverFile ? '更换封面' : '选择封面照片'}}</button>
+              <view wx:if="{{coverFile}}" class="link small mt-sm" bindtap="clearCover">清除选择</view>
+              <view wx:if="{{editorMode === 'edit' && !coverFile}}" class="link small mt-sm" bindtap="toggleRemoveCover">{{removeCover ? '取消移除' : '移除当前封面'}}</view>
+            </view>
+          </view>
+        </view>
+        <view class="grid-2">
+          <view class="field"><view class="field-label">书名 *</view><input class="input" value="{{form.title}}" bindinput="onTitleInput" maxlength="80" placeholder="例如：被讨厌的勇气" /></view>
+          <view class="field"><view class="field-label">作者 *</view><input class="input" value="{{form.author}}" bindinput="onAuthorInput" maxlength="60" placeholder="例如：岸见一郎" /></view>
+        </view>
+        <view class="field">
+          <view class="field-label">分类</view>
+          <picker range="{{categories}}" value="{{categoryIndex}}" bindchange="onCategoryChange">
+            <view class="picker-box"><text>{{form.category}}</text><text class="muted">选择</text></view>
+          </picker>
+        </view>
+        <view class="field">
+          <view class="field-label">读书推荐 *</view>
+          <textarea class="textarea" value="{{form.recommendation}}" bindinput="onRecommendationInput" maxlength="1200" placeholder="这本书讲了什么？读完后你有什么变化？"></textarea>
+        </view>
+      </scroll-view>
+      <view class="modal-foot">
+        <button class="btn btn-secondary" bindtap="closeEditor">取消</button>
+        <button class="btn" loading="{{saving}}" bindtap="saveBook">{{editorMode === 'edit' ? '保存修改' : '发布分享'}}</button>
+      </view>
+    </view>
+  </view>
+</view>

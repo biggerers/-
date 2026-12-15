@@ -1,0 +1,13 @@
+.week-label { display: flex; align-items: center; justify-content: space-between; margin: 26rpx 0 12rpx; padding: 14rpx 18rpx; background: #f2faf8; border-radius: 14rpx; color: #08766f; }
+.week-label.expired { background: #f6f8fa; color: #53677a; }
+.peer-group { margin-bottom: 20rpx; }
+.peer-group-head { padding: 14rpx 4rpx; border-bottom: 1rpx solid #edf1f4; margin-bottom: 6rpx; }
+.task-row { padding: 18rpx 14rpx; border-radius: 16rpx; background: #fbfcfd; margin-bottom: 10rpx; border: 1rpx solid #eef3f5; }
+.overdue-text { color: #b54444; }
+.like-btn { flex-shrink: 0; margin-left: 14rpx; padding: 6rpx 16rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 22rpx; color: #b54444; }
+.note-box { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; color: #53677a; line-height: 1.6; }
+.detail-image { width: 100%; border-radius: 16rpx; margin-bottom: 12rpx; }
+.image-tile { position: relative; width: 140rpx; height: 140rpx; border-radius: 14rpx; overflow: hidden; }
+.image-tile image { width: 100%; height: 100%; display: block; }
+.image-remove { position: absolute; right: 0; top: 0; width: 40rpx; height: 40rpx; background: rgba(15, 32, 48, 0.65); color: #fff; text-align: center; line-height: 40rpx; border-bottom-left-radius: 12rpx; }
+.peer-row { padding: 14rpx 0; border-bottom: 1rpx dashed #edf1f4; align-items: flex-start; }

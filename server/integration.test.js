@@ -882,3 +882,47 @@ test('线上旧库迁移补齐历史与道法题库且不重复', async t => {
   await new Store(directory).init();
   assert.equal(countQuestions(), 12);
 });
+
+test('小程序微信登录与账号绑定：自动登录、绑定校验与解绑', { timeout: 30000 }, async t => {
+  const { base } = await startServer(t);
+  const first = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-a' } });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(first.body.data.bound, false);
+  assert.ok(first.body.data.bindTicket);
+  assert.equal(first.body.data.token, undefined);
+
+  const wrong = await request(base, '/api/auth/wechat/bind', { method: 'POST', body: { ticket: first.body.data.bindTicket, account: 'wangsy', password: 'wrong' } });
+  assert.equal(wrong.status, 401);
+
+  const bound = await request(base, '/api/auth/wechat/bind', { method: 'POST', body: { ticket: first.body.data.bindTicket, account: 'wangsy', password: '1' } });
+  assert.equal(bound.status, 200, JSON.stringify(bound.body));
+  assert.equal(bound.body.data.token.length, 64);
+  assert.equal(bound.body.data.user.wechatBound, true);
+  assert.equal(bound.body.data.user.wechatOpenId, undefined);
+
+  const reused = await request(base, '/api/auth/wechat/bind', { method: 'POST', body: { ticket: first.body.data.bindTicket, account: 'wangsy', password: '1' } });
+  assert.equal(reused.status, 400);
+
+  const auto = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-a' } });
+  assert.equal(auto.status, 200, JSON.stringify(auto.body));
+  assert.equal(auto.body.data.bound, true);
+  const token = auto.body.data.token;
+
+  const otherCode = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-b' } });
+  assert.equal(otherCode.body.data.bound, false);
+  const conflict = await request(base, '/api/auth/wechat/bind', { method: 'POST', body: { ticket: otherCode.body.data.bindTicket, account: 'wangsy', password: '1' } });
+  assert.equal(conflict.status, 409);
+
+  const unbind = await request(base, '/api/me/wechat', { method: 'DELETE', token });
+  assert.equal(unbind.status, 200, JSON.stringify(unbind.body));
+  assert.equal(unbind.body.data.user.wechatBound, false);
+  assert.equal(unbind.body.data.user.wechatOpenId, undefined);
+
+  const rebind = await request(base, '/api/me/wechat/bind', { method: 'POST', token, body: { code: 'dev:student-b' } });
+  assert.equal(rebind.status, 200, JSON.stringify(rebind.body));
+  assert.equal(rebind.body.data.user.wechatBound, true);
+
+  const loginAgain = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-b' } });
+  assert.equal(loginAgain.status, 200, JSON.stringify(loginAgain.body));
+  assert.equal(loginAgain.body.data.bound, true);
+});

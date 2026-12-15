@@ -1,0 +1,149 @@
+<wxs src="../../utils/format.wxs" module="f" />
+<template name="taskRow">
+  <view class="task-row row-click" data-id="{{id}}" bindtap="openTask">
+    <view class="between">
+      <view class="row gap">
+        <view class="badge badge-{{typeTone}}">{{typeBadge}}</view>
+        <view class="strong">{{subjectName}}</view>
+        <view class="small muted">{{deadlineText}}</view>
+      </view>
+      <view class="strong {{overdue ? 'overdue-text' : ''}}">{{pct}}%</view>
+    </view>
+    <view class="between mt-sm">
+      <view class="small muted nowrap flex-1">{{typeSub ? typeSub + ' · ' : ''}}{{note || '点击查看详情'}}</view>
+      <view wx:if="{{canLike}}" class="like-btn" data-id="{{id}}" catchtap="toggleLike">{{likedByMe ? '♥' : '♡'}} {{likeCount || 0}}</view>
+      <view wx:else class="small muted">—</view>
+    </view>
+  </view>
+</template>
+
+<view class="page">
+  <view class="between">
+    <view><view class="h1">任务 · 公共与个人</view><view class="small muted mt-sm">本周与未来的任务按伙伴分组；过往过期任务按周收起。</view></view>
+  </view>
+  <view class="row gap wrap mt-sm">
+    <view class="badge badge-soft">本周进行中 {{activeCount}}</view>
+    <view class="badge badge-soft">过往过期 {{expiredCount}}</view>
+  </view>
+
+  <view wx:if="{{showForm}}" class="card mt">
+    <view class="between">
+      <view><view class="h2">发布个人任务</view><view class="small muted mt-sm">给自己定一个小目标，同伴可以看到完成情况。</view></view>
+      <view class="modal-close" bindtap="closeForm">×</view>
+    </view>
+    <view class="field mt">
+      <view class="field-label">科目（可选）</view>
+      <picker range="{{subjectOptions}}" range-key="name" value="{{subjectIndex}}" bindchange="onSubjectChange">
+        <view class="picker-box"><text>{{subjectOptions[subjectIndex].name}}</text><text class="muted">选择</text></view>
+      </picker>
+    </view>
+    <view class="field">
+      <view class="field-label">任务说明 *</view>
+      <textarea class="textarea" value="{{formNote}}" bindinput="onNoteInput" maxlength="300" placeholder="例如：每天背 20 个单词，本周完成 140 个。"></textarea>
+    </view>
+    <view class="field">
+      <view class="field-label">截止日期 <text class="hint">默认最近的一个周六</text></view>
+      <picker mode="date" value="{{formDeadline}}" bindchange="onDeadlineChange">
+        <view class="picker-box"><text>{{formDeadline || '不设截止'}}</text><text class="muted">选择日期</text></view>
+      </picker>
+    </view>
+    <view class="field">
+      <view class="field-label">附图 <text class="hint">可选，最多 4 张</text></view>
+      <button class="btn btn-secondary btn-sm" bindtap="chooseImages">选择图片（{{publishImages.length}}/4）</button>
+      <view wx:if="{{publishImages.length}}" class="row gap mt-sm wrap">
+        <view wx:for="{{publishImages}}" wx:key="*this" class="image-tile">
+          <image src="{{item}}" mode="aspectFill"></image>
+          <view class="image-remove" data-index="{{index}}" bindtap="removeImage">×</view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{formError}}" class="form-error">{{formError}}</view>
+    <view class="row gap mt">
+      <button class="btn" loading="{{publishing}}" bindtap="publishPersonal">发布个人任务</button>
+      <button class="btn btn-ghost" bindtap="closeForm">取消</button>
+    </view>
+  </view>
+
+  <view class="card mt">
+    <view class="between">
+      <view><view class="h2">任务列表</view><view class="small muted mt-sm">公共任务与个人任务统一列表；点任务更新完成比例。</view></view>
+      <button wx:if="{{!showForm}}" class="btn btn-secondary btn-sm" bindtap="openForm">发布个人任务</button>
+    </view>
+
+    <view class="week-label"><text class="strong">本周 · 进行中（{{activeCount}}）</text></view>
+    <view wx:if="{{!activeCount}}" class="empty"><view class="empty-title">暂无进行中任务</view><view>新发布的任务会出现在这里。</view></view>
+    <view wx:for="{{activeGroups}}" wx:key="key" class="peer-group">
+      <view class="peer-group-head row gap">
+        <avatar wx:if="{{item.owner}}" user="{{item.owner}}" size="sm" />
+        <view class="strong flex-1">{{item.title}}</view>
+        <view class="badge badge-muted">{{item.count}} 项</view>
+      </view>
+      <template wx:for="{{item.tasks}}" wx:key="id" is="taskRow" data="{{...item}}" />
+    </view>
+
+    <view wx:if="{{expiredCount > 0}}" class="week-label expired" bindtap="toggleExpired">
+      <text class="strong">{{showExpired ? '▾' : '▸'}} 过往过期任务（{{expiredCount}}）</text>
+      <text class="small muted">{{showExpired ? '收起' : '展开查看'}}</text>
+    </view>
+    <block wx:if="{{showExpired}}">
+      <view wx:for="{{expiredGroups}}" wx:key="weekStart" class="peer-group">
+        <view class="peer-group-head row gap">
+          <view class="strong flex-1">{{item.weekLabel}}</view>
+          <view class="small muted">完成 {{item.done}}/{{item.total}}</view>
+          <view class="badge badge-{{item.rateTone}}">{{item.rate}}%</view>
+        </view>
+        <template wx:for="{{item.tasks}}" wx:key="id" is="taskRow" data="{{...item}}" />
+      </view>
+    </block>
+  </view>
+
+  <view wx:if="{{detailVisible && detailTask}}" class="overlay" bindtap="closeTask">
+    <view class="modal" catchtap="noop">
+      <view class="modal-head">
+        <view class="flex-1">
+          <view class="h2">任务详情 · {{detailTask.subjectName}}</view>
+          <view class="small muted mt-sm">{{detailTask.deadline ? detailTask.deadlineFullText + ' · ' + detailTask.remainingText : '未设截止时间'}}</view>
+        </view>
+        <view class="modal-close" bindtap="closeTask">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view wx:if="{{imageLoading}}" class="small muted">图片加载中…</view>
+        <view wx:if="{{images.length}}" class="row gap wrap mb">
+          <image wx:for="{{images}}" wx:key="*this" src="{{item}}" mode="widthFix" class="detail-image" data-src="{{item}}" bindtap="previewImage"></image>
+        </view>
+        <view wx:if="{{detailTask.note}}" class="note-box">{{detailTask.note}}</view>
+        <view class="between mt">
+          <text class="small muted">给同伴的任务打气</text>
+          <button wx:if="{{detailTask.canLike}}" class="btn btn-soft btn-sm" data-id="{{detailTask.id}}" bindtap="toggleLike">{{detailTask.likedByMe ? '已赞' : '点赞'}} · {{detailTask.likeCount || 0}}</button>
+          <text wx:else class="small muted">—</text>
+        </view>
+        <view wx:if="{{detailTask.canUpdate}}" class="mt">
+          <view class="between"><text class="strong">更新我的进度</text><text class="badge badge-{{detailTask.statusTone}}">{{detailTask.statusText}} · {{draftPercent}}%</text></view>
+          <slider min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" block-size="20" bindchange="onDraftChange" bindchanging="onDraftChange" />
+          <view class="row gap">
+            <button class="btn btn-ghost btn-sm" data-percent="0" bindtap="setDraft">未开始</button>
+            <button class="btn btn-secondary btn-sm" data-percent="50" bindtap="setDraft">完成中</button>
+            <button class="btn btn-sm" data-percent="100" bindtap="setDraft">已完成</button>
+          </view>
+        </view>
+        <view wx:if="{{detailTask.peers.length}}" class="mt">
+          <view class="small muted mb">同伴进度</view>
+          <view wx:for="{{detailTask.peers}}" wx:key="id" class="row gap peer-row">
+            <avatar user="{{item}}" size="sm" />
+            <view class="flex-1">
+              <view class="between"><text class="strong">{{item.displayName}}</text><text class="small">{{item.pct}}%<text wx:if="{{item.rank}}"> · 第 {{item.rank}} 名</text></text></view>
+              <view class="progress-track mt-sm"><view class="progress-value" style="width: {{item.pct}}%"></view></view>
+              <view wx:if="{{item.completedText}}" class="small muted mt-sm">{{item.completedText}} 完成</view>
+            </view>
+          </view>
+        </view>
+        <view wx:if="{{taskError}}" class="form-error">{{taskError}}</view>
+      </scroll-view>
+      <view class="modal-foot">
+        <button wx:if="{{detailTask.canDelete}}" class="btn btn-ghost" bindtap="deleteTask">删除任务</button>
+        <button class="btn btn-secondary" bindtap="closeTask">关闭</button>
+        <button wx:if="{{detailTask.canUpdate}}" class="btn" loading="{{savingProgress}}" bindtap="saveProgress">更新进度</button>
+      </view>
+    </view>
+  </view>
+</view>

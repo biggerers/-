@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "项目",
+  "usingComponents": {
+    "avatar": "/components/avatar/avatar"
+  }
+}

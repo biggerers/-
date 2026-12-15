@@ -1,0 +1,5 @@
+.score-note { display: flex; justify-content: space-between; align-items: center; background: #f5f9fa; border-radius: 16rpx; padding: 20rpx; }
+.score-big { font-size: 40rpx; font-weight: 700; margin-top: 4rpx; }
+.subitem-row { display: flex; align-items: center; gap: 16rpx; padding: 18rpx 0; border-bottom: 1rpx dashed #e7edf0; }
+.subitem-input { width: 170rpx; text-align: center; flex-shrink: 0; }
+.total-row { padding: 18rpx 0; }

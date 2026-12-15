@@ -1,0 +1,126 @@
+<wxs src="../../utils/format.wxs" module="f" />
+<view class="page">
+  <view class="page-head">
+    <view><view class="h1">成绩与目标</view><view class="small muted mt-sm">每一分都有来源，每一次调整都有记录。</view></view>
+  </view>
+  <view class="tabs">
+    <view class="tab {{tab === 'mine' ? 'active' : ''}}" data-tab="mine" bindtap="switchTab">我的成绩</view>
+    <view class="tab {{tab === 'peer' ? 'active' : ''}}" data-tab="peer" bindtap="switchTab">同伴进步</view>
+  </view>
+  <view wx:if="{{error}}" class="form-error" bindtap="dismissError">{{error}}（点击关闭）</view>
+
+  <view wx:if="{{loading && !dashboard}}" class="card text-center muted">正在加载成绩数据…</view>
+  <block wx:elif="{{dashboard}}">
+    <block wx:if="{{tab === 'mine'}}">
+      <view class="card score-summary">
+        <view class="summary-cell"><view class="small muted">期中基准</view><view class="summary-num">{{f.score(summary.baseline)}}</view></view>
+        <view class="summary-arrow">→</view>
+        <view class="summary-cell"><view class="small muted">当前有效总分</view><view class="summary-num">{{f.score(summary.current)}}</view></view>
+        <view class="summary-arrow">→</view>
+        <view class="summary-cell"><view class="small muted">期末目标</view><view class="summary-num">{{f.score(summary.target)}}</view></view>
+      </view>
+      <view class="card between">
+        <view><view class="small muted">剩余差距</view><view class="gap-num">{{f.score(summary.gap)}} 分</view></view>
+        <view class="small muted">总分 {{f.score(summary.current)}} / {{f.score(summary.target)}}</view>
+      </view>
+
+      <scroll-view scroll-x class="scroll-x subject-pills">
+        <view wx:for="{{subjectPills}}" wx:key="subjectId" class="pill {{selectedSubjectId === item.subjectId ? 'active' : ''}}" data-id="{{item.subjectId}}" bindtap="selectSubject">
+          <text class="pill-dot" style="background: {{item.color}}"></text>{{item.name}}
+        </view>
+      </scroll-view>
+
+      <view wx:if="{{activeSubject}}" class="card">
+        <view class="between">
+          <view>
+            <view class="h2">{{activeSubject.name}}目标详情</view>
+            <view class="small muted mt-sm">结构版本 V{{activeSubject.targetVersion || 1}} · 满分 {{activeSubject.fullScore}}</view>
+          </view>
+          <button class="btn btn-sm" bindtap="openScore">更新成绩</button>
+        </view>
+        <view class="formula">
+          <view class="formula-item"><view class="small muted">期中基准 M</view><view class="strong">{{f.score(activeSubject.baseline)}}</view></view>
+          <view class="formula-arrow">→</view>
+          <view class="formula-item"><view class="small muted">当前有效 C</view><view class="strong">{{f.score(activeSubject.current)}}</view></view>
+          <view class="formula-arrow">→</view>
+          <view class="formula-item"><view class="small muted">期末目标 T</view><view class="strong">{{f.score(activeSubject.target)}}</view></view>
+        </view>
+        <view class="between mt">
+          <text class="small muted">目标达成率</text>
+          <text class="strong">{{activeSubject.rateText}}</text>
+        </view>
+        <view class="progress-track mt-sm"><view class="progress-value" style="width: {{activeSubject.barWidth}}%; background: {{activeSubject.color}}"></view></view>
+        <view class="small muted mt-sm">P =（当前有效分 C − 期中基准 M）÷（目标分 T − 期中基准 M）× 100%。超出目标后主视图封顶 100%，负值表示较期中退步。</view>
+        <view class="h3 mt">分项结构</view>
+        <view wx:for="{{activeSubject.subItems}}" wx:key="id" class="list-item">
+          <view class="subitem-order">{{item.order}}</view>
+          <view class="flex-1"><view class="strong">{{item.name}}</view><view class="small muted">期中 {{f.score(item.baseline)}} · 当前 {{f.score(item.current)}} · 目标 {{f.score(item.target)}}</view></view>
+          <view class="small muted">满分 {{item.fullScore}}</view>
+        </view>
+        <view class="small muted mt-sm">分项目标：待管理员复核后录入</view>
+      </view>
+
+      <view wx:if="{{activeSubject}}" class="card">
+        <view class="h3">本科数据口径</view>
+        <view class="mt">
+          <view class="kv"><text class="k">成绩来源</text><text class="v">{{activeSubject.sourceText}}</text></view>
+          <view class="kv"><text class="k">考试 / 作答日期</text><text class="v">{{activeSubject.occurredText}}</text></view>
+          <view class="kv"><text class="k">最近入账时间</text><text class="v">{{activeSubject.updatedText}}</text></view>
+          <view class="kv"><text class="k">评估比较组</text><text class="v">{{activeSubject.comparisonGroup || '—'}}</text></view>
+          <view class="kv"><text class="k">目标版本</text><text class="v">V{{activeSubject.targetVersion || '—'}}</text></view>
+        </view>
+        <view class="note-box mt">历史评估不可覆盖。更正会创建新记录，全部变更可在审计日志追溯。</view>
+      </view>
+
+      <view class="section-head"><view><view class="h2">成绩变更记录</view><view class="small muted mt-sm">提交后立即生效，全部记录可追溯。</view></view></view>
+      <view wx:if="{{!requests.length}}" class="card empty"><view class="empty-title">还没有成绩更新记录</view><view>从上方学科卡片发起第一次成绩更新。</view></view>
+      <view wx:for="{{requests}}" wx:key="id" class="card">
+        <view class="between">
+          <view class="strong">{{item.subjectName}}</view>
+          <view class="badge badge-{{item.statusTone}}">{{item.statusText}}</view>
+        </view>
+        <view class="mt-sm strong">{{f.score(item.requestedScore)}} / {{item.fullScore}} 分</view>
+        <view class="small muted mt-sm">{{item.sourceText}} · {{item.occurredText}} · 提交 {{item.createdText}}</view>
+        <view wx:if="{{item.reviewReason}}" class="small muted mt-sm">说明：{{item.reviewReason}}</view>
+        <view wx:if="{{item.canWithdraw}}" class="mt-sm"><button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="withdraw">撤回申请</button></view>
+      </view>
+    </block>
+
+    <block wx:else>
+      <view class="card">
+        <view class="between">
+          <view class="flex-1"><view class="h2">同科进步参照</view><view class="small muted mt-sm">默认按小组约定顺序展示，不生成排名。先确认同卷、同满分与相近考试时间。</view></view>
+        </view>
+        <scroll-view scroll-x class="scroll-x mt">
+          <view wx:for="{{subjectPills}}" wx:key="subjectId" class="pill {{selectedSubjectId === item.subjectId ? 'active' : ''}}" data-id="{{item.subjectId}}" bindtap="selectSubject">{{item.name}}</view>
+        </scroll-view>
+      </view>
+      <view wx:if="{{peerLoading}}" class="card text-center muted">正在核对同伴数据口径…</view>
+      <block wx:elif="{{peer}}">
+        <view class="card note-box">
+          <view class="between"><text class="small muted flex-1">{{peer.notice}}</text><text class="badge badge-blue">{{peer.sortedBy}}</text></view>
+        </view>
+        <view wx:for="{{peer.rows}}" wx:key="userId" class="card peer-card {{item.isSelf ? 'self' : ''}}">
+          <view class="between">
+            <view class="row gap"><avatar user="{{item}}" size="sm" /><view class="strong">{{item.displayName}}</view><view wx:if="{{item.isSelf}}" class="badge badge-soft">我</view></view>
+            <view class="strong">{{item.percentText}}</view>
+          </view>
+          <view wx:if="{{!item.comparable}}" class="small muted mt-sm">{{item.reason}}</view>
+          <block wx:else>
+            <view class="mt-sm"><view class="progress-track"><view class="progress-value" style="width: {{item.barWidth}}%"></view></view></view>
+            <view class="stat-grid mt-sm">
+              <view class="stat"><text class="num">{{item.score == null ? '已隐藏' : f.score(item.score) + ' / ' + item.fullScore}}</text><text class="lbl">当前成绩{{item.mode === 'STANDARDIZED' ? ' · 已标准化' : ''}}</text></view>
+              <view class="stat"><text class="num">{{item.displayRateText}}</text><text class="lbl">目标达成</text></view>
+              <view class="stat"><text class="num">{{item.targetGapText}}</text><text class="lbl">距个人目标</text></view>
+              <view class="stat"><text class="num">{{item.lastWeekGapText}}</text><text class="lbl">上周差距</text></view>
+              <view class="stat"><text class="num">{{item.shrinkText}}</text><text class="lbl">周变化</text></view>
+            </view>
+          </block>
+        </view>
+        <view class="small muted text-center">不同试卷、缺失成绩或非同期数据会显示不可比原因，不以 0 分填补。</view>
+      </block>
+    </block>
+  </block>
+
+  <score-modal show="{{scoreModalShow}}" subject="{{scoreSubject}}" bind:close="closeScore" bind:success="onScoreSuccess" />
+</view>

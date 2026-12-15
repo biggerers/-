@@ -1,0 +1,220 @@
+<wxs src="../../utils/format.wxs" module="f" />
+<view class="page">
+  <view wx:if="{{loading && !dashboard}}" class="card text-center muted">正在加载学习数据…</view>
+  <view wx:elif="{{error && !dashboard}}" class="card text-center">
+    <view class="empty-title">暂时无法加载</view>
+    <view class="small muted">{{error}}</view>
+    <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
+  </view>
+  <block wx:else>
+    <view class="welcome card">
+      <view class="between">
+        <view class="flex-1">
+          <view class="small muted">{{dateLine}} · {{group.term}}</view>
+          <view class="h1 mt-sm">{{greeting}}，{{user.displayName}}。</view>
+          <view class="small muted mt-sm">不和别人比快慢，只专注今天比昨天更进一步。</view>
+        </view>
+      </view>
+      <view class="between mt">
+        <view wx:if="{{dashboard.examCountdown}}" class="countdown"><text class="small">距离期末考试</text><text class="strong countdown-num">{{dashboard.examCountdown.label}}</text></view>
+        <button class="btn btn-secondary btn-sm" bindtap="refresh" loading="{{loading}}">刷新数据</button>
+      </view>
+    </view>
+
+    <view class="quick-row">
+      <view class="quick-item" bindtap="goReading">阅读</view>
+      <view class="quick-item" bindtap="goProjects">项目</view>
+      <view class="quick-item" bindtap="goTopics">专题</view>
+      <view class="quick-item" bindtap="goMe">我的</view>
+    </view>
+
+    <view wx:if="{{weekly}}" class="card">
+      <view class="between">
+        <view>
+          <view class="eyebrow">THIS WEEK</view>
+          <view class="h2">本周任务完成排行榜</view>
+          <view class="small muted mt-sm">任务总数 = 分给自己的专题任务 + 本人个人任务 · {{weekly.weekStart}} 起</view>
+        </view>
+        <view class="badge badge-soft">共 {{leaderboard.length}} 人</view>
+      </view>
+      <view class="mt">
+        <view wx:for="{{leaderboard}}" wx:key="userId" class="leader-row {{item.isSelf ? 'self' : ''}}" data-id="{{item.userId}}" bindtap="openLeader">
+          <view class="rank rank-{{item.rank}}">{{item.rank}}</view>
+          <avatar user="{{item}}" size="sm" />
+          <view class="flex-1 leader-main">
+            <view class="strong nowrap">{{item.displayName}}{{item.isSelf ? '（我）' : ''}}</view>
+            <view class="small muted nowrap">{{item.metricsText}}</view>
+          </view>
+          <view class="leader-stat"><view class="strong">{{item.rateText}}</view><view class="small muted">完成率</view></view>
+          <view class="leader-stat"><view class="strong">♥ {{item.likedCount || 0}}</view><view class="small muted">被赞</view></view>
+        </view>
+      </view>
+    </view>
+
+    <view class="goal-hero">
+      <view class="between">
+        <view class="hero-label">我的期末目标地图</view>
+        <view class="badge badge-glass">第 14 周</view>
+      </view>
+      <view class="hero-main">
+        <view class="hero-ring">
+          <view class="hero-ring-value">{{goalRateText}}</view>
+          <view class="small hero-ring-note">{{killNote}}</view>
+        </view>
+        <view class="flex-1 hero-score">
+          <view class="small hero-muted">当前总分 · 已录入 {{subjectCards.length}} 科</view>
+          <view class="hero-total"><text class="hero-num">{{f.score(summary.current)}}</text><text class="small hero-muted"> / {{f.score(summary.target)}} 目标分</text></view>
+          <view class="small hero-muted mt-sm">期中基准 {{f.score(summary.baseline)}} 分 · 距目标还差 <text class="strong hero-diff">{{f.score(summary.gap)}}</text> 分</view>
+        </view>
+      </view>
+      <view class="hero-foot">
+        <view><view class="small hero-muted">较期中已提升</view><view class="strong">{{improvementText}} 分</view></view>
+        <view><view class="small hero-muted">目标差距</view><view class="strong">{{f.score(summary.gap)}} 分</view></view>
+        <view class="hero-link" bindtap="goScores">查看目标明细 →</view>
+      </view>
+    </view>
+
+    <view wx:if="{{trendRows.length}}" class="card">
+      <view class="between">
+        <view><view class="h2">全员差距追上比例趋势</view><view class="small muted mt-sm">按周查看斩杀线与我的达成比例。</view></view>
+      </view>
+      <view class="mt">
+        <view wx:for="{{trendRows}}" wx:key="week" class="trend-row">
+          <view class="trend-week">第{{item.week}}周<text class="small muted">{{item.label}}</text></view>
+          <view class="flex-1">
+            <view class="trend-bar"><view class="trend-fill ref" style="width: {{item.referenceWidth}}%"></view></view>
+            <view class="trend-bar mt-sm"><view class="trend-fill mine" style="width: {{item.mineWidth}}%"></view></view>
+          </view>
+          <view class="trend-values"><view class="small">斩杀 {{f.percent(item.reference)}}</view><view class="small muted">我 {{item.mineText}}</view></view>
+        </view>
+      </view>
+    </view>
+
+    <view class="section-head">
+      <view><view class="h2">我的学科进度</view><view class="small muted mt-sm">每张卡片都以你的期中基准和个人目标计算，不与同学排名。</view></view>
+      <view class="link small" bindtap="goScores">全部 →</view>
+    </view>
+    <view wx:for="{{subjectCards}}" wx:key="subjectId" class="card subject-card">
+      <view class="between">
+        <view class="row gap">
+          <view class="subject-dot" style="background: {{item.color}}">{{item.initial}}</view>
+          <view>
+            <view class="h3">{{item.name}} <text class="small muted">/ {{item.fullScore}}</text></view>
+            <view class="small muted mt-sm">当前 {{f.score(item.current)}} · 目标 {{f.score(item.target)}}</view>
+          </view>
+        </view>
+        <view class="between">
+          <view class="text-right"><view class="strong" style="color: {{item.color}}">{{item.rateText}}</view><view class="small muted">达成率</view></view>
+        </view>
+      </view>
+      <view class="progress-track mt"><view class="progress-value" style="width: {{item.barWidth}}%; background: {{item.color}}"></view></view>
+      <view class="between mt">
+        <view class="small muted">{{item.weakText}} · 差距 {{f.score(item.gap)}} 分</view>
+        <button class="btn btn-soft btn-sm" data-index="{{index}}" bindtap="openScore">更新成绩</button>
+      </view>
+    </view>
+
+    <view class="small muted text-center mt">数据更新于 {{generatedText}} · 当前成绩仅取已生效记录，AI 建议不会自动入账。</view>
+  </block>
+
+  <!-- 成员本周任务 -->
+  <view wx:if="{{selectedLeader}}" class="overlay" bindtap="closeLeader">
+    <view class="modal" catchtap="noop">
+      <view class="modal-head">
+        <view class="flex-1">
+          <view class="h2">{{selectedLeader.displayName}} · 本周任务</view>
+          <view class="small muted mt-sm">专题 {{selectedLeader.topicCount || 0}} 项 · 个人 {{selectedLeader.personalCount || 0}} 项 · 完成率 {{selectedLeader.rateText}} · 被赞 {{selectedLeader.likedCount || 0}} 次</view>
+        </view>
+        <view class="modal-close" bindtap="closeLeader">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view class="stat-grid">
+          <view class="stat"><text class="num">{{selectedLeader.completedCount}} / {{selectedLeader.totalCount}}</text><text class="lbl">本周完成</text></view>
+          <view class="stat"><text class="num">{{selectedLeader.topicCount || 0}}</text><text class="lbl">专题任务</text></view>
+          <view class="stat"><text class="num">{{selectedLeader.personalCount || 0}}</text><text class="lbl">个人任务</text></view>
+          <view class="stat"><text class="num">{{selectedLeader.likedCount || 0}}</text><text class="lbl">被赞</text></view>
+        </view>
+        <view wx:if="{{!selectedLeader.tasks.length}}" class="empty"><view class="empty-title">本周没有任务</view><view>该成员当前没有计入本周统计的任务。</view></view>
+        <view wx:for="{{selectedLeader.tasks}}" wx:key="id" class="task-card mt-sm" data-id="{{item.id}}" bindtap="openTask">
+          <view class="between">
+            <view class="badge {{item.isTopic ? 'badge-warning' : 'badge-blue'}}">{{item.isTopic ? '专题 · ' + (item.topicName || '专题任务') : (item.ownerName || '成员') + '的个人任务'}}</view>
+            <view class="strong">{{item.percent}}%</view>
+          </view>
+          <view class="strong mt-sm">{{item.title}}</view>
+          <view class="small muted mt-sm">{{item.subjectName || '通用'}} · {{item.deadlineText}}</view>
+          <view class="between mt-sm">
+            <view class="badge badge-{{item.tone}}">{{item.statusLabel}}</view>
+            <view class="small muted">查看详情 →</view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="modal-foot"><button class="btn btn-secondary" bindtap="closeLeader">关闭</button></view>
+    </view>
+  </view>
+
+  <!-- 任务详情 -->
+  <view wx:if="{{selectedTask && selectedLeader}}" class="overlay overlay-top" bindtap="closeTask">
+    <view class="modal" catchtap="noop">
+      <view class="modal-head">
+        <view class="flex-1">
+          <view class="h2">任务详情 · {{selectedTask.title}}</view>
+          <view class="small muted mt-sm">{{selectedTask.percent}}%</view>
+        </view>
+        <view class="modal-close" bindtap="closeTask">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view class="row gap wrap">
+          <view class="badge badge-{{selectedTask.tone}}">{{selectedTask.statusLabel}}</view>
+          <view class="badge badge-soft">{{selectedTask.subjectName || '通用任务'}}</view>
+        </view>
+        <view class="progress-track mt"><view class="progress-value" style="width: {{selectedTask.percent}}%"></view></view>
+        <view class="mt">
+          <view class="kv"><text class="k">任务类型</text><text class="v">{{selectedTask.isTopic ? '分配给我的专题任务' : '本人个人任务'}}</text></view>
+          <view class="kv"><text class="k">截止时间</text><text class="v">{{selectedTask.deadlineText}}</text></view>
+          <view class="kv"><text class="k">完成时间</text><text class="v">{{selectedTask.completedText}}</text></view>
+          <view class="kv"><text class="k">当前获赞</text><text class="v">{{selectedTask.completionLikeCount || 0}} 次</text></view>
+        </view>
+        <view class="note-box mt">{{selectedTask.note || '暂无任务说明。'}}</view>
+        <view wx:if="{{canLike}}" class="between mt">
+          <text class="small muted">为 {{selectedLeader.displayName}} 已完成的任务点赞</text>
+          <button class="btn btn-soft btn-sm" bindtap="toggleLike">{{selectedTask.completionLikedByMe ? '已赞' : '点赞'}} · {{selectedTask.completionLikeCount || 0}}</button>
+        </view>
+        <view wx:if="{{canUpdate}}" class="mt">
+          <view class="between"><text class="strong">更新我的进度</text><text class="badge badge-success">{{draftPercent}}%</text></view>
+          <slider class="mt-sm" min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" block-size="20" bindchange="onDraftChange" bindchanging="onDraftChange" />
+          <view class="row gap">
+            <button class="btn btn-ghost btn-sm" data-percent="0" bindtap="setDraft">未开始</button>
+            <button class="btn btn-secondary btn-sm" data-percent="50" bindtap="setDraft">完成中</button>
+            <button class="btn btn-sm" data-percent="100" bindtap="setDraft">已完成</button>
+          </view>
+        </view>
+        <view wx:else class="note-box mt">这是 {{selectedLeader.displayName}} 的任务，进度由本人更新；你可以查看完成情况并为其点赞。</view>
+        <view wx:if="{{taskError}}" class="form-error">{{taskError}}</view>
+      </scroll-view>
+      <view class="modal-foot">
+        <button class="btn btn-secondary" bindtap="closeTask">关闭</button>
+        <button wx:if="{{canUpdate}}" class="btn" loading="{{savingTask}}" bindtap="saveTaskProgress">更新进度</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 系统更新 -->
+  <view wx:if="{{changelog}}" class="overlay" bindtap="dismissChangelog">
+    <view class="modal" catchtap="noop">
+      <view class="modal-head">
+        <view><view class="h2">系统更新</view><view class="small muted mt-sm">{{changelog.unreadCount}} 条新更新，看看这次带来了什么。</view></view>
+        <view class="modal-close" bindtap="dismissChangelog">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view wx:for="{{changelog.unread}}" wx:key="id" class="changelog-item">
+          <view class="small muted">{{item.committedAt}}</view>
+          <view class="strong mt-sm">{{item.title || item.message}}</view>
+          <view wx:for="{{item.details}}" wx:for-item="detail" wx:key="*this" class="small muted">· {{detail}}</view>
+        </view>
+      </scroll-view>
+      <view class="modal-foot"><button class="btn" bindtap="dismissChangelog">知道了</button></view>
+    </view>
+  </view>
+
+  <score-modal show="{{scoreModalShow}}" subject="{{scoreSubject}}" bind:close="closeScore" bind:success="onScoreSuccess" />
+</view>

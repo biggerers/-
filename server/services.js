@@ -2,8 +2,8 @@ import { calculateProgress, totalProgress, weeklyShrink, comparisonMode, scoreRa
 
 export function publicUser(user) {
   if (!user) return null;
-  const { passwordHash, avatarFileName, ...safe } = user;
-  return safe;
+  const { passwordHash, avatarFileName, wechatOpenId, wechatUnionId, ...safe } = user;
+  return { ...safe, wechatBound: Boolean(wechatOpenId) };
 }
 
 export function weekStartTime(date = new Date()) {

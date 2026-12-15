@@ -1,0 +1,127 @@
+const config = require('./config.js');
+const TOKEN_KEY = 'tc_token';
+
+const getToken = () => wx.getStorageSync(TOKEN_KEY) || '';
+const setToken = token => (token ? wx.setStorageSync(TOKEN_KEY, token) : wx.removeStorageSync(TOKEN_KEY));
+let redirecting = false;
+
+function handleUnauthorized(path) {
+  if (redirecting) return;
+  redirecting = true;
+  setToken('');
+  const app = getApp();
+  if (app && app.globalData) { app.globalData.user = null; app.globalData.dashboard = null; }
+  wx.reLaunch({
+    url: '/pages/login/login',
+    complete: () => { setTimeout(() => { redirecting = false; }, 600); }
+  });
+}
+
+function normalizeError(statusCode, payload) {
+  const error = new Error((payload && payload.error && payload.error.message) || '网络请求失败，请稍后重试');
+  error.code = payload && payload.error && payload.error.code;
+  error.status = statusCode;
+  return error;
+}
+
+function request(path, options = {}) {
+  const method = options.method || 'GET';
+  const header = { ...(options.header || {}) };
+  const token = getToken();
+  if (token) header.Authorization = `Bearer ${token}`;
+  if (method !== 'GET' && !header['Content-Type']) header['Content-Type'] = 'application/json';
+  return new Promise((resolve, reject) => {
+    wx.request({
+      url: config.baseUrl + path,
+      method,
+      data: options.data,
+      header,
+      timeout: 20000,
+      success(res) {
+        const payload = res.data || {};
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(payload.data);
+          return;
+        }
+        if (res.statusCode === 401 && !options.skipAuthRedirect) {
+          handleUnauthorized(path);
+        }
+        reject(normalizeError(res.statusCode, payload));
+      },
+      fail() {
+        reject(new Error('网络请求失败，请检查网络连接'));
+      }
+    });
+  });
+}
+
+function uploadFile(path, options = {}) {
+  const token = getToken();
+  const header = { ...(options.header || {}) };
+  if (token) header.Authorization = `Bearer ${token}`;
+  return new Promise((resolve, reject) => {
+    wx.uploadFile({
+      url: config.baseUrl + path,
+      filePath: options.filePath,
+      name: options.name || 'file',
+      formData: options.formData || {},
+      header,
+      timeout: 60000,
+      success(res) {
+        let payload = {};
+        try { payload = typeof res.data === 'string' ? JSON.parse(res.data) : (res.data || {}); } catch (error) { payload = {}; }
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(payload.data);
+          return;
+        }
+        if (res.statusCode === 401) handleUnauthorized(path);
+        reject(normalizeError(res.statusCode, payload));
+      },
+      fail() {
+        reject(new Error('文件上传失败，请稍后重试'));
+      }
+    });
+  });
+}
+
+function absoluteUrl(url) {
+  if (!url) return '';
+  if (/^https?:\/\//.test(url)) return url;
+  if (/^wxfile:\/\//.test(url) || /^https:\/\/tmp/.test(url)) return url;
+  return config.baseUrl + url;
+}
+
+function downloadFile(path) {
+  const token = getToken();
+  return new Promise((resolve, reject) => {
+    wx.downloadFile({
+      url: /^https?:\/\//.test(path) ? path : config.baseUrl + path,
+      header: token ? { Authorization: `Bearer ${token}` } : {},
+      timeout: 30000,
+      success(res) {
+        if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.tempFilePath);
+        else reject(new Error('图片加载失败'));
+      },
+      fail() { reject(new Error('图片加载失败')); }
+    });
+  });
+}
+
+function chooseWechatCode() {
+  if (config.wechatMock) {
+    let id = wx.getStorageSync('tc_dev_wechat_id');
+    if (!id) {
+      id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+      wx.setStorageSync('tc_dev_wechat_id', id);
+    }
+    return Promise.resolve(`dev:${id}`);
+  }
+  return new Promise((resolve, reject) => {
+    wx.login({
+      success(res) { if (res.code) resolve(res.code); else reject(new Error('获取微信登录凭证失败')); },
+      fail() { reject(new Error('微信登录失败，请稍后重试')); }
+    });
+  });
+}
+
+module.exports = { request, uploadFile, downloadFile, absoluteUrl, getToken, setToken, chooseWechatCode, config };

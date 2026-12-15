@@ -1,0 +1,7 @@
+{
+  "appid": "touristappid",
+  "projectname": "tongchuang-credit-miniprogram",
+  "compileType": "miniprogram",
+  "libVersion": "3.0.0",
+  "setting": { "es6": true, "postcss": true, "minified": true }
+}
