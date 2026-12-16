@@ -122,9 +122,10 @@ Docker 默认访问 `http://localhost:3005`（宿主机 3005 映射容器 3000�
 ### 配置
 
 1. `miniprogram/utils/config.js`：
-   - 本地预览：`baseUrl: 'http://localhost:3000'`，`wechatMock: true`（用本机持久化的开发微信标识模拟 `wx.login`，无需真实 AppID 即可跑通绑定流程）。
-   - 正式发布：改为线上 HTTPS 域名，并在微信公众平台配置 request/uploadFile/downloadFile 合法域名；填入真实小程序 AppID 后将 `wechatMock` 设为 `false`，改用 `wx.login` 换取 code。
-2. 服务端环境变量：
+   - 当前线上配置：`baseUrl: 'https://quna.online:3000'`，`wechatMock: false`。微信公众平台「开发管理 → 开发设置 → 服务器域名」的 request、uploadFile、downloadFile 合法域名均需配置为 `https://quna.online:3000`。
+   - 本地预览：可临时改回 `baseUrl: 'http://localhost:3000'`、`wechatMock: true` 使用本机后端模拟登录。
+2. 服务端 HTTPS：根目录 `Caddyfile` 由 `docker-compose.yml` 中的 `caddy` 服务加载，自动申请并续期 `quna.online` 证书，将 `https://quna.online:3000` 反向代理到应用容器；80 端口保留 HTTP 访问并用于 ACME 验证。
+3. 服务端环境变量：
    - `WECHAT_MINI_APPID`（或 `WECHAT_APPID`）
    - `WECHAT_MINI_SECRET`（或 `WECHAT_SECRET`）
    - 未配置且 `NODE_ENV=production` 时，`/api/auth/wechat/login` 会返回 `WECHAT_NOT_CONFIGURED`；本地/测试环境仅接受 `dev:<标识>` 形式的模拟 code。

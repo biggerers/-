@@ -1,7 +1,6 @@
 // 小程序接口地址与微信登录配置。
-// 预览/本地开发默认指向本机后端；正式发布前改为已在小程序后台配置的 HTTPS 合法域名，
-// 并在服务端配置 WECHAT_MINI_APPID / WECHAT_MINI_SECRET 后将 wechatMock 改为 false。
+// 线上环境通过 HTTPS 域名访问后端并使用真实微信登录。
 module.exports = {
-  baseUrl: 'http://localhost:3000',
-  wechatMock: true
+  baseUrl: 'https://quna.online:3000',
+  wechatMock: false
 };

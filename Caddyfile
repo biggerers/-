@@ -1,0 +1,9 @@
+quna.online:3000 {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+:80 {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

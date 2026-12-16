@@ -10,6 +10,23 @@ services:
     volumes:
       - ./data:/app/data
     container_name: tongchuang-credit
-    ports:
-      - "80:3000"
+    expose:
+      - "3000"
     restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    container_name: tongchuang-caddy
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "10.1.0.12:3000:3000"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
