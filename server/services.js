@@ -600,10 +600,21 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
       };
     })
     .sort((a, b) => Number(a.isPersonal) - Number(b.isPersonal) || a.createdAt.localeCompare(b.createdAt));
-  const selected = projects.find(item => item.id === requestedProjectId) || projects[0] || null;
   const analysisUserId = user.role === 'ADMIN' ? (targetUserId || null) : user.id;
   const visibleProjectIds = new Set(projects.map(item => item.id));
   const allRecords = (data.sportRecords || []).filter(item => visibleProjectIds.has(item.projectId));
+  const latestUpdatedProjectId = (() => {
+    const rows = allRecords.filter(item => !analysisUserId || item.userId === analysisUserId);
+    const latest = rows.slice().sort((a, b) => {
+      const stampDiff = (b.updatedAt || b.createdAt || b.occurredAt || '').localeCompare(a.updatedAt || a.createdAt || a.occurredAt || '');
+      if (stampDiff) return stampDiff;
+      return (b.occurredAt || '').localeCompare(a.occurredAt || '') || (b.createdAt || '').localeCompare(a.createdAt || '');
+    })[0];
+    return latest?.projectId || null;
+  })();
+  const selected = (requestedProjectId && projects.find(item => item.id === requestedProjectId))
+    || (latestUpdatedProjectId && projects.find(item => item.id === latestUpdatedProjectId))
+    || projects[0] || null;
   const decorate = record => {
     const project = projects.find(item => item.id === record.projectId);
     const competition = (data.sportCompetitions || []).find(item => item.id === record.competitionId);

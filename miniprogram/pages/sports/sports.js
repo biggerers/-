@@ -51,7 +51,8 @@ Page({
       const data = await request(`/api/sports/overview${query}`);
       const projects = data.projects || [];
       if (!this.data.projectId && projects.length) {
-        this.setData({ projectId: projects[0].id });
+        const defaultProjectId = (data.analysis && data.analysis.project && data.analysis.project.id) || projects[0].id;
+        this.setData({ projectId: defaultProjectId });
         return this.load();
       }
       this.applyData(data);
@@ -141,6 +142,7 @@ Page({
       projects, recordOptions,
       recordProjectIndex: Math.max(0, recordOptions.findIndex(item => item.id === currentProjectId)),
       projectPills: projects.map(item => ({ ...item, label: `${item.name}${item.isPersonal ? '（个人）' : ''}` })),
+      projectIndex: Math.max(0, projects.findIndex(item => item.id === projectId)),
       projectId, project, projectName: project ? project.name : '暂无项目',
       analysis: {
         ...analysis,
@@ -162,6 +164,13 @@ Page({
     const id = event.currentTarget.dataset.id;
     if (id === this.data.projectId) return;
     this.setData({ projectId: id });
+    this.load();
+  },
+  onTrendProjectChange(event) {
+    const index = Number(event.detail.value);
+    const item = this.data.projects[index];
+    if (!item || item.id === this.data.projectId) return;
+    this.setData({ projectId: item.id });
     this.load();
   },
   refresh() { this.setData({ loading: true }); this.load(); },

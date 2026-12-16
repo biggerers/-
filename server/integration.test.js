@@ -1056,3 +1056,43 @@ test('体育成绩二次编辑：本人可修改，越权与比赛成绩不可�
   assert.equal(audits[0].before.value, 100);
   assert.equal(audits[0].after.value, 120);
 });
+
+test('体育项目趋势：默认展示最近更新记录的项目，可切换其他项目', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+
+  const firstProject = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '趋势项目A', unit: '次', higherIsBetter: true } });
+  assert.equal(firstProject.status, 201, JSON.stringify(firstProject.body));
+  const secondProject = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '趋势项目B', unit: '次', higherIsBetter: true } });
+  assert.equal(secondProject.status, 201, JSON.stringify(secondProject.body));
+  const projectA = firstProject.body.data.id;
+  const projectB = secondProject.body.data.id;
+
+  const recordAResult = await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId: projectA, value: 10, occurredAt: '2026-12-01', note: 'A 记录' } });
+  assert.equal(recordAResult.status, 201, JSON.stringify(recordAResult.body));
+  const recordBResult = await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId: projectB, value: 20, occurredAt: '2026-12-02', note: 'B 记录' } });
+  assert.equal(recordBResult.status, 201, JSON.stringify(recordBResult.body));
+
+  for (const item of app.locals.store.data.sportRecords) {
+    if (item.id === recordAResult.body.data.id) item.createdAt = new Date(Date.now() - 2000).toISOString();
+    if (item.id === recordBResult.body.data.id) item.createdAt = new Date(Date.now() - 1000).toISOString();
+  }
+  const defaultOverview = await request(base, '/api/sports/overview', { token: student });
+  assert.equal(defaultOverview.status, 200, JSON.stringify(defaultOverview.body));
+  assert.equal(defaultOverview.body.data.analysis.project.id, projectB);
+  assert.equal(defaultOverview.body.data.analysis.project.name, '趋势项目B');
+  assert.deepEqual(defaultOverview.body.data.analysis.records.map(item => item.value), [20]);
+
+  const edited = await request(base, `/api/sports/records/${recordAResult.body.data.id}`, { token: student, method: 'PUT', body: { projectId: projectA, value: 12, occurredAt: '2026-12-01', note: 'A 更正' } });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  const afterEdit = await request(base, '/api/sports/overview', { token: student });
+  assert.equal(afterEdit.status, 200, JSON.stringify(afterEdit.body));
+  assert.equal(afterEdit.body.data.analysis.project.id, projectA);
+  assert.deepEqual(afterEdit.body.data.analysis.records.map(item => item.value), [12]);
+
+  const explicit = await request(base, `/api/sports/overview?projectId=${projectB}`, { token: student });
+  assert.equal(explicit.status, 200, JSON.stringify(explicit.body));
+  assert.equal(explicit.body.data.analysis.project.id, projectB);
+  assert.deepEqual(explicit.body.data.analysis.records.map(item => item.value), [20]);
+});

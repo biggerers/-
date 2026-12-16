@@ -100,7 +100,12 @@
         </view>
       </view>
 
-      <view class="section-head"><view><view class="h2">项目趋势</view><view class="small muted mt-sm">{{projectName}} · 最近 10 次个人成绩变化</view></view></view>
+      <view class="section-head">
+        <view><view class="h2">项目趋势</view><view class="small muted mt-sm">{{projectName}} · 最近 10 次个人成绩变化</view></view>
+        <picker wx:if="{{projectPills.length > 1}}" range="{{projectPills}}" range-key="label" value="{{projectIndex}}" bindchange="onTrendProjectChange">
+          <view class="pill active">{{projectPills[projectIndex] ? projectPills[projectIndex].label : '选择项目'}} ▾</view>
+        </picker>
+      </view>
       <view class="card">
         <view class="stat-grid">
           <view class="stat"><text class="num">{{analysis.lastText}}</text><text class="lbl">最近成绩</text></view>

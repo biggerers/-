@@ -73,10 +73,11 @@ export function SportsPage({ bootstrap, notify }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (data?.projects?.length) {
-      if (!projectId) setProjectId(data.projects[0].id);
-      if (!recordForm.projectId) setRecordForm(current => ({ ...current, projectId: data.projects[0].id }));
+      const defaultProjectId = data.analysis?.project?.id || data.projects[0].id;
+      if (!projectId) setProjectId(defaultProjectId);
+      if (!recordForm.projectId) setRecordForm(current => ({ ...current, projectId: defaultProjectId }));
     }
-  }, [data?.projects, projectId, recordForm.projectId]);
+  }, [data?.projects, data?.analysis?.project?.id, projectId, recordForm.projectId]);
 
   const loadRefreshRecords = useCallback(async person => {
     if (!person) return;
@@ -268,7 +269,7 @@ export function SportsPage({ bootstrap, notify }) {
         }) : <EmptyState icon={Users} title="本月还没有新记录" description="你和伙伴记录成绩后，会自动按人分组汇总在这里。" />}
       </section>
 
-      <SectionHeader title="项目趋势" description={`${project?.name || '暂无项目'} · 最近 10 次个人成绩变化`} />
+      <SectionHeader title="项目趋势" description={`${project?.name || '暂无项目'} · 最近 10 次个人成绩变化`} action={(data?.projects?.length || 0) > 1 ? <select aria-label="选择趋势项目" value={project?.id || ''} onChange={event => setProjectId(event.target.value)} style={{ minWidth: 150, height: 36, borderRadius: 9, border: '1px solid #dce6ea', background: '#fff', color: '#3c5465', padding: '0 10px', fontSize: 12 }}>{(data?.projects || []).map(item => <option key={item.id} value={item.id}>{item.name}{item.isPersonal ? '（个人）' : ''}</option>)}</select> : null} />
       <section className="card sport-trend-panel">
         <div className="sport-trend-metrics">
           <div><span>最近成绩</span><strong>{valueLabel(analysis?.last, project?.unit)}</strong></div>
