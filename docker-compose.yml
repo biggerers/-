@@ -5,6 +5,8 @@ services:
       PORT: 3000
       NODE_ENV: production
       PDF_FONT: /usr/share/fonts/noto/NotoSansCJK-Regular.ttc
+      WECHAT_MINI_APPID: wxd72f963713361b8c
+      WECHAT_MINI_SECRET: ${WECHAT_MINI_SECRET:-}
     volumes:
       - ./data:/app/data
     container_name: tongchuang-credit
