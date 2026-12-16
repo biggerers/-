@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, Heart, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Plus, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Target, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, Heart, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Pencil, Plus, RefreshCw, RotateCcw, Save, Send, ShieldCheck, Sparkles, Target, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, downloadFile, getToken } from '../api.js';
 import { cn, compressImage, date, difficultyName, endOfDayIso, percent, score, sourceName, statusName, today } from '../utils.js';
 import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Field, InlineLink, MetricCard, Modal, PageLoading, PlanImage, ProgressBar, SectionHeader, StatusBadge, SubjectIcon } from '../components/UI.jsx';
@@ -21,6 +21,13 @@ const addDays = (dateText, days) => {
   return shifted.toISOString().slice(0, 10);
 };
 const shortDate = dateText => dateText.slice(5).replace('-', '/');
+const localDateInput = value => {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  const pad = number => String(number).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}`;
+};
 
 export function ScoreRequestModal({ subject, onClose, onSuccess }) {
   const [form, setForm] = useState({ subItemScores: Object.fromEntries((subject.subItems || []).map(item => [item.id, item.current ?? ''])), occurredAt: today(), note: '' });
@@ -496,6 +503,12 @@ export function TaskPage({ bootstrap, notify }) {
   const [pDeadline, setPDeadline] = useState(thisSaturday());
   const [pFileCount, setPFileCount] = useState(0);
   const [publishing, setPublishing] = useState(false);
+  const [editTask, setEditTask] = useState(null);
+  const [eSubject, setESubject] = useState('');
+  const [eNote, setENote] = useState('');
+  const [eDeadline, setEDeadline] = useState('');
+  const [eFileCount, setEFileCount] = useState(0);
+  const [eSaving, setESaving] = useState(false);
   const load = useCallback(async () => {
     try {
       const [taskList, topicList] = await Promise.all([api('/api/tasks'), api('/api/topics')]);
@@ -585,6 +598,45 @@ export function TaskPage({ bootstrap, notify }) {
     if (!window.confirm('确定删除这个任务吗？进度记录会一并删除。')) return;
     try { await api(`/api/tasks/${task.id}`, { method: 'DELETE' }); setDetailId(null); await load(); notify('任务已删除'); }
     catch (err) { notify(err.message, 'error'); }
+  };
+  const openEditTask = task => {
+    setDetailId(null);
+    setEditTask(task);
+    setESubject(task.subjectId || task.subject?.id || '');
+    setENote(task.note || '');
+    setEDeadline(localDateInput(task.deadline));
+    setEFileCount(0);
+  };
+  const closeEditTask = () => { setEditTask(null); setEFileCount(0); };
+  const removeEditFile = async index => {
+    if (!editTask) return;
+    try {
+      const updated = await api(`/api/tasks/${editTask.id}/files/${index}`, { method: 'DELETE' });
+      setEditTask(updated);
+      setTasks(current => (current || []).map(item => item.id === updated.id ? updated : item));
+      notify('任务图片已移除');
+    } catch (err) { notify(err.message, 'error'); }
+  };
+  const saveEditTask = async event => {
+    event.preventDefault();
+    if (!editTask) return;
+    if (!eNote.trim()) { notify('请填写任务说明', 'error'); return; }
+    const existingCount = editTask.files?.length || 0;
+    const input = document.getElementById('personal-task-edit-file-input');
+    const files = Array.from(input?.files || []).slice(0, Math.max(0, 4 - existingCount));
+    setESaving(true);
+    try {
+      await api(`/api/tasks/${editTask.id}`, { method: 'PUT', body: { subjectId: eSubject, note: eNote, deadline: eDeadline ? endOfDayIso(eDeadline) : '' } });
+      for (const file of files) {
+        const body = new FormData();
+        body.append('file', file);
+        await api(`/api/tasks/${editTask.id}/files`, { method: 'POST', body });
+      }
+      closeEditTask();
+      await load();
+      notify('个人任务已更新');
+    } catch (err) { notify(err.message, 'error'); }
+    finally { setESaving(false); }
   };
   const toggleLike = async task => {
     try {
@@ -676,12 +728,32 @@ export function TaskPage({ bootstrap, notify }) {
           {taskTable(group.tasks)}
         </div>)}
       </section>
-      {detailTask && <Modal title={`任务详情 · ${detailTask.subject?.name || '通用'}`} description={detailTask.deadline ? `${date(detailTask.deadline)}${new Date(detailTask.deadline) < nowTs ? ' · 已截止' : ` · ${remainingLabel(detailTask.deadline)}`}` : '未设截止时间'} onClose={() => setDetailId(null)} footer={<><Button variant="ghost" onClick={() => setDetailId(null)}>关闭</Button>{detailTask.kind === 'PERSONAL' && detailTask.ownerId === me.id && <Button tone="danger" variant="ghost" icon={Trash2} onClick={() => deleteTask(detailTask)}>删除任务</Button>}</>}>
+      {detailTask && <Modal title={`任务详情 · ${detailTask.subject?.name || '通用'}`} description={detailTask.deadline ? `${date(detailTask.deadline)}${new Date(detailTask.deadline) < nowTs ? ' · 已截止' : ` · ${remainingLabel(detailTask.deadline)}`}` : '未设截止时间'} onClose={() => setDetailId(null)} footer={<><Button variant="ghost" onClick={() => setDetailId(null)}>关闭</Button>{detailTask.kind === 'PERSONAL' && detailTask.ownerId === me.id && <><Button variant="secondary" icon={Pencil} onClick={() => openEditTask(detailTask)}>编辑任务</Button><Button tone="danger" variant="ghost" icon={Trash2} onClick={() => deleteTask(detailTask)}>删除任务</Button></>}</>}>
         <div className="plan-images">{(detailTask.files || []).map((file, index) => <TaskImage key={file.storedName} taskId={detailTask.id} index={index} />)}</div>
         {detailTask.note && <p className="plan-note">{detailTask.note}</p>}
         <div className="task-detail-like"><span>给同伴的任务打气</span>{likeButton(detailTask)}</div>
         {(detailTask.kind !== 'PERSONAL' || detailTask.ownerId === me.id) && progressEditor(detailTask)}
         <div className="task-peers">{peerChips(detailTask)}</div>
+      </Modal>}
+      {editTask && <Modal title="编辑个人任务" description="修改任务说明、科目、截止日期或图片，保存后同伴看到的内容会同步更新。" onClose={closeEditTask} footer={<><Button variant="ghost" onClick={closeEditTask}>取消</Button><Button type="submit" form="personal-task-edit-form" icon={Save} loading={eSaving}>保存修改</Button></>}>
+        <form id="personal-task-edit-form" className="form-grid" onSubmit={saveEditTask}>
+          <Field label="科目（可选）"><select value={eSubject} onChange={e => setESubject(e.target.value)}>
+            <option value="">通用任务</option>
+            {subjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></Field>
+          <Field label="任务说明" required><textarea rows="2" value={eNote} onChange={e => setENote(e.target.value)} placeholder="例如：每天背 20 个单词，本周完成 140 个。" /></Field>
+          <Field label="截止日期" hint="留空表示不设截止时间"><input type="date" value={eDeadline} onChange={e => setEDeadline(e.target.value)} /></Field>
+          {!!(editTask.files?.length) && <div>
+            <span className="field-label">已有图片（可移除）</span>
+            <div className="plan-images">
+              {editTask.files.map((file, index) => <div key={file.storedName} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <TaskImage taskId={editTask.id} index={index} />
+                <Button type="button" size="sm" variant="ghost" tone="danger" icon={Trash2} onClick={() => removeEditFile(index)}>移除</Button>
+              </div>)}
+            </div>
+          </div>}
+          {(editTask.files?.length || 0) < 4 && <label className="plan-file-input"><input id="personal-task-edit-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => setEFileCount(Array.from(e.target.files || []).length)} /><span>{eFileCount ? `已选择 ${eFileCount} 张（最多还可加 ${4 - (editTask.files?.length || 0)} 张）` : `追加图片（可选，最多还可加 ${4 - (editTask.files?.length || 0)} 张）`}</span></label>}
+        </form>
       </Modal>}
     </>}
   </div>;

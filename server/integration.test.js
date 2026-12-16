@@ -926,3 +926,133 @@ test('小程序微信登录与账号绑定：自动登录、绑定校验与解�
   assert.equal(loginAgain.status, 200, JSON.stringify(loginAgain.body));
   assert.equal(loginAgain.body.data.bound, true);
 });
+
+test('任务二次编辑：学生可编辑本人个人任务，越权与管理员权限保持', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const personalBody = new FormData();
+  personalBody.append('note', '原始个人任务说明');
+  personalBody.append('deadline', new Date(Date.now() + 7 * 86400000).toISOString());
+  personalBody.append('subjectId', 'sub_math');
+  const personal = await request(base, '/api/tasks', { token: student, method: 'POST', body: personalBody });
+  assert.equal(personal.status, 201, JSON.stringify(personal.body));
+  const taskId = personal.body.data.id;
+
+  const peerBody = new FormData();
+  peerBody.append('note', '同伴的个人任务');
+  peerBody.append('deadline', new Date(Date.now() + 7 * 86400000).toISOString());
+  const peerTask = await request(base, '/api/tasks', { token: peer, method: 'POST', body: peerBody });
+  assert.equal(peerTask.status, 201, JSON.stringify(peerTask.body));
+
+  const adminBody = new FormData();
+  adminBody.append('note', '管理员公共任务');
+  adminBody.append('deadline', new Date(Date.now() + 7 * 86400000).toISOString());
+  const adminTask = await request(base, '/api/tasks', { token: admin, method: 'POST', body: adminBody });
+  assert.equal(adminTask.status, 201, JSON.stringify(adminTask.body));
+
+  const forbiddenPeer = await request(base, `/api/tasks/${taskId}`, { token: peer, method: 'PUT', body: { note: '同伴篡改' } });
+  assert.equal(forbiddenPeer.status, 403);
+  const forbiddenOtherPersonal = await request(base, `/api/tasks/${peerTask.body.data.id}`, { token: student, method: 'PUT', body: { note: '篡改他人任务' } });
+  assert.equal(forbiddenOtherPersonal.status, 403);
+  const forbiddenPublic = await request(base, `/api/tasks/${adminTask.body.data.id}`, { token: student, method: 'PUT', body: { note: '篡改公共任务' } });
+  assert.equal(forbiddenPublic.status, 403);
+
+  const newDeadline = new Date(Date.now() + 9 * 86400000).toISOString();
+  const updated = await request(base, `/api/tasks/${taskId}`, { token: student, method: 'PUT', body: { note: '更正后的个人任务说明', deadline: newDeadline, subjectId: '', recipients: ['user_zhang'] } });
+  assert.equal(updated.status, 200, JSON.stringify(updated.body));
+  assert.equal(updated.body.data.note, '更正后的个人任务说明');
+  assert.equal(updated.body.data.deadline, newDeadline);
+  assert.equal(updated.body.data.subject, null);
+  assert.equal(updated.body.data.subjectId, null);
+  assert.deepEqual(updated.body.data.recipients, ['user_wang']);
+
+  const invalidSubject = await request(base, `/api/tasks/${taskId}`, { token: student, method: 'PUT', body: { subjectId: 'sub_unknown' } });
+  assert.equal(invalidSubject.status, 400);
+  const emptyNote = await request(base, `/api/tasks/${taskId}`, { token: student, method: 'PUT', body: { note: '   ' } });
+  assert.equal(emptyNote.status, 400);
+
+  const addForm = new FormData();
+  addForm.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'task.png');
+  const addedFile = await request(base, `/api/tasks/${taskId}/files`, { token: student, method: 'POST', body: addForm });
+  assert.equal(addedFile.status, 201, JSON.stringify(addedFile.body));
+  assert.equal(addedFile.body.data.files.length, 1);
+  const forbiddenRemoveFile = await request(base, `/api/tasks/${taskId}/files/0`, { token: peer, method: 'DELETE' });
+  assert.equal(forbiddenRemoveFile.status, 403);
+  const removedFile = await request(base, `/api/tasks/${taskId}/files/0`, { token: student, method: 'DELETE' });
+  assert.equal(removedFile.status, 200, JSON.stringify(removedFile.body));
+  assert.equal(removedFile.body.data.files.length, 0);
+
+  const adminEdit = await request(base, `/api/tasks/${peerTask.body.data.id}`, { token: admin, method: 'PUT', body: { note: '管理员修订同伴任务', recipients: ['user_wang'] } });
+  assert.equal(adminEdit.status, 200, JSON.stringify(adminEdit.body));
+  assert.equal(adminEdit.body.data.note, '管理员修订同伴任务');
+  assert.deepEqual(adminEdit.body.data.recipients, ['user_wang']);
+
+  const audits = app.locals.store.data.auditLogs.filter(item => item.action === 'TASK_UPDATED' && item.entityId === taskId);
+  assert.equal(audits.length, 1);
+  assert.ok(app.locals.store.data.auditLogs.some(item => item.action === 'TASK_FILE_REMOVED' && item.entityId === taskId));
+});
+
+test('体育成绩二次编辑：本人可修改，越权与比赛成绩不可改', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const project = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '可编辑跳绳', unit: '次', higherIsBetter: true } });
+  assert.equal(project.status, 201, JSON.stringify(project.body));
+  const projectId = project.body.data.id;
+  const secondProject = await request(base, '/api/sports/projects', { token: admin, method: 'POST', body: { name: '可编辑跑步', unit: '秒', higherIsBetter: false } });
+  assert.equal(secondProject.status, 201, JSON.stringify(secondProject.body));
+  const secondProjectId = secondProject.body.data.id;
+
+  const original = await request(base, '/api/sports/records', { token: student, method: 'POST', body: { projectId, value: 100, occurredAt: '2026-12-01', note: '原始备注' } });
+  assert.equal(original.status, 201, JSON.stringify(original.body));
+  const recordId = original.body.data.id;
+  const peerRecord = await request(base, '/api/sports/records', { token: peer, method: 'POST', body: { projectId, value: 150, occurredAt: '2026-12-02' } });
+  assert.equal(peerRecord.status, 201, JSON.stringify(peerRecord.body));
+
+  const forbiddenByPeer = await request(base, `/api/sports/records/${recordId}`, { token: peer, method: 'PUT', body: { projectId, value: 999, occurredAt: '2026-12-03', note: '越权' } });
+  assert.equal(forbiddenByPeer.status, 403);
+  const forbiddenOther = await request(base, `/api/sports/records/${peerRecord.body.data.id}`, { token: student, method: 'PUT', body: { projectId, value: 20, occurredAt: '2026-12-03' } });
+  assert.equal(forbiddenOther.status, 403);
+
+  const invalidValue = await request(base, `/api/sports/records/${recordId}`, { token: student, method: 'PUT', body: { projectId, value: 0, occurredAt: '2026-12-03' } });
+  assert.equal(invalidValue.status, 400);
+  const invalidDate = await request(base, `/api/sports/records/${recordId}`, { token: student, method: 'PUT', body: { projectId, value: 120, occurredAt: '2026/12/03' } });
+  assert.equal(invalidDate.status, 400);
+
+  const updated = await request(base, `/api/sports/records/${recordId}`, { token: student, method: 'PUT', body: { projectId: secondProjectId, value: 120, occurredAt: '2026-12-05', note: '更正后的成绩' } });
+  assert.equal(updated.status, 200, JSON.stringify(updated.body));
+  assert.equal(updated.body.data.projectId, secondProjectId);
+  assert.equal(updated.body.data.value, 120);
+  assert.equal(updated.body.data.occurredAt, '2026-12-05');
+  assert.equal(updated.body.data.note, '更正后的成绩');
+  assert.equal(updated.body.data.source, 'SELF');
+  assert.equal(updated.body.data.createdAt, original.body.data.createdAt);
+  assert.ok(updated.body.data.updatedAt);
+
+  const overview = await request(base, `/api/sports/overview?projectId=${secondProjectId}`, { token: student });
+  assert.equal(overview.status, 200, JSON.stringify(overview.body));
+  assert.deepEqual(overview.body.data.analysis.records.map(item => item.value), [120]);
+  assert.equal(overview.body.data.analysis.last, 120);
+  assert.equal(overview.body.data.analysis.best, 120);
+  assert.equal(overview.body.data.records.find(item => item.id === recordId).note, '更正后的成绩');
+
+  const competition = await request(base, '/api/sports/competitions', { token: admin, method: 'POST', body: { name: '编辑测试赛', projectId, occurredAt: '2026-12-06' } });
+  assert.equal(competition.status, 201, JSON.stringify(competition.body));
+  const results = await request(base, `/api/sports/competitions/${competition.body.data.id}/results`, { token: admin, method: 'POST', body: { results: [{ userId: 'user_wang', value: 140 }] } });
+  assert.equal(results.status, 200, JSON.stringify(results.body));
+  const competitionRecord = app.locals.store.data.sportRecords.find(item => item.competitionId === competition.body.data.id && item.userId === 'user_wang');
+  assert.ok(competitionRecord);
+  const forbiddenCompetition = await request(base, `/api/sports/records/${competitionRecord.id}`, { token: student, method: 'PUT', body: { projectId, value: 200, occurredAt: '2026-12-06' } });
+  assert.equal(forbiddenCompetition.status, 403);
+
+  const audits = app.locals.store.data.auditLogs.filter(item => item.action === 'SPORT_RECORD_UPDATED' && item.entityId === secondProjectId);
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].before.projectId, projectId);
+  assert.equal(audits[0].before.value, 100);
+  assert.equal(audits[0].after.value, 120);
+});

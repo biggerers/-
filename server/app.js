@@ -859,6 +859,33 @@ export async function createApp(options = {}) {
     });
     send(res, store.data.sportRecords.find(item => item.id === id), 201);
   }));
+  app.put('/api/sports/records/:id', auth, asyncRoute(async (req, res) => {
+    const existing = (store.data.sportRecords || []).find(item => item.id === req.params.id);
+    if (!existing) fail(404, '成绩记录不存在', 'NOT_FOUND');
+    if (existing.userId !== req.user.id) fail(403, '只能编辑自己提交的体育成绩', 'FORBIDDEN');
+    if (existing.source !== 'SELF' || existing.competitionId) fail(403, '比赛成绩由管理员录入，不能自行修改', 'FORBIDDEN');
+    const projectId = text(req.body.projectId, 40) || existing.projectId;
+    const project = (store.data.sportProjects || []).find(item => item.id === projectId);
+    if (!project || !sportProjectVisibleTo(project, req.user)) fail(404, '体育项目不存在或无权记录', 'NOT_FOUND');
+    const value = Number(req.body.value);
+    if (!Number.isFinite(value) || value <= 0 || value > 100000) fail(400, '成绩需为大于 0 的数字', 'INVALID_VALUE');
+    const occurredAt = text(req.body.occurredAt, 10) || existing.occurredAt;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredAt)) fail(400, '日期格式无效', 'INVALID_DATE');
+    const note = 'note' in req.body ? text(req.body.note, 200) : (existing.note || '');
+    let updated = null;
+    await store.transaction(data => {
+      const record = data.sportRecords.find(item => item.id === existing.id);
+      const before = { projectId: record.projectId, value: record.value, occurredAt: record.occurredAt, note: record.note || '' };
+      record.projectId = project.id;
+      record.value = round1(value);
+      record.occurredAt = occurredAt;
+      record.note = note;
+      record.updatedAt = now();
+      updated = { ...record };
+      addAudit(data, req.user.id, 'SPORT_RECORD_UPDATED', 'SPORT_PROJECT', project.id, `修改 ${project.name} 成绩 ${round1(value)}${project.unit || ''}`, before, { projectId: project.id, value: round1(value), occurredAt, note });
+    });
+    send(res, updated);
+  }));
   app.post('/api/sports/competitions', auth, adminOnly, asyncRoute(async (req, res) => {
     const name = text(req.body.name, 60);
     if (!name) fail(400, '请填写比赛名称', 'MISSING_NAME');
@@ -988,9 +1015,12 @@ export async function createApp(options = {}) {
     });
     send(res, taskSummary(store.data.tasks.find(item => item.id === id), req.user.id), 201);
   }));
-  app.put('/api/tasks/:id', auth, adminOnly, asyncRoute(async (req, res) => {
+  app.put('/api/tasks/:id', auth, asyncRoute(async (req, res) => {
     const task = store.data.tasks.find(item => item.id === req.params.id);
     if (!task) fail(404, '任务不存在', 'NOT_FOUND');
+    const isAdmin = req.user.role === 'ADMIN';
+    const isOwnerPersonal = task.kind === 'PERSONAL' && task.ownerId === req.user.id;
+    if (!isAdmin && !isOwnerPersonal) fail(403, '无权编辑该任务', 'FORBIDDEN');
     let deadline = task.deadline;
     if ('deadline' in req.body) {
       const raw = text(req.body.deadline, 30);
@@ -999,17 +1029,45 @@ export async function createApp(options = {}) {
         if (!parsed || Number.isNaN(parsed.getTime())) fail(400, '截止时间无效', 'INVALID_DEADLINE');
         deadline = parsed.toISOString();
       } else deadline = null;
-      if (!deadline && !task.topicId) fail(400, '公共任务需要截止时间（专题任务可不设）', 'INVALID_DEADLINE');
+      if (!isOwnerPersonal && !deadline && !task.topicId) fail(400, '公共任务需要截止时间（专题任务可不设）', 'INVALID_DEADLINE');
     }
     let recipients = task.recipients || [];
-    if (Array.isArray(req.body.recipients)) recipients = req.body.recipients.filter(id => store.data.users.some(user => user.id === id && user.role === 'STUDENT'));
-    const before = { deadline: task.deadline, note: task.note, recipients: task.recipients };
+    if (isAdmin && Array.isArray(req.body.recipients)) recipients = req.body.recipients.filter(id => store.data.users.some(user => user.id === id && user.role === 'STUDENT'));
+    let subjectId = task.subjectId || null;
+    let subject = subjectId ? store.data.subjects.find(item => item.id === subjectId) : null;
+    if ('subjectId' in req.body) {
+      const rawSubjectId = text(req.body.subjectId, 40);
+      if (rawSubjectId) {
+        subject = store.data.subjects.find(item => item.id === rawSubjectId);
+        if (!subject) fail(400, '请选择有效科目', 'INVALID_SUBJECT');
+        subjectId = subject.id;
+      } else { subject = null; subjectId = null; }
+    }
+    let subItemIds = Array.isArray(task.subItemIds) ? task.subItemIds : [];
+    if ('subjectId' in req.body || 'subItemIds' in req.body) {
+      let requestedSubItemIds = subItemIds;
+      if ('subItemIds' in req.body) {
+        const rawSubItems = req.body.subItemIds;
+        if (Array.isArray(rawSubItems)) requestedSubItemIds = rawSubItems;
+        else {
+          try { requestedSubItemIds = JSON.parse(rawSubItems || '[]'); } catch { requestedSubItemIds = []; }
+        }
+      }
+      subItemIds = subject && Array.isArray(requestedSubItemIds)
+        ? requestedSubItemIds.filter(id => (subject.subItems || []).some(item => item.id === id && item.status === 'ENABLED'))
+        : [];
+    }
+    const note = 'note' in req.body ? text(req.body.note, 300) : task.note;
+    if (isOwnerPersonal && 'note' in req.body && !note) fail(400, '请填写个人任务说明', 'MISSING_NOTE');
+    const before = { deadline: task.deadline, note: task.note, recipients: task.recipients, subjectId: task.subjectId || null, subItemIds: task.subItemIds || [] };
     await store.transaction(data => {
       const target = data.tasks.find(item => item.id === task.id);
       if ('deadline' in req.body) target.deadline = deadline;
-      if (req.body.note !== undefined) target.note = text(req.body.note, 300);
-      if (Array.isArray(req.body.recipients)) target.recipients = recipients;
-      addAudit(data, req.user.id, 'TASK_UPDATED', 'TASK', task.id, '编辑任务', before, { deadline: target.deadline, note: target.note, recipients: target.recipients });
+      if ('note' in req.body) target.note = note;
+      if (isAdmin && Array.isArray(req.body.recipients)) target.recipients = recipients;
+      if ('subjectId' in req.body) target.subjectId = subjectId;
+      if ('subjectId' in req.body || 'subItemIds' in req.body) target.subItemIds = subItemIds;
+      addAudit(data, req.user.id, 'TASK_UPDATED', 'TASK', task.id, isOwnerPersonal && !isAdmin ? '学生编辑本人个人任务' : '编辑任务', before, { deadline: target.deadline, note: target.note, recipients: target.recipients, subjectId: target.subjectId || null, subItemIds: target.subItemIds || [] });
     });
     send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id));
   }));
@@ -1091,6 +1149,24 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'TASK_FILE_ADDED', 'TASK', task.id, '为任务追加图片');
     });
     send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id), 201);
+  }));
+  app.delete('/api/tasks/:id/files/:fileIndex', auth, asyncRoute(async (req, res) => {
+    const task = store.data.tasks.find(item => item.id === req.params.id);
+    if (!task) fail(404, '任务不存在', 'NOT_FOUND');
+    const isOwnerPersonal = task.kind === 'PERSONAL' && task.ownerId === req.user.id;
+    if (!isOwnerPersonal && req.user.role !== 'ADMIN') fail(403, '无权移除该任务图片', 'FORBIDDEN');
+    const index = Number(req.params.fileIndex);
+    if (!Number.isInteger(index) || index < 0 || index >= (task.files || []).length) fail(404, '任务图片不存在', 'NOT_FOUND');
+    let removed = null;
+    await store.transaction(data => {
+      const target = data.tasks.find(item => item.id === task.id);
+      target.files ||= [];
+      removed = target.files.splice(index, 1)[0];
+      target.files.forEach((file, fileIndex) => { file.sort = fileIndex + 1; });
+      addAudit(data, req.user.id, 'TASK_FILE_REMOVED', 'TASK', task.id, '移除任务图片', null, { originalName: removed?.originalName || '', remaining: target.files.length });
+    });
+    if (removed?.storedName) await fsPromises.rm(path.join(store.directory, 'uploads', removed.storedName), { force: true });
+    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id));
   }));
   app.post('/api/tasks/:id/progress', auth, asyncRoute(async (req, res) => {
     const task = store.data.tasks.find(item => item.id === req.params.id);

@@ -128,8 +128,11 @@
               <view class="strong">{{item.valueText}}</view>
             </view>
             <view class="between mt-sm">
-              <view class="small muted">{{item.dateText}} · {{item.note || '—'}}</view>
-              <view class="badge badge-{{item.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{item.sourceText}}</view>
+              <view class="small muted flex-1">{{item.dateText}} · {{item.note || '—'}}</view>
+              <view class="row gap">
+                <view class="badge badge-{{item.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{item.sourceText}}</view>
+                <button wx:if="{{item.editable}}" class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="openEditRecord">编辑</button>
+              </view>
             </view>
           </view>
           <view wx:if="{{historyCount > 3}}" class="text-center mt">
@@ -144,7 +147,7 @@
   <view wx:if="{{showRecord}}" class="overlay" bindtap="closeRecord">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
-        <view><view class="h2">添加新记录</view><view class="small muted mt-sm">选择项目和日期，保存后排名、月度活跃与趋势会同步更新。</view></view>
+        <view><view class="h2">{{editingRecordId ? '编辑成绩记录' : '添加新记录'}}</view><view class="small muted mt-sm">{{editingRecordId ? '修改后保存，排名、刷新与趋势会同步重算。' : '选择项目和日期，保存后排名、月度活跃与趋势会同步更新。'}}</view></view>
         <view class="modal-close" bindtap="closeRecord">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
@@ -171,7 +174,7 @@
       </scroll-view>
       <view class="modal-foot">
         <button class="btn btn-secondary" bindtap="closeRecord">取消</button>
-        <button class="btn" loading="{{saving}}" bindtap="submitRecord">保存记录</button>
+        <button class="btn" loading="{{saving}}" bindtap="submitRecord">{{editingRecordId ? '保存修改' : '保存记录'}}</button>
       </view>
     </view>
   </view>

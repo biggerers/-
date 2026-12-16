@@ -30,6 +30,9 @@ Page({
     taskError: '',
     likeBusy: false,
     showForm: false,
+    editingTaskId: '',
+    editFiles: [],
+    editExistingCount: 0,
     formNote: '',
     formDeadline: '',
     publishImages: [],
@@ -47,7 +50,7 @@ Page({
       const me = app.globalData.user;
       const [tasks, topics] = await Promise.all([request('/api/tasks'), request('/api/topics')]);
       const subjectOptions = [{ id: '', name: '通用任务' }, ...(app.globalData.subjects || []).map(item => ({ id: item.id, name: item.name }))];
-      const deadlineDefault = this.data.formDeadline || thisSaturday();
+      const deadlineDefault = this.data.showForm ? this.data.formDeadline : (this.data.formDeadline || thisSaturday());
       this.setData({
         loading: false, me, subjects: app.globalData.subjects || [], subjectOptions,
         topics, formDeadline: deadlineDefault
@@ -219,19 +222,56 @@ Page({
       }
     });
   },
-  openForm() { this.setData({ showForm: true, formError: '' }); },
-  closeForm() { this.setData({ showForm: false, formError: '' }); },
+  openForm() { this.setData({ showForm: true, formError: '', editingTaskId: '', editFiles: [], editExistingCount: 0, formNote: '', publishImages: [], subjectIndex: 0, formDeadline: thisSaturday() }); },
+  closeForm() { this.setData({ showForm: false, formError: '', editingTaskId: '', editFiles: [], editExistingCount: 0, formNote: '', publishImages: [], subjectIndex: 0, formDeadline: thisSaturday() }); },
+  openEditTask() {
+    const task = this.data.detailTask;
+    if (!task || !task.canDelete) return;
+    const subjectIndex = Math.max(0, this.data.subjectOptions.findIndex(item => item.id === (task.subjectId || '')));
+    const formDeadline = task.deadline ? new Date(new Date(task.deadline).getTime() + 8 * 3600000).toISOString().slice(0, 10) : '';
+    this.setData({
+      detailVisible: false, detailTask: null, showForm: true, editingTaskId: task.id,
+      formNote: task.note || '', subjectIndex, formDeadline, publishImages: [], editFiles: [],
+      editExistingCount: (task.files || []).length, formError: ''
+    });
+    this.loadEditImages(task);
+  },
+  async loadEditImages(task) {
+    const editFiles = [];
+    for (let index = 0; index < (task.files || []).length; index += 1) {
+      try {
+        const src = await downloadFile(`/api/tasks/${task.id}/files/${index}`);
+        editFiles.push({ index, src });
+      } catch (error) { /* 忽略单张加载失败 */ }
+    }
+    if (this.data.editingTaskId === task.id) this.setData({ editFiles, editExistingCount: (task.files || []).length });
+  },
+  async removeEditFile(event) {
+    const index = Number(event.currentTarget.dataset.index);
+    const taskId = this.data.editingTaskId;
+    if (!taskId) return;
+    try {
+      const updated = await request(`/api/tasks/${taskId}/files/${index}`, { method: 'DELETE' });
+      this.setData({ editFiles: [], editExistingCount: (updated.files || []).length });
+      await this.loadEditImages(updated);
+      await this.load();
+      wx.showToast({ title: '图片已移除', icon: 'success' });
+    } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
+  },
   onSubjectChange(event) { this.setData({ subjectIndex: Number(event.detail.value) }); },
   onNoteInput(event) { this.setData({ formNote: event.detail.value }); },
   onDeadlineChange(event) { this.setData({ formDeadline: event.detail.value }); },
   chooseImages() {
+    const existing = this.data.editingTaskId ? this.data.editExistingCount : 0;
+    const remaining = Math.max(0, 4 - existing - this.data.publishImages.length);
+    if (!remaining) { wx.showToast({ title: '最多 4 张图片', icon: 'none' }); return; }
     wx.chooseMedia({
-      count: Math.max(0, 4 - this.data.publishImages.length),
+      count: remaining,
       mediaType: ['image'],
       sizeType: ['compressed'],
       success: res => {
         const paths = res.tempFiles.map(item => item.tempFilePath);
-        this.setData({ publishImages: [...this.data.publishImages, ...paths].slice(0, 4) });
+        this.setData({ publishImages: [...this.data.publishImages, ...paths].slice(0, 4 - existing) });
       }
     });
   },
@@ -241,12 +281,23 @@ Page({
   },
   async publishPersonal() {
     if (this.data.publishing) return;
-    const { subjectOptions, subjectIndex, formNote, formDeadline, publishImages } = this.data;
+    const { subjectOptions, subjectIndex, formNote, formDeadline, publishImages, editingTaskId, editExistingCount } = this.data;
     if (!formNote.trim()) { this.setData({ formError: '请填写任务说明' }); return; }
+    if (editingTaskId && editExistingCount + publishImages.length > 4) { this.setData({ formError: '每个任务最多 4 张图片' }); return; }
     const subjectId = subjectOptions[subjectIndex] ? subjectOptions[subjectIndex].id : '';
     const deadline = formDeadline ? new Date(`${formDeadline}T23:59:59+08:00`).toISOString() : '';
     this.setData({ publishing: true, formError: '' });
     try {
+      if (editingTaskId) {
+        await request(`/api/tasks/${editingTaskId}`, { method: 'PUT', data: { subjectId, note: formNote.trim(), deadline } });
+        for (let index = 0; index < publishImages.length; index += 1) {
+          await uploadFile(`/api/tasks/${editingTaskId}/files`, { filePath: publishImages[index], name: 'file' });
+        }
+        this.setData({ showForm: false, editingTaskId: '', editFiles: [], editExistingCount: 0, formNote: '', publishImages: [], subjectIndex: 0, formDeadline: thisSaturday() });
+        wx.showToast({ title: '个人任务已更新', icon: 'success' });
+        await this.load();
+        return;
+      }
       const formData = { note: formNote.trim() };
       if (subjectId) formData.subjectId = subjectId;
       if (deadline) formData.deadline = deadline;
@@ -259,7 +310,7 @@ Page({
       } else {
         created = await request('/api/tasks', { method: 'POST', data: { subjectId, note: formNote.trim(), deadline } });
       }
-      this.setData({ showForm: false, formNote: '', publishImages: [], formDeadline: thisSaturday() });
+      this.setData({ showForm: false, formNote: '', publishImages: [], formDeadline: thisSaturday(), subjectIndex: 0 });
       wx.showToast({ title: '个人任务已发布', icon: 'success' });
       await this.load();
     } catch (error) {

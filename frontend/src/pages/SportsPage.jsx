@@ -51,6 +51,7 @@ export function SportsPage({ bootstrap, notify }) {
   const [projectForm, setProjectForm] = useState({ name: '', unit: '', higherIsBetter: true });
   const [showProject, setShowProject] = useState(false);
   const [showRecord, setShowRecord] = useState(false);
+  const [editingRecord, setEditingRecord] = useState(null);
   const [resumeRecord, setResumeRecord] = useState(false);
   const [showAllRecords, setShowAllRecords] = useState(false);
   const [expandedActivity, setExpandedActivity] = useState({});
@@ -102,7 +103,20 @@ export function SportsPage({ bootstrap, notify }) {
   }, []);
 
   const openRecord = () => {
-    setRecordForm(current => ({ ...current, projectId: projectId || data?.projects?.[0]?.id || '' }));
+    setEditingRecord(null);
+    setRecordForm(current => ({ ...current, projectId: projectId || data?.projects?.[0]?.id || '', value: '', note: '' }));
+    setShowRecord(true);
+  };
+  const closeRecord = () => { setShowRecord(false); setEditingRecord(null); };
+  const openEditRecord = record => {
+    if (!record || record.source === 'COMPETITION' || (record.userId && record.userId !== bootstrap.user.id)) return;
+    setEditingRecord(record);
+    setRecordForm({
+      projectId: record.projectId,
+      value: inputValue(record.value, record.unit),
+      occurredAt: record.occurredAt,
+      note: record.note || ''
+    });
     setShowRecord(true);
   };
   const openProjectFromRecord = () => {
@@ -127,10 +141,17 @@ export function SportsPage({ bootstrap, notify }) {
     }
     setSaving(true);
     try {
-      await api('/api/sports/records', { method: 'POST', body: { ...recordForm, value } });
-      setRecordForm(current => ({ ...current, value: '', note: '' }));
-      setShowRecord(false);
-      notify('体育成绩已记录，曲线会自动更新。');
+      if (editingRecord) {
+        await api(`/api/sports/records/${editingRecord.id}`, { method: 'PUT', body: { ...recordForm, value } });
+        closeRecord();
+        setRecordForm(current => ({ ...current, value: '', note: '' }));
+        notify('体育成绩已更新，排名、刷新与趋势已同步。');
+      } else {
+        await api('/api/sports/records', { method: 'POST', body: { ...recordForm, value } });
+        closeRecord();
+        setRecordForm(current => ({ ...current, value: '', note: '' }));
+        notify('体育成绩已记录，曲线会自动更新。');
+      }
       await load();
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
@@ -261,13 +282,14 @@ export function SportsPage({ bootstrap, notify }) {
         <SectionHeader title="成绩明细" description="默认显示最近 3 条，可展开全部历史记录。" />
         {history.length ? <>
           <div className="table-scroll"><table className="task-table">
-            <thead><tr><th>日期</th><th>项目</th><th>成绩</th><th>来源</th><th>备注</th></tr></thead>
+            <thead><tr><th>日期</th><th>项目</th><th>成绩</th><th>来源</th><th>备注</th><th>操作</th></tr></thead>
             <tbody>{visibleHistory.map(item => <tr key={item.id}>
               <td>{date(item.occurredAt)}</td>
               <td><b>{item.projectName}</b></td>
               <td><strong>{valueLabel(item.value, item.unit)}</strong></td>
               <td><Badge tone={item.source === 'COMPETITION' ? 'blue' : 'soft'}>{item.source === 'COMPETITION' ? item.competitionName || '比赛' : '个人记录'}</Badge></td>
               <td>{item.note || '—'}</td>
+              <td>{item.source !== 'COMPETITION' && item.userId === bootstrap.user.id ? <Button size="sm" variant="ghost" icon={Pencil} onClick={() => openEditRecord(item)}>编辑</Button> : '—'}</td>
             </tr>)}</tbody>
           </table></div>
           {history.length > 3 && <div className="sport-history-more"><Button variant="ghost" size="sm" icon={showAllRecords ? ChevronDown : ChevronRight} onClick={() => setShowAllRecords(current => !current)}>{showAllRecords ? '收起' : `查看全部 ${history.length} 条`}</Button></div>}
@@ -275,7 +297,7 @@ export function SportsPage({ bootstrap, notify }) {
       </section>
     </>}
 
-    {showRecord && <Modal title="添加新记录" description="选择项目和日期，保存后排名、月度活跃与趋势会同步更新。" onClose={() => setShowRecord(false)} footer={<><Button variant="ghost" onClick={() => setShowRecord(false)}>取消</Button><Button type="submit" form="sport-record-form" icon={Save} loading={saving}>保存记录</Button></>}>
+    {showRecord && <Modal title={editingRecord ? '编辑成绩记录' : '添加新记录'} description={editingRecord ? '修改项目、成绩、日期或备注，保存后排名、月度刷新与趋势会同步重算。' : '选择项目和日期，保存后排名、月度活跃与趋势会同步更新。'} onClose={closeRecord} footer={<><Button variant="ghost" onClick={closeRecord}>取消</Button><Button type="submit" form="sport-record-form" icon={Save} loading={saving}>{editingRecord ? '保存修改' : '保存记录'}</Button></>}>
       <form id="sport-record-form" className="form-grid" onSubmit={submitRecord}>
         <Field label="体育项目" required>
           <select value={recordForm.projectId} onChange={event => {

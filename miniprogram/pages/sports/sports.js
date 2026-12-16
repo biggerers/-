@@ -24,6 +24,7 @@ Page({
     showAllRecords: false,
     historyCount: 0,
     showRecord: false,
+    editingRecordId: '',
     recordForm: { projectId: '', value: '', occurredAt: '', note: '' },
     recordProject: null,
     saving: false,
@@ -98,11 +99,14 @@ Page({
           sourceText: record.source === 'COMPETITION' ? (record.competitionName || '比赛') : '个人记录'
         }))
       }));
+    const me = ((getApp().globalData || {}).user) || {};
     const history = (data.records || []).map(item => ({
       ...item,
       dateText: fmt.date(item.occurredAt),
       valueText: fmt.formatSportValue(item.value, item.unit),
-      sourceText: item.source === 'COMPETITION' ? (item.competitionName || '比赛') : '个人记录'
+      sourceText: item.source === 'COMPETITION' ? (item.competitionName || '比赛') : '个人记录',
+      editable: item.source !== 'COMPETITION' && Boolean(me.id) && item.userId === me.id,
+      valueInput: fmt.isTimeUnit(item.unit) ? fmt.formatSportValue(item.value, item.unit) : String(item.value)
     }));
     let changeText = '暂无变化'; let changeTone = 'muted';
     if (analysis.change != null) {
@@ -175,13 +179,35 @@ Page({
     const projectId = this.data.projectId || (this.data.projects[0] && this.data.projects[0].id) || '';
     this.setData({
       showRecord: true,
+      editingRecordId: '',
       recordOptions: options,
       recordProjectIndex: Math.max(0, options.findIndex(item => item.id === projectId)),
-      recordForm: { ...this.data.recordForm, projectId, occurredAt: this.data.recordForm.occurredAt || fmt.today() },
+      recordForm: { ...this.data.recordForm, projectId, value: '', occurredAt: fmt.today(), note: '' },
       recordProject: this.data.projects.find(item => item.id === projectId) || this.data.project || null
     });
   },
-  closeRecord() { this.setData({ showRecord: false }); },
+  openEditRecord(event) {
+    const id = event.currentTarget.dataset.id;
+    const record = this.data.records.find(item => item.id === id);
+    if (!record || !record.editable) return;
+    const options = this.data.projects.map(item => ({ id: item.id, label: `${item.name}${item.isPersonal ? '（个人）' : ''}` }));
+    options.push({ id: '__new_project__', label: '＋ 新建项目' });
+    const projectIndex = Math.max(0, options.findIndex(item => item.id === record.projectId));
+    this.setData({
+      showRecord: true,
+      editingRecordId: record.id,
+      recordOptions: options,
+      recordProjectIndex: projectIndex,
+      recordForm: {
+        projectId: record.projectId,
+        value: record.valueInput,
+        occurredAt: record.occurredAt,
+        note: record.note || ''
+      },
+      recordProject: this.data.projects.find(item => item.id === record.projectId) || null
+    });
+  },
+  closeRecord() { this.setData({ showRecord: false, editingRecordId: '' }); },
   onRecordProjectChange(event) {
     const index = Number(event.detail.value);
     const option = this.data.recordOptions[index];
@@ -212,9 +238,15 @@ Page({
     }
     this.setData({ saving: true });
     try {
-      await request('/api/sports/records', { method: 'POST', data: { ...recordForm, value } });
-      this.setData({ showRecord: false, recordForm: { ...recordForm, value: '', note: '' } });
-      wx.showToast({ title: '体育成绩已记录', icon: 'success' });
+      if (this.data.editingRecordId) {
+        await request(`/api/sports/records/${this.data.editingRecordId}`, { method: 'PUT', data: { ...recordForm, value } });
+        this.setData({ showRecord: false, editingRecordId: '', recordForm: { ...recordForm, value: '', note: '' } });
+        wx.showToast({ title: '体育成绩已更新', icon: 'success' });
+      } else {
+        await request('/api/sports/records', { method: 'POST', data: { ...recordForm, value } });
+        this.setData({ showRecord: false, recordForm: { ...recordForm, value: '', note: '' } });
+        wx.showToast({ title: '体育成绩已记录', icon: 'success' });
+      }
       await this.load();
     } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
     finally { this.setData({ saving: false }); }

@@ -28,7 +28,7 @@
 
   <view wx:if="{{showForm}}" class="card mt">
     <view class="between">
-      <view><view class="h2">发布个人任务</view><view class="small muted mt-sm">给自己定一个小目标，同伴可以看到完成情况。</view></view>
+      <view><view class="h2">{{editingTaskId ? '编辑个人任务' : '发布个人任务'}}</view><view class="small muted mt-sm">{{editingTaskId ? '修改后保存，同伴看到的内容会同步更新。' : '给自己定一个小目标，同伴可以看到完成情况。'}}</view></view>
       <view class="modal-close" bindtap="closeForm">×</view>
     </view>
     <view class="field mt">
@@ -42,14 +42,20 @@
       <textarea class="textarea" value="{{formNote}}" bindinput="onNoteInput" maxlength="300" placeholder="例如：每天背 20 个单词，本周完成 140 个。"></textarea>
     </view>
     <view class="field">
-      <view class="field-label">截止日期 <text class="hint">默认最近的一个周六</text></view>
+      <view class="field-label">截止日期 <text class="hint">{{editingTaskId ? '留空表示不设截止' : '默认最近的一个周六'}}</text></view>
       <picker mode="date" value="{{formDeadline}}" bindchange="onDeadlineChange">
         <view class="picker-box"><text>{{formDeadline || '不设截止'}}</text><text class="muted">选择日期</text></view>
       </picker>
     </view>
     <view class="field">
-      <view class="field-label">附图 <text class="hint">可选，最多 4 张</text></view>
-      <button class="btn btn-secondary btn-sm" bindtap="chooseImages">选择图片（{{publishImages.length}}/4）</button>
+      <view class="field-label">附图 <text class="hint">可选，每个任务最多 4 张</text></view>
+      <view wx:if="{{editingTaskId && editFiles.length}}" class="row gap mt-sm wrap">
+        <view wx:for="{{editFiles}}" wx:key="index" class="image-tile">
+          <image src="{{item.src}}" mode="aspectFill"></image>
+          <view class="image-remove" data-index="{{item.index}}" bindtap="removeEditFile">×</view>
+        </view>
+      </view>
+      <button wx:if="{{editingTaskId ? editExistingCount + publishImages.length < 4 : publishImages.length < 4}}" class="btn btn-secondary btn-sm mt-sm" bindtap="chooseImages">选择图片（{{(editingTaskId ? editExistingCount : 0) + publishImages.length}}/4）</button>
       <view wx:if="{{publishImages.length}}" class="row gap mt-sm wrap">
         <view wx:for="{{publishImages}}" wx:key="*this" class="image-tile">
           <image src="{{item}}" mode="aspectFill"></image>
@@ -59,7 +65,7 @@
     </view>
     <view wx:if="{{formError}}" class="form-error">{{formError}}</view>
     <view class="row gap mt">
-      <button class="btn" loading="{{publishing}}" bindtap="publishPersonal">发布个人任务</button>
+      <button class="btn" loading="{{publishing}}" bindtap="publishPersonal">{{editingTaskId ? '保存修改' : '发布个人任务'}}</button>
       <button class="btn btn-ghost" bindtap="closeForm">取消</button>
     </view>
   </view>
@@ -140,6 +146,7 @@
         <view wx:if="{{taskError}}" class="form-error">{{taskError}}</view>
       </scroll-view>
       <view class="modal-foot">
+        <button wx:if="{{detailTask.canDelete}}" class="btn btn-secondary" bindtap="openEditTask">编辑任务</button>
         <button wx:if="{{detailTask.canDelete}}" class="btn btn-ghost" bindtap="deleteTask">删除任务</button>
         <button class="btn btn-secondary" bindtap="closeTask">关闭</button>
         <button wx:if="{{detailTask.canUpdate}}" class="btn" loading="{{savingProgress}}" bindtap="saveProgress">更新进度</button>
