@@ -14,9 +14,11 @@
 .rank-2 { background: #e9f0f8; color: #3979c9; }
 .rank-3 { background: #f8ece2; color: #a9642c; }
 .leader-main { overflow: hidden; }
-.leader-stat { text-align: right; min-width: 104rpx; }
+.leader-stat { text-align: right; min-width: 116rpx; }
 .leader-rate { font-size: 28rpx; color: #0b8f87; }
-.leader-heart { color: #c85a5a; margin-top: 2rpx; }
+.leader-reactions { display: flex; align-items: center; justify-content: flex-end; gap: 10rpx; margin-top: 2rpx; font-size: 21rpx; }
+.leader-heart { color: #c85a5a; }
+.leader-dislike { color: #5d7185; }
 .goal-hero { background: linear-gradient(135deg, #102d46, #1a4666); color: #fff; border-radius: 26rpx; padding: 30rpx; margin-bottom: 24rpx; }
 .hero-emoji { font-size: 30rpx; line-height: 1; }
 .hero-label { font-weight: 600; font-size: 28rpx; }
@@ -51,6 +53,7 @@
 .react-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8rpx; min-height: 60rpx; padding: 8rpx 24rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 26rpx; color: #53677a; line-height: 1; }
 .react-btn .react-icon { font-size: 28rpx; line-height: 1; }
 .react-btn.liked { background: #fff1f1; border-color: #f2c4c4; color: #d34a4a; }
+.react-btn.disliked { background: #e9eff4; border-color: #c5d3dd; color: #33465a; }
 .task-progress-panel { margin-top: 24rpx; padding: 20rpx 22rpx 8rpx; background: #f7fafb; border-radius: 18rpx; }
 .progress-pct { font-size: 34rpx; font-weight: 700; color: #0b8f87; }
 .task-slider { margin: 6rpx 0 0; }

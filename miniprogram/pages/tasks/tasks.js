@@ -195,8 +195,8 @@ Page({
     if (!id || this.data.likeBusy) return;
     this.setData({ likeBusy: true });
     try {
-      const result = await request(`/api/tasks/${id}/like`, { method: 'POST' });
-      wx.showToast({ title: result.likedByMe ? '已点赞' : '已撤回点赞', icon: 'none' });
+      await request(`/api/tasks/${id}/like`, { method: 'POST' });
+      wx.showToast({ title: '点赞 +1', icon: 'none' });
       await this.load(this.data.detailTask && this.data.detailTask.id);
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' });
@@ -209,8 +209,8 @@ Page({
     if (!id || this.data.likeBusy) return;
     this.setData({ likeBusy: true });
     try {
-      const result = await request(`/api/tasks/${id}/dislike`, { method: 'POST' });
-      wx.showToast({ title: result.dislikedByMe ? '已点踩' : '已取消点踩', icon: 'none' });
+      await request(`/api/tasks/${id}/dislike`, { method: 'POST' });
+      wx.showToast({ title: '点踩 +1', icon: 'none' });
       await this.load(this.data.detailTask && this.data.detailTask.id);
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' });

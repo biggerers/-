@@ -180,6 +180,7 @@ export function buildWeeklyCompletion(data, userId) {
   const statusesOf = id => (data.taskStatuses || []).filter(record => record.userId === id);
   const likesOf = taskId => (data.taskLikes || []).filter(record => record.taskId === taskId);
   const completionLikesOf = (taskId, studentId) => (data.taskCompletionLikes || []).filter(record => record.taskId === taskId && record.targetUserId === studentId);
+  const completionDislikesOf = (taskId, studentId) => (data.taskCompletionDislikes || []).filter(record => record.taskId === taskId && record.targetUserId === studentId);
   const completedTasksOf = (id, weeklyTasks) => {
     const weeklyIds = new Set(weeklyTasks.map(task => task.id));
     return statusesOf(id).filter(record => {
@@ -191,6 +192,10 @@ export function buildWeeklyCompletion(data, userId) {
     const status = statusesOf(studentId).find(record => record.taskId === task.id);
     return taskProgressPercent(status) >= 100 ? sum + completionLikesOf(task.id, studentId).length : sum;
   }, 0);
+  const dislikedCountOf = (studentId, weeklyTasks) => weeklyTasks.reduce((sum, task) => {
+    const status = statusesOf(studentId).find(record => record.taskId === task.id);
+    return taskProgressPercent(status) >= 100 ? sum + completionDislikesOf(task.id, studentId).length : sum;
+  }, 0);
   const taskRowsOf = (studentId, weeklyTasks) => {
     const statuses = statusesOf(studentId);
     return weeklyTasks.map(task => {
@@ -201,6 +206,7 @@ export function buildWeeklyCompletion(data, userId) {
       const isPersonal = (task.kind || 'PUBLIC') === 'PERSONAL';
       const likes = likesOf(task.id);
       const completionLikes = completionLikesOf(task.id, studentId);
+      const completionDislikes = completionDislikesOf(task.id, studentId);
       return {
         id: task.id,
         title: task.note || subjectNameOf(task.subjectId) || '任务',
@@ -223,7 +229,9 @@ export function buildWeeklyCompletion(data, userId) {
         likeCount: likes.length,
         likedByMe: likes.some(record => record.userId === userId),
         completionLikeCount: completionLikes.length,
-        completionLikedByMe: completionLikes.some(record => record.userId === userId)
+        completionLikedByMe: completionLikes.some(record => record.userId === userId),
+        completionDislikeCount: completionDislikes.length,
+        completionDislikedByMe: completionDislikes.some(record => record.userId === userId)
       };
     }).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
   };
@@ -241,6 +249,7 @@ export function buildWeeklyCompletion(data, userId) {
       personalCount: weeklyTasks.length - topicCount,
       completionRate: weeklyTasks.length ? round1(completed.length / weeklyTasks.length * 100) : null,
       likedCount: likedCountOf(student.id, weeklyTasks),
+      dislikedCount: dislikedCountOf(student.id, weeklyTasks),
       completedTasks: completed.slice(0, 3).map(record => {
         const task = (data.tasks || []).find(item => item.id === record.taskId);
         return { id: record.taskId, title: task?.note || subjectNameOf(task?.subjectId) || '任务', completedAt: record.completedAt || record.updatedAt };
@@ -249,7 +258,7 @@ export function buildWeeklyCompletion(data, userId) {
     };
   }).sort((a, b) => b.completedCount - a.completedCount || (b.completionRate ?? 0) - (a.completionRate ?? 0) || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
   const leaderboard = ranked.map((item, index) => ({ ...item, rank: index + 1 }));
-  const mine = leaderboard.find(item => item.userId === userId) || { userId, completedCount: 0, totalCount: 0, topicCount: 0, personalCount: 0, completionRate: null, likedCount: 0, rank: leaderboard.length + 1, completedTasks: [], tasks: [] };
+  const mine = leaderboard.find(item => item.userId === userId) || { userId, completedCount: 0, totalCount: 0, topicCount: 0, personalCount: 0, completionRate: null, likedCount: 0, dislikedCount: 0, rank: leaderboard.length + 1, completedTasks: [], tasks: [] };
   const myStatuses = statusesOf(userId);
   const myWeeklyTasks = weeklyTasksOf(userId);
   const statusOf = taskId => myStatuses.find(record => record.taskId === taskId);

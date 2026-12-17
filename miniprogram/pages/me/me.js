@@ -17,7 +17,7 @@ Page({
     }
   },
   goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
-  goTasks() { wx.navigateTo({ url: '/pages/tasks/tasks' }); },
+  goProjects() { wx.navigateTo({ url: '/pages/projects/projects' }); },
   goTopics() { wx.navigateTo({ url: '/pages/topics/topics' }); },
   goSettings() { wx.navigateTo({ url: '/pages/settings/settings' }); },
   logout() {

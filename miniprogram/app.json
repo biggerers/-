@@ -25,9 +25,9 @@
     "borderStyle": "white",
     "list": [
       { "pagePath": "pages/dashboard/dashboard", "text": "总览" },
+      { "pagePath": "pages/tasks/tasks", "text": "任务" },
       { "pagePath": "pages/sports/sports", "text": "体育" },
       { "pagePath": "pages/reading/reading", "text": "阅读" },
-      { "pagePath": "pages/projects/projects", "text": "项目" },
       { "pagePath": "pages/me/me", "text": "我的" }
     ]
   },

@@ -337,8 +337,22 @@ Page({
     if (!selectedTask || !selectedLeader || togglingLike) return;
     this.setData({ togglingLike: true, taskError: '' });
     try {
-      const result = await request(`/api/tasks/${selectedTask.id}/completion-like`, { method: 'POST', data: { targetUserId: selectedLeader.userId } });
-      wx.showToast({ title: result.likedByMe ? '已点赞' : '已取消点赞', icon: 'none' });
+      await request(`/api/tasks/${selectedTask.id}/completion-like`, { method: 'POST', data: { targetUserId: selectedLeader.userId } });
+      wx.showToast({ title: '点赞 +1', icon: 'none' });
+      await this.load();
+    } catch (error) {
+      this.setData({ taskError: error.message });
+    } finally {
+      this.setData({ togglingLike: false });
+    }
+  },
+  async toggleCompletionDislike() {
+    const { selectedTask, selectedLeader, togglingLike } = this.data;
+    if (!selectedTask || !selectedLeader || togglingLike) return;
+    this.setData({ togglingLike: true, taskError: '' });
+    try {
+      await request(`/api/tasks/${selectedTask.id}/completion-dislike`, { method: 'POST', data: { targetUserId: selectedLeader.userId } });
+      wx.showToast({ title: '点踩 +1', icon: 'none' });
       await this.load();
     } catch (error) {
       this.setData({ taskError: error.message });
@@ -352,6 +366,6 @@ Page({
     if (changelog) request('/api/changelog/seen', { method: 'POST' }).catch(() => {});
   },
   goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
-  goTasks() { wx.navigateTo({ url: '/pages/tasks/tasks' }); },
+  goTasks() { wx.switchTab({ url: '/pages/tasks/tasks' }); },
   goSports() { wx.switchTab({ url: '/pages/sports/sports' }); }
 });

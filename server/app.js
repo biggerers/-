@@ -1085,50 +1085,28 @@ export async function createApp(options = {}) {
     const task = store.data.tasks.find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
     if (task.ownerId === req.user.id) fail(400, '不能给自己的任务点赞', 'INVALID_TARGET');
-    let likedByMe = false;
     await store.transaction(data => {
       data.taskLikes ||= [];
-      data.taskDislikes ||= [];
-      const index = data.taskLikes.findIndex(item => item.taskId === task.id && item.userId === req.user.id);
-      if (index >= 0) {
-        data.taskLikes.splice(index, 1);
-        addAudit(data, req.user.id, 'TASK_LIKE_REMOVED', 'TASK', task.id, '撤回任务点赞');
-      } else {
-        data.taskLikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
-        const dislikeIndex = data.taskDislikes.findIndex(item => item.taskId === task.id && item.userId === req.user.id);
-        if (dislikeIndex >= 0) data.taskDislikes.splice(dislikeIndex, 1);
-        addAudit(data, req.user.id, 'TASK_LIKE_ADDED', 'TASK', task.id, '给同伴任务点赞');
-      }
-      likedByMe = index < 0;
+      data.taskLikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'TASK_LIKE_ADDED', 'TASK', task.id, '给同伴任务点赞');
     });
     const likeCount = (store.data.taskLikes || []).filter(item => item.taskId === task.id).length;
-    const dislikeCount = (store.data.taskDislikes || []).filter(item => item.taskId === task.id).length;
-    send(res, { id: task.id, likeCount, likedByMe, dislikeCount, dislikedByMe: false });
+    const dislikes = (store.data.taskDislikes || []).filter(item => item.taskId === task.id);
+    send(res, { id: task.id, likeCount, likedByMe: true, dislikeCount: dislikes.length, dislikedByMe: dislikes.some(item => item.userId === req.user.id) });
   }));
   app.post('/api/tasks/:id/dislike', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务点踩', 'FORBIDDEN');
     const task = store.data.tasks.find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
     if (task.ownerId === req.user.id) fail(400, '不能给自己的任务点踩', 'INVALID_TARGET');
-    let dislikedByMe = false;
     await store.transaction(data => {
-      data.taskLikes ||= [];
       data.taskDislikes ||= [];
-      const index = data.taskDislikes.findIndex(item => item.taskId === task.id && item.userId === req.user.id);
-      if (index >= 0) {
-        data.taskDislikes.splice(index, 1);
-        addAudit(data, req.user.id, 'TASK_DISLIKE_REMOVED', 'TASK', task.id, '撤回任务点踩');
-      } else {
-        data.taskDislikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
-        const likeIndex = data.taskLikes.findIndex(item => item.taskId === task.id && item.userId === req.user.id);
-        if (likeIndex >= 0) data.taskLikes.splice(likeIndex, 1);
-        addAudit(data, req.user.id, 'TASK_DISLIKE_ADDED', 'TASK', task.id, '给同伴任务点踩');
-      }
-      dislikedByMe = index < 0;
+      data.taskDislikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'TASK_DISLIKE_ADDED', 'TASK', task.id, '给同伴任务点踩');
     });
-    const likeCount = (store.data.taskLikes || []).filter(item => item.taskId === task.id).length;
+    const likes = (store.data.taskLikes || []).filter(item => item.taskId === task.id);
     const dislikeCount = (store.data.taskDislikes || []).filter(item => item.taskId === task.id).length;
-    send(res, { id: task.id, likeCount, likedByMe: false, dislikeCount, dislikedByMe });
+    send(res, { id: task.id, likeCount: likes.length, likedByMe: likes.some(item => item.userId === req.user.id), dislikeCount, dislikedByMe: true });
   }));
   app.post('/api/tasks/:id/completion-like', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴完成情况点赞', 'FORBIDDEN');
@@ -1140,21 +1118,31 @@ export async function createApp(options = {}) {
     if (targetUserId === req.user.id) fail(400, '不能给自己的完成情况点赞', 'INVALID_TARGET');
     const status = (store.data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
     if (!status || progressPercentOf(status) < 100) fail(400, '只能给已完成的任务点赞', 'TASK_NOT_COMPLETED');
-    let likedByMe = false;
     await store.transaction(data => {
       data.taskCompletionLikes ||= [];
-      const index = data.taskCompletionLikes.findIndex(item => item.taskId === task.id && item.targetUserId === targetUserId && item.userId === req.user.id);
-      if (index >= 0) {
-        data.taskCompletionLikes.splice(index, 1);
-        addAudit(data, req.user.id, 'TASK_COMPLETION_LIKE_REMOVED', 'TASK', task.id, '撤回完成情况点赞', targetUserId, null);
-      } else {
-        data.taskCompletionLikes.push({ taskId: task.id, targetUserId, userId: req.user.id, createdAt: now() });
-        addAudit(data, req.user.id, 'TASK_COMPLETION_LIKE_ADDED', 'TASK', task.id, '给同伴完成情况点赞', targetUserId, null);
-      }
-      likedByMe = index < 0;
+      data.taskCompletionLikes.push({ taskId: task.id, targetUserId, userId: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'TASK_COMPLETION_LIKE_ADDED', 'TASK', task.id, '给同伴完成情况点赞', targetUserId, null);
     });
     const likeCount = (store.data.taskCompletionLikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
-    send(res, { id: task.id, targetUserId, likeCount, likedByMe });
+    send(res, { id: task.id, targetUserId, likeCount, likedByMe: true });
+  }));
+  app.post('/api/tasks/:id/completion-dislike', auth, asyncRoute(async (req, res) => {
+    if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴完成情况点踩', 'FORBIDDEN');
+    const task = store.data.tasks.find(item => item.id === req.params.id);
+    if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
+    const targetUserId = text(req.body.targetUserId, 40);
+    const target = store.data.users.find(user => user.id === targetUserId && user.role === 'STUDENT');
+    if (!target) fail(400, '请选择有效的点踩对象', 'INVALID_TARGET');
+    if (targetUserId === req.user.id) fail(400, '不能给自己的完成情况点踩', 'INVALID_TARGET');
+    const status = (store.data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
+    if (!status || progressPercentOf(status) < 100) fail(400, '只能给已完成的任务点踩', 'TASK_NOT_COMPLETED');
+    await store.transaction(data => {
+      data.taskCompletionDislikes ||= [];
+      data.taskCompletionDislikes.push({ taskId: task.id, targetUserId, userId: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'TASK_COMPLETION_DISLIKE_ADDED', 'TASK', task.id, '给同伴完成情况点踩', targetUserId, null);
+    });
+    const dislikeCount = (store.data.taskCompletionDislikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
+    send(res, { id: task.id, targetUserId, dislikeCount, dislikedByMe: true });
   }));
   app.get('/api/tasks/:id/files/:fileIndex', auth, (req, res) => {
     const task = store.data.tasks.find(item => item.id === req.params.id);

@@ -17,9 +17,9 @@
         <view class="strong flex-1">成绩与目标</view>
         <view class="chevron">›</view>
       </view>
-      <view class="menu-row row-click" bindtap="goTasks">
-        <view class="icon-tile sm blue">✅</view>
-        <view class="strong flex-1">任务</view>
+      <view class="menu-row row-click" bindtap="goProjects">
+        <view class="icon-tile sm blue">🚀</view>
+        <view class="strong flex-1">项目</view>
         <view class="chevron">›</view>
       </view>
       <view class="menu-row row-click" bindtap="goTopics">
