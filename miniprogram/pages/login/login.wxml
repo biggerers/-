@@ -8,12 +8,6 @@
       </view>
     </view>
     <view class="hero-title">让目标看得见，<text class="hero-accent">让进步有迹可循。</text></view>
-    <view class="hero-desc">从一次练习开始，走完「练习—判卷—诊断—更新—再练习」。每个人的起点不同，成长不需要排名。</view>
-    <view class="hero-points">
-      <view class="hero-point">看见目标<text>个人差距可解释</text></view>
-      <view class="hero-point">针对练习<text>题目永久不重复</text></view>
-      <view class="hero-point">可信反馈<text>AI 建议人工复核</text></view>
-    </view>
   </view>
 
   <view class="login-panel">
