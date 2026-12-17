@@ -1,55 +1,52 @@
 <view class="page">
   <view class="sport-hero">
-    <view class="eyebrow">SPORT GROWTH</view>
-    <view class="h1">体育成长</view>
+    <view class="between">
+      <view class="h1">体育成长</view>
+      <view class="hero-emoji">🏅</view>
+    </view>
+    <view class="hero-stats mt">
+      <view class="hero-stat"><text class="hero-stat-num">{{projects.length}}</text><text class="hero-stat-lbl">项目</text></view>
+      <view class="hero-stat"><text class="hero-stat-num">{{historyCount}}</text><text class="hero-stat-lbl">成绩记录</text></view>
+    </view>
   </view>
 
-  <view wx:if="{{loading && !data}}" class="card text-center muted">正在加载体育数据…</view>
-  <view wx:elif="{{error && !data}}" class="card text-center">
+  <view wx:if="{{loading && !data}}" class="card empty">正在加载体育数据…</view>
+  <view wx:elif="{{error && !data}}" class="card empty">
     <view class="empty-title">暂时无法加载</view>
     <view class="small muted">{{error}}</view>
     <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
   </view>
   <block wx:elif="{{data}}">
-    <view class="between mt">
-      <view class="row gap">
-        <button class="btn btn-secondary btn-sm" bindtap="openProject">创建个人项目</button>
-        <button class="btn btn-sm" bindtap="openRecord">添加新记录</button>
-      </view>
-      <button class="btn btn-ghost btn-sm" bindtap="refresh" loading="{{loading}}">刷新</button>
+    <view class="row gap action-row">
+      <button class="btn flex-1" bindtap="openRecord">＋ 添加成绩</button>
+      <button class="btn btn-secondary" bindtap="openProject">＋ 个人项目</button>
+      <view class="icon-btn" bindtap="refresh" aria-label="刷新">↻</view>
     </view>
 
-    <view wx:if="{{!projects.length}}" class="card mt empty">
+    <view wx:if="{{!projects.length}}" class="card empty">
       <view class="empty-title">还没有体育项目</view>
     </view>
     <block wx:else>
       <scroll-view scroll-x class="scroll-x mt">
-        <view wx:for="{{projectPills}}" wx:key="id" class="pill {{projectId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="selectProject">{{item.label}}</view>
+        <view wx:for="{{projectPills}}" wx:key="id" class="pill {{projectId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="selectProject">{{item.name}}</view>
       </scroll-view>
 
-      <view class="section-head"><view class="h2">分析总览</view></view>
-      <view class="card">
-        <view class="between">
-          <view class="badge badge-success">个人最好 · 第 1</view>
-          <view class="small muted">领跑项目</view>
-        </view>
-        <view class="h2 mt-sm">{{bestHighlight ? bestHighlight.name : '暂无领跑项目'}}</view>
-        <block wx:if="{{bestHighlight}}">
-          <view class="focus-value">{{bestHighlight.valueText}}</view>
-          <view class="small muted">{{bestHighlight.noteText}}</view>
-        </block>
+      <view class="focus-card card mt">
+        <view class="small muted">个人最佳项目</view>
+        <view class="h2 mt-sm">{{bestHighlight ? bestHighlight.name : '暂无数据'}}</view>
+        <view wx:if="{{bestHighlight}}" class="focus-value">{{bestHighlight.valueText}}</view>
       </view>
 
       <view class="card">
-        <view class="between"><view><view class="eyebrow">MEDALS</view><view class="h2">比赛奖牌</view></view><view class="small muted">金 / 银 / 铜</view></view>
+        <view class="row gap-sm"><text class="icon-tile sm warm">🥇</text><view class="h2">比赛奖牌</view></view>
         <view class="medal-grid mt">
-          <view class="medal-chip gold"><view class="medal-num">{{medals.counts.first || 0}}</view><view class="small muted">第一名</view></view>
-          <view class="medal-chip silver"><view class="medal-num">{{medals.counts.second || 0}}</view><view class="small muted">第二名</view></view>
-          <view class="medal-chip bronze"><view class="medal-num">{{medals.counts.third || 0}}</view><view class="small muted">第三名</view></view>
+          <view class="medal-chip gold"><view class="medal-emoji">🥇</view><view class="medal-num">{{medals.counts.first || 0}}</view><view class="small muted">第一名</view></view>
+          <view class="medal-chip silver"><view class="medal-emoji">🥈</view><view class="medal-num">{{medals.counts.second || 0}}</view><view class="small muted">第二名</view></view>
+          <view class="medal-chip bronze"><view class="medal-emoji">🥉</view><view class="medal-num">{{medals.counts.third || 0}}</view><view class="small muted">第三名</view></view>
         </view>
         <view wx:if="{{medals.items.length}}" class="mt">
           <view wx:for="{{medals.items}}" wx:key="competitionId" class="list-item">
-            <view class="medal-rank">{{item.rank}}</view>
+            <view class="medal-rank">#{{item.rank}}</view>
             <view class="flex-1"><view class="strong">{{item.name}}</view><view class="small muted">{{item.dateText}} · {{item.projectName}}</view></view>
             <view class="strong">{{item.valueText}}</view>
           </view>
@@ -58,34 +55,35 @@
 
       <view class="card">
         <view class="between">
-          <view><view class="eyebrow">MONTHLY BEST</view><view class="h2">{{monthly.monthLabel}}刷新纪录</view></view>
+          <view class="h2">{{monthly.monthLabel}}刷新纪录</view>
+          <view class="badge badge-success">{{monthly.myRankText}}</view>
         </view>
         <view class="refresh-summary mt">
           <view class="refresh-num">{{monthly.mineRefresh}}</view>
-          <view><view class="small muted">次刷新个人最好成绩</view><view class="small muted">{{monthly.myRankText}}</view></view>
+          <view class="small muted">我的刷新次数</view>
         </view>
-        <view wx:if="{{!monthly.leaderboard.length}}" class="small muted mt">暂无伙伴刷新记录。</view>
-        <view wx:for="{{monthly.leaderboard}}" wx:key="userId" class="refresh-row {{item.isSelf ? 'self' : ''}}" data-id="{{item.userId}}" bindtap="openRefresh">
+        <view wx:if="{{!monthly.leaderboard.length}}" class="small muted mt">暂无刷新记录</view>
+        <view wx:for="{{monthly.leaderboard}}" wx:key="userId" class="refresh-row row-click {{item.isSelf ? 'self' : ''}}" data-id="{{item.userId}}" bindtap="openRefresh">
           <view class="medal-rank">{{item.rank}}</view>
           <avatar user="{{item}}" size="sm" />
           <view class="strong flex-1">{{item.displayName}}{{item.isSelf ? '（我）' : ''}}</view>
           <view class="strong">{{item.refreshCount}} 次</view>
-          <view class="small muted">›</view>
+          <view class="chevron">›</view>
         </view>
       </view>
 
       <view class="section-head"><view class="h2">本月活跃</view></view>
       <view class="card">
-        <view wx:if="{{!activityRows.length}}" class="empty"><view class="empty-title">本月还没有新记录</view></view>
+        <view wx:if="{{!activityRows.length}}" class="empty"><view class="empty-title">本月暂无记录</view></view>
         <view wx:for="{{activityRows}}" wx:key="userId" class="activity-person">
-          <view class="row gap" data-id="{{item.userId}}" bindtap="toggleActivity">
+          <view class="row gap row-click" data-id="{{item.userId}}" bindtap="toggleActivity">
             <avatar user="{{item}}" size="sm" />
-            <view class="flex-1"><view class="strong">{{item.displayName}}{{item.isSelf ? '（我）' : ''}}</view><view class="small muted">{{item.projectCount}} 个项目 · {{item.recordCount}} 条新记录</view></view>
-            <view class="text-right"><view class="strong">{{item.refreshCount}}</view><view class="small muted">刷新纪录</view></view>
-            <view class="small muted">{{item.expanded ? '▾' : '▸'}}</view>
+            <view class="flex-1"><view class="strong">{{item.displayName}}{{item.isSelf ? '（我）' : ''}}</view><view class="small muted">{{item.projectCount}} 项目 · {{item.recordCount}} 记录</view></view>
+            <view class="text-right"><view class="strong">{{item.refreshCount}} 次</view><view class="small muted">刷新</view></view>
+            <view class="chevron">{{item.expanded ? '▾' : '›'}}</view>
           </view>
           <view wx:if="{{item.expanded}}" class="activity-detail">
-            <view wx:if="{{!item.records.length}}" class="small muted">本月暂无新记录。</view>
+            <view wx:if="{{!item.records.length}}" class="small muted">暂无新记录</view>
             <view wx:for="{{item.records}}" wx:for-item="record" wx:key="id" class="row gap activity-record">
               <view class="small muted">{{record.dateText}}</view>
               <view class="flex-1 strong">{{record.projectName}}</view>
@@ -97,18 +95,18 @@
       </view>
 
       <view class="section-head">
-        <view><view class="h2">项目趋势</view><view class="small muted mt-sm">{{projectName}}</view></view>
+        <view class="h2">项目趋势</view>
         <picker wx:if="{{projectPills.length > 1}}" range="{{projectPills}}" range-key="label" value="{{projectIndex}}" bindchange="onTrendProjectChange">
-          <view class="pill active">{{projectPills[projectIndex] ? projectPills[projectIndex].label : '选择项目'}} ▾</view>
+          <view class="pill active picker-pill">{{projectPills[projectIndex] ? projectPills[projectIndex].label : '选择项目'}} ▾</view>
         </picker>
       </view>
       <view class="card">
         <view class="stat-grid">
           <view class="stat"><text class="num">{{analysis.lastText}}</text><text class="lbl">最近成绩</text></view>
           <view class="stat"><text class="num">{{analysis.bestText}}</text><text class="lbl">个人最佳</text></view>
-          <view class="stat"><text class="num">{{analysis.changeText}}</text><text class="lbl">较首次变化</text></view>
+          <view class="stat"><text class="num">{{analysis.changeText}}</text><text class="lbl">较首次</text></view>
         </view>
-        <view wx:if="{{!trendRows.length}}" class="empty"><view class="empty-title">至少记录两次才能看到变化</view></view>
+        <view wx:if="{{!trendRows.length}}" class="empty"><view class="empty-title">至少 2 条记录显示趋势</view></view>
         <canvas wx:else type="2d" id="sportTrendCanvas" class="sport-trend-canvas"></canvas>
       </view>
 
@@ -119,14 +117,15 @@
           <view wx:for="{{visibleRecords}}" wx:key="id" class="record-row">
             <view class="between">
               <view class="strong">{{item.projectName}}</view>
-              <view class="strong">{{item.valueText}}</view>
-            </view>
-            <view class="between mt-sm">
-              <view class="small muted flex-1">{{item.dateText}} · {{item.note || '—'}}</view>
-              <view class="row gap">
-                <view class="badge badge-{{item.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{item.sourceText}}</view>
-                <button wx:if="{{item.editable}}" class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="openEditRecord">编辑</button>
+              <view class="row gap-sm">
+                <view class="strong record-value">{{item.valueText}}</view>
+                <view wx:if="{{item.editable}}" class="icon-btn sm" data-id="{{item.id}}" catchtap="openEditRecord" aria-label="编辑">✎</view>
               </view>
+            </view>
+            <view class="row gap-sm wrap mt-sm">
+              <text class="small muted">{{item.dateText}}</text>
+              <text wx:if="{{item.note}}" class="small muted">· {{item.note}}</text>
+              <view class="badge badge-{{item.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{item.sourceText}}</view>
             </view>
           </view>
           <view wx:if="{{historyCount > 3}}" class="text-center mt">
@@ -137,52 +136,52 @@
     </block>
   </block>
 
-  <!-- 添加记录 -->
+  <!-- 添加成绩 -->
   <view wx:if="{{showRecord}}" class="overlay" bindtap="closeRecord">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
-        <view><view class="h2">{{editingRecordId ? '编辑成绩记录' : '添加新记录'}}</view></view>
+        <view class="h2">{{editingRecordId ? '编辑成绩' : '添加成绩'}}</view>
         <view class="modal-close" bindtap="closeRecord">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
         <view class="field">
-          <view class="field-label">体育项目 *</view>
+          <view class="field-label">体育项目</view>
           <picker range="{{recordOptions}}" range-key="label" value="{{recordProjectIndex}}" bindchange="onRecordProjectChange">
-            <view class="picker-box"><text>{{recordOptions[recordProjectIndex].label}}</text><text class="muted">选择</text></view>
+            <view class="picker-box"><text>{{recordOptions[recordProjectIndex].label}}</text><text class="chevron">›</text></view>
           </picker>
         </view>
         <view class="field">
-          <view class="field-label">{{recordProject && recordProject.unit === '秒' ? '成绩（分秒）' : '成绩（' + (recordProject && recordProject.unit ? recordProject.unit : '单位') + '）'}} *</view>
-          <input class="input" type="{{recordProject && recordProject.unit === '秒' ? 'text' : 'digit'}}" value="{{recordForm.value}}" bindinput="onRecordValue" placeholder="{{recordProject && recordProject.unit === '秒' ? '例如 3分25秒 或 3:25' : '例如 12.5'}}" />
+          <view class="field-label">成绩（{{recordProject && recordProject.unit ? (recordProject.unit === '秒' ? '分秒' : recordProject.unit) : '数值'}}）</view>
+          <input class="input" type="{{recordProject && recordProject.unit === '秒' ? 'text' : 'digit'}}" value="{{recordForm.value}}" bindinput="onRecordValue" placeholder="{{recordProject && recordProject.unit === '秒' ? '例如 3分25秒 或 3:25' : '请输入成绩'}}" />
         </view>
         <view class="field">
-          <view class="field-label">记录日期 *</view>
+          <view class="field-label">记录日期</view>
           <picker mode="date" value="{{recordForm.occurredAt}}" bindchange="onRecordDate">
-            <view class="picker-box"><text>{{recordForm.occurredAt}}</text><text class="muted">选择日期</text></view>
+            <view class="picker-box"><text>{{recordForm.occurredAt}}</text><text class="chevron">›</text></view>
           </picker>
         </view>
         <view class="field">
           <view class="field-label">备注</view>
-          <input class="input" value="{{recordForm.note}}" bindinput="onRecordNote" maxlength="200" placeholder="训练状态、天气等" />
+          <input class="input" value="{{recordForm.note}}" bindinput="onRecordNote" maxlength="200" placeholder="选填" />
         </view>
       </scroll-view>
       <view class="modal-foot">
         <button class="btn btn-secondary" bindtap="closeRecord">取消</button>
-        <button class="btn" loading="{{saving}}" bindtap="submitRecord">{{editingRecordId ? '保存修改' : '保存记录'}}</button>
+        <button class="btn" loading="{{saving}}" bindtap="submitRecord">{{editingRecordId ? '保存' : '保存成绩'}}</button>
       </view>
     </view>
   </view>
 
-  <!-- 创建个人项目 -->
+  <!-- 新建个人项目 -->
   <view wx:if="{{showProject}}" class="overlay" bindtap="closeProject">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
-        <view><view class="h2">创建个人体育项目</view></view>
+        <view class="h2">新建个人项目</view>
         <view class="modal-close" bindtap="closeProject">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
         <view class="field">
-          <view class="field-label">项目名称 *</view>
+          <view class="field-label">项目名称</view>
           <input class="input" value="{{projectForm.name}}" bindinput="onProjectName" maxlength="40" placeholder="例如 平板支撑" />
         </view>
         <view class="field">
@@ -192,7 +191,7 @@
         <view class="field">
           <view class="field-label">成绩方向</view>
           <picker mode="selector" range="{{directionOptions}}" value="{{projectDirectionIndex}}" bindchange="onProjectDirection">
-            <view class="picker-box"><text>{{projectForm.higherIsBetter ? '数值越高越好' : '数值越低越好'}}</text><text class="muted">选择</text></view>
+            <view class="picker-box"><text>{{projectForm.higherIsBetter ? '数值越高越好' : '数值越低越好'}}</text><text class="chevron">›</text></view>
           </picker>
         </view>
       </scroll-view>
@@ -203,36 +202,35 @@
     </view>
   </view>
 
-  <!-- 本月刷新记录抽屉 -->
+  <!-- 本月刷新记录 -->
   <view wx:if="{{refreshPerson}}" class="overlay" bindtap="closeRefresh">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
         <view class="flex-1">
-          <view class="h2">{{refreshPerson.displayName}} · 本月刷新纪录</view>
-          <view class="small muted mt-sm">{{monthly.monthLabel}} · 伙伴榜第 {{refreshPerson.rank}} 名</view>
+          <view class="h2">{{refreshPerson.displayName}} · 刷新记录</view>
+          <view class="small muted mt-sm">{{monthly.monthLabel}} · 第 {{refreshPerson.rank}} 名</view>
         </view>
         <view class="modal-close" bindtap="closeRefresh">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
-        <view wx:if="{{refreshLoading}}" class="text-center muted">正在加载刷新记录…</view>
+        <view wx:if="{{refreshLoading}}" class="text-center muted">正在加载…</view>
         <view wx:elif="{{refreshError}}" class="text-center">
           <view class="small muted">{{refreshError}}</view>
           <button class="btn btn-secondary btn-sm mt" data-id="{{refreshPerson.userId}}" bindtap="openRefresh">重试</button>
         </view>
         <block wx:elif="{{selectedRefreshRecord}}">
-          <button class="btn btn-ghost btn-sm" bindtap="backRefresh">← 返回刷新记录</button>
-          <view class="refresh-summary mt">
-            <view class="flex-1"><view class="small muted">刷新成绩</view><view class="h2">{{selectedRefreshRecord.projectName}}</view></view>
+          <view class="link small" bindtap="backRefresh">‹ 返回列表</view>
+          <view class="refresh-detail-head mt">
+            <view class="small muted">刷新成绩</view>
+            <view class="h2 mt-sm">{{selectedRefreshRecord.projectName}}</view>
             <view class="focus-value">{{selectedRefreshRecord.valueText}}</view>
           </view>
           <view class="mt">
             <view class="kv"><text class="k">刷新前最好</text><text class="v">{{selectedRefreshRecord.previousText}}</text></view>
             <view class="kv"><text class="k">提升幅度</text><text class="v">{{selectedRefreshRecord.improvementText}}</text></view>
             <view class="kv"><text class="k">记录日期</text><text class="v">{{selectedRefreshRecord.dateText}}</text></view>
-            <view class="kv"><text class="k">成绩来源</text><text class="v">{{selectedRefreshRecord.sourceText}}</text></view>
-            <view class="kv"><text class="k">录入时间</text><text class="v">{{selectedRefreshRecord.createdText}}</text></view>
-            <view class="kv"><text class="k">录入人</text><text class="v">{{selectedRefreshRecord.createdByName || '—'}}</text></view>
-            <view class="kv"><text class="k">备注</text><text class="v">{{selectedRefreshRecord.note || '—'}}</text></view>
+            <view class="kv"><text class="k">来源</text><text class="v">{{selectedRefreshRecord.sourceText}}</text></view>
+            <view wx:if="{{selectedRefreshRecord.note}}" class="kv"><text class="k">备注</text><text class="v">{{selectedRefreshRecord.note}}</text></view>
           </view>
         </block>
         <block wx:else>
@@ -240,8 +238,8 @@
             <view class="stat"><text class="num">{{refreshRecords.length}}</text><text class="lbl">刷新次数</text></view>
             <view class="stat"><text class="num">第 {{refreshPerson.rank}} 名</text><text class="lbl">本月排名</text></view>
           </view>
-          <view wx:if="{{!refreshRecords.length}}" class="empty"><view class="empty-title">本月还没有刷新纪录</view></view>
-          <view wx:for="{{refreshRecords}}" wx:key="id" class="refresh-record-row" data-id="{{item.id}}" bindtap="selectRefreshRecord">
+          <view wx:if="{{!refreshRecords.length}}" class="empty"><view class="empty-title">本月暂无刷新记录</view></view>
+          <view wx:for="{{refreshRecords}}" wx:key="id" class="refresh-record-row row-click" data-id="{{item.id}}" bindtap="selectRefreshRecord">
             <view class="flex-1">
               <view class="strong">{{item.projectName}}</view>
               <view class="small muted">{{item.dateText}} · {{item.sourceText}}</view>
@@ -250,10 +248,10 @@
               <view class="strong">{{item.valueText}}</view>
               <view class="small muted">{{item.previousBest == null ? '首次记录' : '提升 ' + item.improvementText}}</view>
             </view>
+            <view class="chevron">›</view>
           </view>
         </block>
       </scroll-view>
-      <view class="modal-foot"><button class="btn btn-secondary" bindtap="closeRefresh">关闭</button></view>
     </view>
   </view>
 </view>

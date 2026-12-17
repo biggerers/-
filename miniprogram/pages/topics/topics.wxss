@@ -1,8 +1,19 @@
+.empty-icon { font-size: 64rpx; line-height: 1; margin-bottom: 14rpx; opacity: 0.75; }
 .topic-icon { width: 64rpx; height: 64rpx; border-radius: 18rpx; background: #e9f7f4; color: #0b8f87; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 30rpx; flex-shrink: 0; }
-.week-label { display: flex; align-items: center; justify-content: space-between; margin: 22rpx 0 12rpx; padding: 12rpx 16rpx; background: #f2faf8; border-radius: 14rpx; color: #08766f; font-weight: 600; }
+.topic-head-card { background: linear-gradient(135deg, #f7fdfc, #eef8f7); border-color: #d8eeeb; }
+.topic-card { padding: 24rpx; }
+.topic-pct { margin-left: 14rpx; font-size: 30rpx; color: #0b8f87; flex-shrink: 0; }
+.topic-task-pct { font-size: 28rpx; color: #0b8f87; }
+.topic-peer-pct { margin-left: 12rpx; font-size: 26rpx; flex-shrink: 0; }
+.topic-empty { padding: 8rpx 4rpx 16rpx; }
+.week-label { display: flex; align-items: center; justify-content: space-between; margin: 22rpx 0 12rpx; padding: 12rpx 16rpx; background: #f2faf8; border-radius: 14rpx; color: #08766f; font-weight: 600; font-size: 25rpx; }
 .week-label.expired { background: #f6f8fa; color: #53677a; }
-.topic-task { padding: 18rpx 14rpx; border-radius: 16rpx; background: #fbfcfd; margin-bottom: 12rpx; border: 1rpx solid #eef3f5; }
+.topic-task { padding: 18rpx 16rpx; border-radius: 16rpx; background: #fbfcfd; margin-bottom: 12rpx; border: 1rpx solid #eef3f5; }
 .ml { margin-left: 14rpx; }
-.note-box { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; color: #53677a; line-height: 1.6; }
-.detail-image { width: 100%; border-radius: 16rpx; margin-bottom: 12rpx; }
-.peer-row { padding: 14rpx 0; border-bottom: 1rpx dashed #edf1f4; }
+.peer-row { padding: 16rpx 0; border-bottom: 1rpx dashed #edf1f4; }
+.item-row { display: flex; align-items: center; gap: 16rpx; }
+.item-row:last-child { border-bottom: none; }
+.task-modal-head { padding: 24rpx 28rpx 18rpx; align-items: flex-start; }
+.task-detail-content { font-size: 32rpx; line-height: 1.55; font-weight: 600; color: #1c2b3f; word-break: break-word; }
+.peer-progress-row { padding: 16rpx 0; border-bottom: 1rpx dashed #edf1f4; }
+.peer-progress-row:last-child { border-bottom: none; }

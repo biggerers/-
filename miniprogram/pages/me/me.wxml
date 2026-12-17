@@ -1,27 +1,39 @@
 <view class="page">
-  <view wx:if="{{loading && !user}}" class="card text-center muted">正在加载个人信息…</view>
+  <view wx:if="{{loading && !user}}" class="card empty">正在加载个人信息…</view>
   <block wx:elif="{{user}}">
-    <view class="card profile-card">
+    <view class="profile-card">
       <avatar user="{{user}}" size="xl" />
       <view class="profile-name">{{user.displayName}}</view>
-      <view class="small muted">@{{user.account}}</view>
-      <view class="row gap mt-sm wrap">
+      <view class="small profile-account">@{{user.account}}</view>
+      <view class="row gap-sm wrap profile-badges">
         <view class="badge badge-soft">{{group.name}}</view>
-        <view class="badge badge-success">学生账号</view>
         <view class="badge badge-{{user.wechatBound ? 'success' : 'muted'}}">{{user.wechatBound ? '已绑定微信' : '未绑定微信'}}</view>
       </view>
-      <view class="kv mt"><text class="k">当前学期</text><text class="v">{{group.term}}</text></view>
-      <view class="kv"><text class="k">周快照</text><text class="v">{{group.snapshotTime}}</text></view>
     </view>
 
-    <view class="card">
-      <view class="h3">学习功能</view>
-      <view class="menu-row" bindtap="goScores"><view class="strong">成绩与目标</view><view class="muted">›</view></view>
-      <view class="menu-row" bindtap="goTasks"><view class="strong">任务</view><view class="muted">›</view></view>
-      <view class="menu-row" bindtap="goTopics"><view class="strong">专题</view><view class="muted">›</view></view>
-      <view class="menu-row" bindtap="goSettings"><view class="strong">个人设置</view><view class="muted">›</view></view>
+    <view class="card menu-card">
+      <view class="menu-row row-click" bindtap="goScores">
+        <view class="icon-tile sm teal">📊</view>
+        <view class="strong flex-1">成绩与目标</view>
+        <view class="chevron">›</view>
+      </view>
+      <view class="menu-row row-click" bindtap="goTasks">
+        <view class="icon-tile sm blue">✅</view>
+        <view class="strong flex-1">任务</view>
+        <view class="chevron">›</view>
+      </view>
+      <view class="menu-row row-click" bindtap="goTopics">
+        <view class="icon-tile sm warm">🗂</view>
+        <view class="strong flex-1">专题</view>
+        <view class="chevron">›</view>
+      </view>
+      <view class="menu-row row-click" bindtap="goSettings">
+        <view class="icon-tile sm purple">⚙️</view>
+        <view class="strong flex-1">个人设置</view>
+        <view class="chevron">›</view>
+      </view>
     </view>
 
-    <button class="btn btn-danger btn-block" bindtap="logout">退出登录</button>
+    <button class="btn btn-logout btn-block" bindtap="logout">退出登录</button>
   </block>
 </view>

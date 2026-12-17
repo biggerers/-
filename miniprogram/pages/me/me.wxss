@@ -1,6 +1,12 @@
-.profile-card { text-align: center; }
-.profile-name { font-size: 36rpx; font-weight: 700; margin-top: 16rpx; }
-.profile-card .badge { margin: 0 auto; }
-.profile-card .kv { text-align: left; }
-.menu-row { display: flex; align-items: center; justify-content: space-between; padding: 22rpx 0; border-bottom: 1rpx solid #f0f4f6; }
+.profile-card { background: linear-gradient(160deg, #1c4a68, #102d46); color: #fff; border-radius: 28rpx; padding: 38rpx 28rpx 34rpx; text-align: center; margin-bottom: 22rpx; }
+.profile-name { font-size: 38rpx; font-weight: 700; margin-top: 18rpx; }
+.profile-account { color: rgba(255, 255, 255, 0.68); margin-top: 4rpx; }
+.profile-badges { justify-content: center; margin-top: 18rpx; }
+.profile-card .badge-soft { background: rgba(255, 255, 255, 0.18); color: #e8f4f7; }
+.profile-card .badge-success { background: rgba(158, 233, 223, 0.2); color: #b8f2ea; }
+.profile-card .badge-muted { background: rgba(255, 255, 255, 0.14); color: #d4dfe7; }
+.menu-card { padding: 8rpx 24rpx; }
+.menu-row { display: flex; align-items: center; gap: 18rpx; padding: 22rpx 0; border-bottom: 1rpx solid #f0f4f6; }
 .menu-row:last-child { border-bottom: none; }
+.btn-logout { background: #fff; color: #c65353; border-color: #f1dada; margin-top: 6rpx; }
+.btn-logout:active { background: #fdf4f4; }

@@ -10,7 +10,8 @@
       <view class="strong {{overdue ? 'overdue-text' : ''}}">{{pct}}%</view>
     </view>
     <view class="between mt-sm">
-      <view class="small muted nowrap flex-1">{{typeSub ? typeSub + ' · ' : ''}}{{note || '点击查看详情'}}</view>
+      <view wx:if="{{note || typeSub}}" class="small muted nowrap flex-1">{{typeSub}}{{note ? (typeSub ? ' · ' : '') + note : ''}}</view>
+      <view wx:else class="flex-1"></view>
       <view wx:if="{{canLike}}" class="react-group">
         <view class="react-btn {{likedByMe ? 'liked' : ''}}" data-id="{{id}}" catchtap="toggleLike" aria-label="赞"><text class="react-icon">👍</text><text>{{likeCount || 0}}</text></view>
         <view class="react-btn dislike {{dislikedByMe ? 'disliked' : ''}}" data-id="{{id}}" catchtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text>{{dislikeCount || 0}}</text></view>
@@ -20,12 +21,12 @@
 </template>
 
 <view class="page">
-  <view class="between">
-    <view class="h1">任务 · 公共与个人</view>
+  <view class="page-head">
+    <view class="h1">任务</view>
   </view>
-  <view class="row gap wrap mt-sm">
-    <view class="badge badge-soft">本周进行中 {{activeCount}}</view>
-    <view class="badge badge-soft">过往过期 {{expiredCount}}</view>
+  <view class="row gap-sm wrap">
+    <view class="badge badge-soft">进行中 {{activeCount}}</view>
+    <view class="badge badge-muted">已过期 {{expiredCount}}</view>
   </view>
 
   <view wx:if="{{showForm}}" class="card mt">
@@ -36,7 +37,7 @@
     <view class="field mt">
       <view class="field-label">科目（可选）</view>
       <picker range="{{subjectOptions}}" range-key="name" value="{{subjectIndex}}" bindchange="onSubjectChange">
-        <view class="picker-box"><text>{{subjectOptions[subjectIndex].name}}</text><text class="muted">选择</text></view>
+        <view class="picker-box"><text>{{subjectOptions[subjectIndex].name}}</text><text class="chevron">›</text></view>
       </picker>
     </view>
     <view class="field">
@@ -46,7 +47,7 @@
     <view class="field">
       <view class="field-label">截止日期</view>
       <picker mode="date" value="{{formDeadline}}" bindchange="onDeadlineChange">
-        <view class="picker-box"><text>{{formDeadline || '不设截止'}}</text><text class="muted">选择日期</text></view>
+        <view class="picker-box"><text>{{formDeadline || '不设截止'}}</text><text class="chevron">›</text></view>
       </picker>
     </view>
     <view class="field">
@@ -72,13 +73,12 @@
     </view>
   </view>
 
-  <view class="card mt">
-    <view class="between">
-      <view class="h2">任务列表</view>
-      <button wx:if="{{!showForm}}" class="btn btn-secondary btn-sm" bindtap="openForm">发布个人任务</button>
-    </view>
-
-    <view class="week-label"><text class="strong">本周 · 进行中（{{activeCount}}）</text></view>
+  <view class="between mt">
+    <view class="h2">本周任务</view>
+    <button wx:if="{{!showForm}}" class="btn btn-soft btn-sm" bindtap="openForm">＋ 发布个人任务</button>
+  </view>
+  <view class="card mt-sm">
+    <view class="week-label"><text class="strong">进行中（{{activeCount}}）</text></view>
     <view wx:if="{{!activeCount}}" class="empty"><view class="empty-title">暂无进行中任务</view></view>
     <view wx:for="{{activeGroups}}" wx:key="key" class="peer-group">
       <view class="peer-group-head row gap">

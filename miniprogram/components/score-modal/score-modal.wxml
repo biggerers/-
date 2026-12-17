@@ -2,46 +2,44 @@
 <view wx:if="{{show && subject}}" class="overlay" bindtap="close">
   <view class="modal" catchtap="noop">
     <view class="modal-head">
-      <view>
-        <view class="h2">更新{{subject.name}}成绩</view>
-      </view>
+      <view class="h2">更新{{subject.name}}成绩</view>
       <view class="modal-close" bindtap="close">×</view>
     </view>
     <scroll-view scroll-y class="modal-body">
       <view class="score-note">
         <view>
-          <view class="small muted">当前有效成绩</view>
-          <view class="score-big">{{f.score(subject.current)}} <text class="small muted">/ {{subject.fullScore}} 分</text></view>
+          <view class="small muted">当前成绩</view>
+          <view class="score-big">{{f.score(subject.current)}} <text class="small muted">/ {{subject.fullScore}}</text></view>
         </view>
         <view class="badge badge-blue">{{subject.targetVersion ? '目标 V' + subject.targetVersion : '未设目标'}}</view>
       </view>
       <view class="field mt">
-        <view class="field-label">作答 / 考试日期 *</view>
+        <view class="field-label">考试日期</view>
         <picker mode="date" value="{{occurredAt}}" end="{{today}}" bindchange="onDateChange">
-          <view class="picker-box"><text>{{occurredAt}}</text><text class="muted">选择日期</text></view>
+          <view class="picker-box"><text>{{occurredAt}}</text><text class="chevron">›</text></view>
         </picker>
       </view>
-      <view class="h3 mt">本次分项得分（总分自动合计）</view>
+      <view class="h3 mt">分项得分</view>
       <view wx:for="{{subject.subItems}}" wx:key="id" class="subitem-row">
         <view class="flex-1">
           <view class="strong">{{item.name}}</view>
-          <view class="small muted">期中 {{f.score(item.baseline)}} · 当前 {{f.score(item.current)}} · 满分 {{item.fullScore}}</view>
+          <view class="small muted">期中 {{f.score(item.baseline)}} · 满分 {{item.fullScore}}</view>
         </view>
         <input class="input subitem-input" type="digit" value="{{subScores[item.id]}}" data-id="{{item.id}}" bindinput="onScoreInput" placeholder="得分" />
       </view>
       <view class="between total-row">
-        <text class="small muted">期中合计 {{f.score(baselineTotal)}} · 当前合计 {{f.score(currentTotal)}}</text>
-        <text class="strong">本次合计 {{f.score(total)}} / {{subject.fullScore}}</text>
+        <text class="small muted">本次合计</text>
+        <text class="strong"> {{f.score(total)}} / {{subject.fullScore}}</text>
       </view>
       <view class="field mt">
         <view class="field-label">备注</view>
-        <textarea class="textarea" value="{{note}}" bindinput="onNoteInput" maxlength="500" placeholder="例如：试卷名称、需要管理员注意的题目…"></textarea>
+        <textarea class="textarea" value="{{note}}" bindinput="onNoteInput" maxlength="500" placeholder="试卷名称或说明（选填）"></textarea>
       </view>
       <view wx:if="{{error}}" class="form-error">{{error}}</view>
     </scroll-view>
     <view class="modal-foot">
       <button class="btn btn-secondary" bindtap="close">取消</button>
-      <button class="btn" loading="{{saving}}" bindtap="submit">提交并生效</button>
+      <button class="btn" loading="{{saving}}" bindtap="submit">保存成绩</button>
     </view>
   </view>
 </view>

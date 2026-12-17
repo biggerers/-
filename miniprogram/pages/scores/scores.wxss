@@ -1,14 +1,19 @@
-.page-head { margin-bottom: 22rpx; }
-.score-summary { display: flex; align-items: center; justify-content: space-around; padding: 26rpx 12rpx; }
-.summary-cell { text-align: center; }
-.summary-num { font-size: 36rpx; font-weight: 700; margin-top: 4rpx; }
-.summary-arrow { color: #a8b6c2; font-size: 26rpx; }
-.gap-num { font-size: 38rpx; font-weight: 700; color: #0b8f87; }
 .subject-pills { margin-bottom: 22rpx; }
 .pill-dot { display: inline-block; width: 14rpx; height: 14rpx; border-radius: 50%; margin-right: 8rpx; }
-.formula { display: flex; align-items: center; justify-content: space-between; gap: 8rpx; margin-top: 22rpx; padding: 20rpx 14rpx; background: #f7fafb; border-radius: 16rpx; }
+.score-hero { background: linear-gradient(135deg, #f7fdfc, #eef8f7); border-color: #d8eeeb; }
+.score-flow { display: flex; align-items: center; justify-content: space-between; gap: 8rpx; }
+.score-cell { text-align: center; flex: 1; }
+.score-mid { font-size: 34rpx; font-weight: 700; margin-top: 4rpx; color: #33465a; }
+.score-big { font-size: 48rpx; font-weight: 700; margin-top: 2rpx; color: #0b8f87; line-height: 1.2; }
+.score-arrow { color: #b3c4cc; font-size: 26rpx; flex-shrink: 0; }
+.score-rate { font-size: 32rpx; color: #0b8f87; }
+.score-gap { color: #b86a14; }
+.subject-badge { width: 56rpx; height: 56rpx; border-radius: 16rpx; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 26rpx; flex-shrink: 0; }
+.formula { display: flex; align-items: center; justify-content: space-between; gap: 8rpx; margin-top: 22rpx; padding: 18rpx 14rpx; background: #f7fafb; border-radius: 16rpx; }
 .formula-item { text-align: center; flex: 1; }
 .formula-arrow { color: #a8b6c2; }
-.subitem-order { width: 48rpx; height: 48rpx; border-radius: 12rpx; background: #eef3f6; color: #53677a; display: flex; align-items: center; justify-content: center; font-size: 22rpx; font-weight: 700; flex-shrink: 0; }
+.subitem-order { width: 44rpx; height: 44rpx; border-radius: 12rpx; background: #eef3f6; color: #53677a; display: flex; align-items: center; justify-content: center; font-size: 22rpx; font-weight: 700; flex-shrink: 0; }
+.request-card { padding: 22rpx 24rpx; }
+.peer-card { padding: 22rpx 24rpx; }
 .peer-card.self { border-color: #9ec9c3; background: #f7fdfc; }
-.note-box { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 24rpx; color: #53677a; line-height: 1.6; }
+.peer-rate { font-size: 36rpx; font-weight: 700; color: #0b8f87; line-height: 1.2; }

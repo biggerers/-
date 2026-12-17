@@ -1,11 +1,19 @@
-.book-cover { width: 140rpx; height: 190rpx; border-radius: 14rpx; flex-shrink: 0; background: #e9f7f4; }
-.book-cover.placeholder { display: flex; align-items: center; justify-content: center; color: #0b8f87; font-size: 40rpx; font-weight: 700; }
+.empty-icon { font-size: 64rpx; line-height: 1; margin-bottom: 14rpx; opacity: 0.75; }
+.book-card { padding: 24rpx; }
+.book-cover { width: 132rpx; height: 176rpx; border-radius: 14rpx; flex-shrink: 0; background: #eef4f5; }
+.book-cover.placeholder { display: flex; align-items: center; justify-content: center; font-size: 52rpx; }
 .book-head { align-items: flex-start; }
-.recommendation { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; line-height: 1.7; color: #33465a; }
-.like-btn { padding: 6rpx 16rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 22rpx; color: #b54444; }
-.like-btn.liked { background: #fcecec; }
+.book-foot { align-items: center; }
+.recommendation { background: #f7fafb; border-left: 6rpx solid #0b8f87; border-radius: 6rpx 16rpx 16rpx 6rpx; padding: 18rpx 20rpx; font-size: 26rpx; line-height: 1.7; color: #33465a; }
+.react-btn { display: inline-flex; align-items: center; gap: 6rpx; min-height: 52rpx; padding: 4rpx 18rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 23rpx; color: #53677a; line-height: 1; }
+.react-btn:active { opacity: 0.7; }
+.react-btn.liked { background: #fff1f1; border-color: #f2c4c4; color: #d34a4a; }
+.react-icon { font-size: 24rpx; line-height: 1; }
+.comment-toggle { border-color: #e2e9ed; }
+.comment-arrow { font-size: 20rpx; color: #8b99a8; margin-left: 2rpx; }
+.react-stat { display: inline-flex; align-items: center; gap: 6rpx; min-height: 52rpx; padding: 4rpx 8rpx; font-size: 23rpx; color: #718094; }
 .comments { border-top: 1rpx dashed #e7edf0; padding-top: 18rpx; }
 .comment-row { padding: 12rpx 0; align-items: flex-start; }
 .comment-input { min-height: 100rpx; }
-.cover-preview { width: 140rpx; height: 190rpx; border-radius: 14rpx; flex-shrink: 0; background: #e9f7f4; }
-.cover-preview.placeholder { display: flex; align-items: center; justify-content: center; color: #0b8f87; font-size: 40rpx; font-weight: 700; }
+.cover-preview { width: 132rpx; height: 176rpx; border-radius: 14rpx; flex-shrink: 0; background: #eef4f5; }
+.cover-preview.placeholder { display: flex; align-items: center; justify-content: center; font-size: 52rpx; }

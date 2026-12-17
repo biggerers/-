@@ -1,55 +1,54 @@
 <view class="page">
   <view class="page-head"><view class="h1">个人设置</view></view>
 
-  <view wx:if="{{user}}" class="card text-center">
-    <avatar user="{{user}}" size="xl" />
-    <view class="h2 mt-sm">{{user.displayName}}</view>
-    <view class="small muted">@{{user.account}}</view>
-    <view class="badge badge-soft mt-sm">{{group.name}}</view>
-    <view class="row gap mt">
-      <button class="btn btn-soft btn-sm flex-1" loading="{{avatarSaving}}" bindtap="chooseAvatar">更换头像</button>
-      <button class="btn btn-ghost btn-sm flex-1" loading="{{avatarSaving}}" bindtap="resetAvatar">恢复默认头像</button>
-    </view>
-  </view>
-
-  <view class="card">
-    <view class="h3">微信绑定</view>
-    <view class="between mt">
-      <view class="badge badge-{{user && user.wechatBound ? 'success' : 'muted'}}">{{user && user.wechatBound ? '已绑定微信' : '尚未绑定微信'}}</view>
-      <view class="row gap">
-        <button wx:if="{{user && !user.wechatBound}}" class="btn btn-sm" loading="{{wechatBusy}}" bindtap="bindWechat">绑定当前微信</button>
-        <button wx:if="{{user && user.wechatBound}}" class="btn btn-ghost btn-sm" loading="{{wechatBusy}}" bindtap="unbindWechat">解绑微信</button>
+  <block wx:if="{{user}}">
+    <view class="card text-center profile-card">
+      <avatar user="{{user}}" size="xl" />
+      <view class="h2 mt-sm">{{user.displayName}}</view>
+      <view class="small muted">@{{user.account}}</view>
+      <view class="badge badge-soft mt-sm">{{group.name}}</view>
+      <view class="row gap mt">
+        <button class="btn btn-soft btn-sm flex-1" loading="{{avatarSaving}}" bindtap="chooseAvatar">更换头像</button>
+        <button class="btn btn-secondary btn-sm flex-1" loading="{{avatarSaving}}" bindtap="resetAvatar">恢复默认</button>
       </view>
     </view>
-  </view>
 
-  <view class="card">
-    <view class="between">
-      <view class="h3">同伴对比偏好</view>
+    <view class="card setting-row">
+      <view class="icon-tile sm teal">💬</view>
+      <view class="flex-1">
+        <view class="strong">微信</view>
+        <view class="small muted">{{user.wechatBound ? '已绑定，可一键登录' : '未绑定'}}</view>
+      </view>
+      <button wx:if="{{!user.wechatBound}}" class="btn btn-soft btn-sm" loading="{{wechatBusy}}" bindtap="bindWechat">绑定</button>
+      <button wx:if="{{user.wechatBound}}" class="btn btn-ghost btn-sm" loading="{{wechatBusy}}" bindtap="unbindWechat">解绑</button>
+    </view>
+
+    <view class="card setting-row">
+      <view class="icon-tile sm blue">👥</view>
+      <view class="flex-1">
+        <view class="strong">显示同伴分数</view>
+        <view class="small muted">{{showAbsolute ? '已开启' : '仅看进步'}}</view>
+      </view>
       <switch checked="{{showAbsolute}}" color="#0b8f87" bindchange="toggleAbsolute" />
     </view>
-    <view class="between mt-sm">
-      <view class="small muted flex-1">显示同伴绝对分</view>
-      <view class="badge badge-{{showAbsolute ? 'success' : 'muted'}}">{{showAbsolute ? '已开启' : '已关闭'}}</view>
-    </view>
-  </view>
 
-  <view class="card">
-    <view class="h3">修改登录密码</view>
-    <view class="field mt">
-      <view class="field-label">当前密码 *</view>
-      <input class="input" password value="{{oldPassword}}" bindinput="onOldPassword" placeholder="请输入当前密码" />
+    <view class="card">
+      <view class="row gap-sm"><text class="icon-tile sm purple">🔒</text><view class="h3">修改密码</view></view>
+      <view class="field mt">
+        <view class="field-label">当前密码</view>
+        <input class="input" password value="{{oldPassword}}" bindinput="onOldPassword" placeholder="请输入当前密码" />
+      </view>
+      <view class="field">
+        <view class="field-label">新密码</view>
+        <input class="input" password value="{{newPassword}}" bindinput="onNewPassword" placeholder="至少 8 位，包含字母和数字" />
+      </view>
+      <view class="field">
+        <view class="field-label">确认新密码</view>
+        <input class="input" password value="{{confirm}}" bindinput="onConfirm" placeholder="再次输入新密码" />
+      </view>
+      <button class="btn btn-block" loading="{{savingPassword}}" bindtap="changePassword">保存新密码</button>
     </view>
-    <view class="field">
-      <view class="field-label">新密码 *</view>
-      <input class="input" password value="{{newPassword}}" bindinput="onNewPassword" placeholder="至少 8 位，包含字母和数字" />
-    </view>
-    <view class="field">
-      <view class="field-label">确认新密码 *</view>
-      <input class="input" password value="{{confirm}}" bindinput="onConfirm" placeholder="再次输入新密码" />
-    </view>
-    <button class="btn btn-block" loading="{{savingPassword}}" bindtap="changePassword">保存新密码</button>
-  </view>
 
-  <button class="btn btn-danger btn-block" bindtap="logout">退出登录</button>
+    <button class="btn btn-logout btn-block" bindtap="logout">退出登录</button>
+  </block>
 </view>

@@ -1,25 +1,29 @@
 <view class="page">
-  <view class="between">
-    <view class="h1">专题</view>
-    <button class="btn btn-ghost btn-sm" bindtap="backList" wx:if="{{activeTopic}}">返回列表</button>
+  <view class="page-head">
+    <view class="row gap-sm">
+      <view class="h1">专题</view>
+      <view wx:if="{{activeTopic}}" class="badge badge-soft">{{activeTopic.name}}</view>
+    </view>
+    <button wx:if="{{activeTopic}}" class="btn btn-ghost btn-sm" bindtap="backList">‹ 返回列表</button>
   </view>
 
   <view wx:if="{{loading}}" class="card empty">正在加载专题…</view>
 
   <block wx:elif="{{activeTopic}}">
-    <view class="card mt">
-      <view class="row gap wrap">
-        <view class="h2">{{activeTopic.name}}</view>
-        <view wx:if="{{activeTopic.subjectName}}" class="badge badge-soft">{{activeTopic.subjectName}}</view>
-      </view>
+    <view class="card topic-head-card">
+      <view class="h2">{{activeTopic.name}}</view>
+      <view wx:if="{{activeTopic.subjectName}}" class="badge badge-soft mt-sm">{{activeTopic.subjectName}}</view>
       <view wx:if="{{activeTopic.description}}" class="small muted mt-sm">{{activeTopic.description}}</view>
     </view>
 
     <view class="card">
-      <view class="h3">① 我的专题完成分析</view>
+      <view class="h3">完成概况</view>
       <view wx:if="{{!activeStats.total}}" class="empty"><view class="empty-title">该专题还没有任务</view></view>
       <block wx:else>
-        <view class="between mt"><view class="progress-track flex-1"><view class="progress-value" style="width: {{activeStats.percent}}%"></view></view><text class="strong ml">{{activeStats.percent}}%</text></view>
+        <view class="between mt">
+          <view class="progress-track flex-1"><view class="progress-value" style="width: {{activeStats.percent}}%"></view></view>
+          <text class="strong topic-pct">{{activeStats.percent}}%</text>
+        </view>
         <view class="stat-grid mt">
           <view class="stat"><text class="num">{{activeStats.done}}/{{activeStats.total}}</text><text class="lbl">已完成</text></view>
           <view class="stat"><text class="num">{{activeStats.doing}}</text><text class="lbl">完成中</text></view>
@@ -29,14 +33,16 @@
     </view>
 
     <view class="card">
-      <view class="h3">② 我的专题任务（已完成 / 未完成）</view>
+      <view class="h3">我的任务</view>
       <view class="week-label">✓ 已完成（{{doneTasks.length}}）</view>
+      <view wx:if="{{!doneTasks.length}}" class="small muted topic-empty">暂无已完成任务</view>
       <view wx:for="{{doneTasks}}" wx:key="id" class="topic-task" data-id="{{item.id}}" bindtap="openDetail">
         <view class="between">
           <view class="strong">{{item.subjectName}}</view>
-          <view class="badge badge-{{item.statusTone}}">{{item.statusText}} · {{item.pct}}%</view>
+          <view class="strong topic-task-pct">{{item.pct}}%</view>
         </view>
-        <view class="small muted mt-sm">{{item.note || '（无说明）'}} · {{item.deadlineText}}</view>
+        <view wx:if="{{item.note}}" class="small muted mt-sm nowrap">{{item.note}}</view>
+        <view class="small muted mt-sm">{{item.deadlineText}}</view>
         <view class="row gap mt-sm" catchtap="noop">
           <slider class="flex-1" min="0" max="100" step="5" value="{{item.draft}}" data-id="{{item.id}}" activeColor="#0b8f87" block-size="18" bindchange="onSliderChange" />
           <button class="btn btn-secondary btn-sm" data-id="{{item.id}}" loading="{{updatingId === item.id}}" bindtap="saveProgress">更新</button>
@@ -44,12 +50,14 @@
       </view>
 
       <view class="week-label expired">○ 未完成（{{undoneTasks.length}}）</view>
+      <view wx:if="{{!undoneTasks.length}}" class="small muted topic-empty">暂无未完成任务</view>
       <view wx:for="{{undoneTasks}}" wx:key="id" class="topic-task" data-id="{{item.id}}" bindtap="openDetail">
         <view class="between">
           <view class="strong">{{item.subjectName}}</view>
-          <view class="badge badge-{{item.statusTone}}">{{item.statusText}} · {{item.pct}}%</view>
+          <view class="strong topic-task-pct">{{item.pct}}%</view>
         </view>
-        <view class="small muted mt-sm">{{item.note || '（无说明）'}} · {{item.deadlineText}}</view>
+        <view wx:if="{{item.note}}" class="small muted mt-sm nowrap">{{item.note}}</view>
+        <view class="small muted mt-sm">{{item.deadlineText}}</view>
         <view class="row gap mt-sm" catchtap="noop">
           <slider class="flex-1" min="0" max="100" step="5" value="{{item.draft}}" data-id="{{item.id}}" activeColor="#0b8f87" block-size="18" bindchange="onSliderChange" />
           <button class="btn btn-secondary btn-sm" data-id="{{item.id}}" loading="{{updatingId === item.id}}" bindtap="saveProgress">更新</button>
@@ -58,65 +66,69 @@
     </view>
 
     <view class="card">
-      <view class="h3">③ 伙伴的专题进度</view>
-      <view wx:for="{{peers}}" wx:key="id" class="row gap peer-row">
+      <view class="h3">伙伴进度</view>
+      <view wx:if="{{!peers.length}}" class="small muted mt-sm">暂无伙伴进度</view>
+      <view wx:for="{{peers}}" wx:key="id" class="peer-row item-row">
         <avatar user="{{item}}" size="sm" />
         <view class="flex-1">
-          <view class="between"><text class="strong">{{item.displayName}}</text><text class="small muted">{{item.done}}/{{item.total}} 已完成</text></view>
+          <view class="between"><text class="strong">{{item.displayName}}</text><text class="small muted">{{item.done}}/{{item.total}}</text></view>
           <view class="progress-track mt-sm"><view class="progress-value" style="width: {{item.percent}}%"></view></view>
         </view>
-        <view class="strong">{{item.percent}}%</view>
+        <view class="strong topic-peer-pct">{{item.percent}}%</view>
       </view>
     </view>
   </block>
 
   <block wx:elif="{{topics.length}}">
-    <view wx:for="{{topics}}" wx:key="id" class="card topic-card mt">
-      <view class="between">
-        <view class="row gap"><view class="topic-icon">专</view><view class="h3">{{item.name}}</view><view wx:if="{{item.subjectName}}" class="badge badge-soft">{{item.subjectName}}</view></view>
+    <view wx:for="{{topics}}" wx:key="id" class="card topic-card">
+      <view class="row gap-sm">
+        <view class="topic-icon">专</view>
+        <view class="h3 flex-1">{{item.name}}</view>
+        <view wx:if="{{item.subjectName}}" class="badge badge-soft">{{item.subjectName}}</view>
       </view>
       <view wx:if="{{item.description}}" class="small muted mt-sm">{{item.description}}</view>
       <view class="between mt">
         <view class="progress-track flex-1"><view class="progress-value" style="width: {{item.stats.percent}}%"></view></view>
-        <text class="strong ml">{{item.stats.percent}}%</text>
+        <text class="strong topic-pct">{{item.stats.percent}}%</text>
       </view>
       <view class="between mt-sm">
-        <view class="small muted">{{item.stats.done}}/{{item.stats.total}} 个任务已完成</view>
-        <view class="link small" data-id="{{item.id}}" bindtap="enterTopic">进入专题 →</view>
+        <view class="small muted">{{item.stats.done}}/{{item.stats.total}} 已完成</view>
+        <view class="link small" data-id="{{item.id}}" bindtap="enterTopic">进入 ›</view>
       </view>
     </view>
   </block>
 
   <view wx:else class="card empty">
-    <view class="empty-title">管理员还没有创建专题</view>
+    <view class="empty-icon">🗂</view>
+    <view class="empty-title">暂无专题</view>
   </view>
 
   <view wx:if="{{detailTask}}" class="overlay" bindtap="closeDetail">
     <view class="modal" catchtap="noop">
-      <view class="modal-head">
+      <view class="modal-head task-modal-head">
         <view class="flex-1">
-          <view class="h2">任务详情 · {{detailTask.subjectName}}</view>
-          <view class="small muted mt-sm">{{detailTask.deadline ? '截止 ' + detailTask.deadlineText : '无截止 · 专题任务'}}</view>
+          <view class="row gap wrap">
+            <view class="badge badge-soft">{{detailTask.subjectName}}</view>
+            <view class="badge badge-{{detailTask.statusTone}}">{{detailTask.statusText}} · {{detailTask.pct}}%</view>
+          </view>
+          <view class="small muted mt-sm">{{detailTask.deadline ? '截止 ' + detailTask.deadlineText : '无截止时间'}}</view>
         </view>
         <view class="modal-close" bindtap="closeDetail">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
-        <view wx:if="{{detailImageLoading}}" class="small muted">图片加载中…</view>
-        <view wx:if="{{detailImages.length}}" class="row gap wrap mb">
-          <image wx:for="{{detailImages}}" wx:key="*this" src="{{item}}" mode="widthFix" class="detail-image" data-src="{{item}}" bindtap="previewImage"></image>
+        <view wx:if="{{detailTask.note}}" class="task-detail-content">{{detailTask.note}}</view>
+        <view wx:if="{{detailImageLoading}}" class="small muted mt-sm">图片加载中…</view>
+        <view wx:if="{{detailImages.length}}" class="row gap wrap mt">
+          <image wx:for="{{detailImages}}" wx:key="*this" src="{{item}}" mode="aspectFill" class="detail-thumb" data-src="{{item}}" bindtap="previewImage"></image>
         </view>
-        <view wx:if="{{detailTask.note}}" class="note-box">{{detailTask.note}}</view>
-        <view class="h3 mt">完成情况</view>
-        <view wx:if="{{!detailProgress.length}}" class="small muted mt-sm">还没有同学更新进度。</view>
-        <view wx:for="{{detailProgress}}" wx:key="userId" class="row gap peer-row">
-          <view class="flex-1">
-            <view class="between"><text class="strong">{{item.displayName}}</text><text class="badge badge-{{item.tone}}">{{item.percent}}%</text></view>
-            <view class="progress-track mt-sm"><view class="progress-value" style="width: {{item.percent}}%"></view></view>
-            <view wx:if="{{item.completedText}}" class="small muted mt-sm">{{item.completedText}} 完成</view>
-          </view>
+        <view class="h3 mt">同窗进度</view>
+        <view wx:if="{{!detailProgress.length}}" class="small muted mt-sm">暂无进度</view>
+        <view wx:for="{{detailProgress}}" wx:key="userId" class="peer-progress-row">
+          <view class="between"><text class="strong">{{item.displayName}}</text><text class="strong topic-task-pct">{{item.percent}}%</text></view>
+          <view class="progress-track mt-sm"><view class="progress-value" style="width: {{item.percent}}%"></view></view>
+          <view wx:if="{{item.completedText}}" class="small muted mt-sm">{{item.completedText}} 完成</view>
         </view>
       </scroll-view>
-      <view class="modal-foot"><button class="btn btn-secondary" bindtap="closeDetail">关闭</button></view>
     </view>
   </view>
 </view>
