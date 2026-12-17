@@ -19,7 +19,7 @@
 
 <view class="page">
   <view class="between">
-    <view><view class="h1">任务 · 公共与个人</view><view class="small muted mt-sm">本周与未来的任务按伙伴分组；过往过期任务按周收起。</view></view>
+    <view class="h1">任务 · 公共与个人</view>
   </view>
   <view class="row gap wrap mt-sm">
     <view class="badge badge-soft">本周进行中 {{activeCount}}</view>
@@ -28,7 +28,7 @@
 
   <view wx:if="{{showForm}}" class="card mt">
     <view class="between">
-      <view><view class="h2">{{editingTaskId ? '编辑个人任务' : '发布个人任务'}}</view><view class="small muted mt-sm">{{editingTaskId ? '修改后保存，同伴看到的内容会同步更新。' : '给自己定一个小目标，同伴可以看到完成情况。'}}</view></view>
+      <view class="h2">{{editingTaskId ? '编辑个人任务' : '发布个人任务'}}</view>
       <view class="modal-close" bindtap="closeForm">×</view>
     </view>
     <view class="field mt">
@@ -42,13 +42,13 @@
       <textarea class="textarea" value="{{formNote}}" bindinput="onNoteInput" maxlength="300" placeholder="例如：每天背 20 个单词，本周完成 140 个。"></textarea>
     </view>
     <view class="field">
-      <view class="field-label">截止日期 <text class="hint">{{editingTaskId ? '留空表示不设截止' : '默认最近的一个周六'}}</text></view>
+      <view class="field-label">截止日期</view>
       <picker mode="date" value="{{formDeadline}}" bindchange="onDeadlineChange">
         <view class="picker-box"><text>{{formDeadline || '不设截止'}}</text><text class="muted">选择日期</text></view>
       </picker>
     </view>
     <view class="field">
-      <view class="field-label">附图 <text class="hint">可选，每个任务最多 4 张</text></view>
+      <view class="field-label">附图</view>
       <view wx:if="{{editingTaskId && editFiles.length}}" class="row gap mt-sm wrap">
         <view wx:for="{{editFiles}}" wx:key="index" class="image-tile">
           <image src="{{item.src}}" mode="aspectFill"></image>
@@ -72,12 +72,12 @@
 
   <view class="card mt">
     <view class="between">
-      <view><view class="h2">任务列表</view><view class="small muted mt-sm">公共任务与个人任务统一列表；点任务更新完成比例。</view></view>
+      <view class="h2">任务列表</view>
       <button wx:if="{{!showForm}}" class="btn btn-secondary btn-sm" bindtap="openForm">发布个人任务</button>
     </view>
 
     <view class="week-label"><text class="strong">本周 · 进行中（{{activeCount}}）</text></view>
-    <view wx:if="{{!activeCount}}" class="empty"><view class="empty-title">暂无进行中任务</view><view>新发布的任务会出现在这里。</view></view>
+    <view wx:if="{{!activeCount}}" class="empty"><view class="empty-title">暂无进行中任务</view></view>
     <view wx:for="{{activeGroups}}" wx:key="key" class="peer-group">
       <view class="peer-group-head row gap">
         <avatar wx:if="{{item.owner}}" user="{{item.owner}}" size="sm" />
@@ -119,7 +119,6 @@
         </view>
         <view wx:if="{{detailTask.note}}" class="note-box">{{detailTask.note}}</view>
         <view class="between mt">
-          <text class="small muted">给同伴的任务打气</text>
           <button wx:if="{{detailTask.canLike}}" class="btn btn-soft btn-sm" data-id="{{detailTask.id}}" bindtap="toggleLike">{{detailTask.likedByMe ? '已赞' : '点赞'}} · {{detailTask.likeCount || 0}}</button>
           <text wx:else class="small muted">—</text>
         </view>

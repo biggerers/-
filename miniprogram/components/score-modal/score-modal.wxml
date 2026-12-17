@@ -4,7 +4,6 @@
     <view class="modal-head">
       <view>
         <view class="h2">更新{{subject.name}}成绩</view>
-        <view class="small muted mt-sm">提交后立即生效并计入正式成绩，全部变更均有记录。</view>
       </view>
       <view class="modal-close" bindtap="close">×</view>
     </view>
@@ -35,7 +34,7 @@
         <text class="strong">本次合计 {{f.score(total)}} / {{subject.fullScore}}</text>
       </view>
       <view class="field mt">
-        <view class="field-label">备注 <text class="hint">选填</text></view>
+        <view class="field-label">备注</view>
         <textarea class="textarea" value="{{note}}" bindinput="onNoteInput" maxlength="500" placeholder="例如：试卷名称、需要管理员注意的题目…"></textarea>
       </view>
       <view wx:if="{{error}}" class="form-error">{{error}}</view>

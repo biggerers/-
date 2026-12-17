@@ -2,7 +2,6 @@
   <view class="sport-hero">
     <view class="eyebrow">SPORT GROWTH</view>
     <view class="h1">体育成长</view>
-    <view class="small muted mt-sm">把每一次突破变成看得见的进步，也看见伙伴的追赶。</view>
   </view>
 
   <view wx:if="{{loading && !data}}" class="card text-center muted">正在加载体育数据…</view>
@@ -22,14 +21,13 @@
 
     <view wx:if="{{!projects.length}}" class="card mt empty">
       <view class="empty-title">还没有体育项目</view>
-      <view>可以创建自己的项目，或等待管理员发布公共项目。</view>
     </view>
     <block wx:else>
       <scroll-view scroll-x class="scroll-x mt">
         <view wx:for="{{projectPills}}" wx:key="id" class="pill {{projectId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="selectProject">{{item.label}}</view>
       </scroll-view>
 
-      <view class="section-head"><view><view class="h2">分析总览</view><view class="small muted mt-sm">用排名、奖牌和刷新次数看清你与伙伴的竞争位置。</view></view></view>
+      <view class="section-head"><view class="h2">分析总览</view></view>
       <view class="card">
         <view class="between">
           <view class="badge badge-success">个人最好 · 第 1</view>
@@ -40,7 +38,6 @@
           <view class="focus-value">{{bestHighlight.valueText}}</view>
           <view class="small muted">{{bestHighlight.noteText}}</view>
         </block>
-        <view wx:else class="small muted mt-sm">还没有项目的最好成绩排到第一，继续刷新纪录。</view>
       </view>
 
       <view class="card">
@@ -57,7 +54,6 @@
             <view class="strong">{{item.valueText}}</view>
           </view>
         </view>
-        <view wx:else class="small muted mt">参加比赛并进入前三名后，这里会留下奖牌。</view>
       </view>
 
       <view class="card">
@@ -78,9 +74,9 @@
         </view>
       </view>
 
-      <view class="section-head"><view><view class="h2">本月活跃</view><view class="small muted mt-sm">按伙伴分组，点击展开本月全部新记录。</view></view></view>
+      <view class="section-head"><view class="h2">本月活跃</view></view>
       <view class="card">
-        <view wx:if="{{!activityRows.length}}" class="empty"><view class="empty-title">本月还没有新记录</view><view>你和伙伴记录成绩后，会自动按人分组汇总在这里。</view></view>
+        <view wx:if="{{!activityRows.length}}" class="empty"><view class="empty-title">本月还没有新记录</view></view>
         <view wx:for="{{activityRows}}" wx:key="userId" class="activity-person">
           <view class="row gap" data-id="{{item.userId}}" bindtap="toggleActivity">
             <avatar user="{{item}}" size="sm" />
@@ -101,7 +97,7 @@
       </view>
 
       <view class="section-head">
-        <view><view class="h2">项目趋势</view><view class="small muted mt-sm">{{projectName}} · 最近 10 次个人成绩变化</view></view>
+        <view><view class="h2">项目趋势</view><view class="small muted mt-sm">{{projectName}}</view></view>
         <picker wx:if="{{projectPills.length > 1}}" range="{{projectPills}}" range-key="label" value="{{projectIndex}}" bindchange="onTrendProjectChange">
           <view class="pill active">{{projectPills[projectIndex] ? projectPills[projectIndex].label : '选择项目'}} ▾</view>
         </picker>
@@ -112,14 +108,13 @@
           <view class="stat"><text class="num">{{analysis.bestText}}</text><text class="lbl">个人最佳</text></view>
           <view class="stat"><text class="num">{{analysis.changeText}}</text><text class="lbl">较首次变化</text></view>
         </view>
-        <view wx:if="{{!trendRows.length}}" class="empty"><view class="empty-title">至少记录两次才能看到变化</view><view>每次训练或比赛成绩都会自动加入曲线。</view></view>
+        <view wx:if="{{!trendRows.length}}" class="empty"><view class="empty-title">至少记录两次才能看到变化</view></view>
         <canvas wx:else type="2d" id="sportTrendCanvas" class="sport-trend-canvas"></canvas>
-        <view class="small muted mt-sm">{{project && project.unit === '秒' ? '用时越少越好 · 按分秒展示' : (project && project.higherIsBetter ? '数值越高越好' : '数值越低越好')}}</view>
       </view>
 
-      <view class="section-head"><view><view class="h2">成绩明细</view><view class="small muted mt-sm">默认显示最近 3 条，可展开全部历史记录。</view></view></view>
+      <view class="section-head"><view class="h2">成绩明细</view></view>
       <view class="card">
-        <view wx:if="{{!historyCount}}" class="empty"><view class="empty-title">还没有成绩记录</view><view>点击“添加新记录”写下第一条体育成绩。</view></view>
+        <view wx:if="{{!historyCount}}" class="empty"><view class="empty-title">还没有成绩记录</view></view>
         <block wx:else>
           <view wx:for="{{visibleRecords}}" wx:key="id" class="record-row">
             <view class="between">
@@ -146,7 +141,7 @@
   <view wx:if="{{showRecord}}" class="overlay" bindtap="closeRecord">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
-        <view><view class="h2">{{editingRecordId ? '编辑成绩记录' : '添加新记录'}}</view><view class="small muted mt-sm">{{editingRecordId ? '修改后保存，排名、刷新与趋势会同步重算。' : '选择项目和日期，保存后排名、月度活跃与趋势会同步更新。'}}</view></view>
+        <view><view class="h2">{{editingRecordId ? '编辑成绩记录' : '添加新记录'}}</view></view>
         <view class="modal-close" bindtap="closeRecord">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
@@ -182,7 +177,7 @@
   <view wx:if="{{showProject}}" class="overlay" bindtap="closeProject">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
-        <view><view class="h2">创建个人体育项目</view><view class="small muted mt-sm">个人项目只有你自己可见，也可用于记录成绩。</view></view>
+        <view><view class="h2">创建个人体育项目</view></view>
         <view class="modal-close" bindtap="closeProject">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
@@ -245,7 +240,7 @@
             <view class="stat"><text class="num">{{refreshRecords.length}}</text><text class="lbl">刷新次数</text></view>
             <view class="stat"><text class="num">第 {{refreshPerson.rank}} 名</text><text class="lbl">本月排名</text></view>
           </view>
-          <view wx:if="{{!refreshRecords.length}}" class="empty"><view class="empty-title">本月还没有刷新纪录</view><view>该成员本月还没有刷新个人最好成绩。</view></view>
+          <view wx:if="{{!refreshRecords.length}}" class="empty"><view class="empty-title">本月还没有刷新纪录</view></view>
           <view wx:for="{{refreshRecords}}" wx:key="id" class="refresh-record-row" data-id="{{item.id}}" bindtap="selectRefreshRecord">
             <view class="flex-1">
               <view class="strong">{{item.projectName}}</view>

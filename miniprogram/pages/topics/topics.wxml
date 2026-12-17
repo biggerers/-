@@ -1,6 +1,6 @@
 <view class="page">
   <view class="between">
-    <view><view class="h1">专题</view><view class="small muted mt-sm">把一类学习问题收进一个专题，一个个解决；进度对同伴可见。</view></view>
+    <view class="h1">专题</view>
     <button class="btn btn-ghost btn-sm" bindtap="backList" wx:if="{{activeTopic}}">返回列表</button>
   </view>
 
@@ -12,12 +12,12 @@
         <view class="h2">{{activeTopic.name}}</view>
         <view wx:if="{{activeTopic.subjectName}}" class="badge badge-soft">{{activeTopic.subjectName}}</view>
       </view>
-      <view class="small muted mt-sm">{{activeTopic.description || '持续更新的专题任务集合。'}}</view>
+      <view wx:if="{{activeTopic.description}}" class="small muted mt-sm">{{activeTopic.description}}</view>
     </view>
 
     <view class="card">
       <view class="h3">① 我的专题完成分析</view>
-      <view wx:if="{{!activeStats.total}}" class="empty"><view class="empty-title">该专题还没有任务</view><view>管理员发布专题任务后会出现在这里。</view></view>
+      <view wx:if="{{!activeStats.total}}" class="empty"><view class="empty-title">该专题还没有任务</view></view>
       <block wx:else>
         <view class="between mt"><view class="progress-track flex-1"><view class="progress-value" style="width: {{activeStats.percent}}%"></view></view><text class="strong ml">{{activeStats.percent}}%</text></view>
         <view class="stat-grid mt">
@@ -31,7 +31,6 @@
     <view class="card">
       <view class="h3">② 我的专题任务（已完成 / 未完成）</view>
       <view class="week-label">✓ 已完成（{{doneTasks.length}}）</view>
-      <view wx:if="{{!doneTasks.length}}" class="small muted">还没有已完成的专题任务，继续加油。</view>
       <view wx:for="{{doneTasks}}" wx:key="id" class="topic-task" data-id="{{item.id}}" bindtap="openDetail">
         <view class="between">
           <view class="strong">{{item.subjectName}}</view>
@@ -45,7 +44,6 @@
       </view>
 
       <view class="week-label expired">○ 未完成（{{undoneTasks.length}}）</view>
-      <view wx:if="{{!undoneTasks.length}}" class="small muted">全部专题任务都已完成，太棒了。</view>
       <view wx:for="{{undoneTasks}}" wx:key="id" class="topic-task" data-id="{{item.id}}" bindtap="openDetail">
         <view class="between">
           <view class="strong">{{item.subjectName}}</view>
@@ -61,7 +59,6 @@
 
     <view class="card">
       <view class="h3">③ 伙伴的专题进度</view>
-      <view wx:if="{{!peers.length}}" class="small muted mt-sm">该专题还没有同伴参与的任务。</view>
       <view wx:for="{{peers}}" wx:key="id" class="row gap peer-row">
         <avatar user="{{item}}" size="sm" />
         <view class="flex-1">
@@ -92,7 +89,6 @@
 
   <view wx:else class="card empty">
     <view class="empty-title">管理员还没有创建专题</view>
-    <view>创建后专题任务会持续发布在这里。</view>
   </view>
 
   <view wx:if="{{detailTask}}" class="overlay" bindtap="closeDetail">

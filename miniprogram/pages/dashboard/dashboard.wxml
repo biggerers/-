@@ -71,9 +71,7 @@
     </view>
 
     <view wx:if="{{hasTrend}}" class="card">
-      <view class="between">
-        <view><view class="h2">全员差距追上比例趋势</view><view class="small muted mt-sm">横轴按天推进，周为重要节点；纵轴为达成比例。曲线每天向右生长一个点，录分当天即可看到跳升。</view></view>
-      </view>
+      <view class="h2">斩杀趋势</view>
       <view class="trend-legend">
         <view class="trend-legend-item"><view class="trend-legend-line ref"></view><text>斩杀线（按天）</text></view>
         <view class="trend-legend-item"><view class="trend-legend-week"></view><text>周节点</text></view>
@@ -83,11 +81,10 @@
         </view>
       </view>
       <canvas type="2d" id="gapTrendCanvas" class="trend-canvas"></canvas>
-      <view class="small muted mt-sm trend-note">比例 =（当前分数 − 期中分数）÷（期末目标 − 期中分数）× 100%，按天绘制；竖线为每周一节点，大圆点为周节点，小圆点为比例变化日；当天在斩杀线上方即领先计划，线下方即正在被斩杀。</view>
     </view>
 
     <view class="section-head">
-      <view><view class="h2">我的学科进度</view><view class="small muted mt-sm">每张卡片都以你的期中基准和个人目标计算，不与同学排名。</view></view>
+      <view class="h2">我的学科进度</view>
       <view class="link small" bindtap="goScores">全部 →</view>
     </view>
     <view wx:for="{{subjectCards}}" wx:key="subjectId" class="card subject-card">
@@ -105,12 +102,10 @@
       </view>
       <view class="progress-track mt"><view class="progress-value" style="width: {{item.barWidth}}%; background: {{item.color}}"></view></view>
       <view class="between mt">
-        <view class="small muted">{{item.weakText}} · 差距 {{f.score(item.gap)}} 分</view>
+        <view class="small muted">差距 {{f.score(item.gap)}} 分</view>
         <button class="btn btn-soft btn-sm" data-index="{{index}}" bindtap="openScore">更新成绩</button>
       </view>
     </view>
-
-    <view class="small muted text-center mt">数据更新于 {{generatedText}} · 当前成绩仅取已生效记录，AI 建议不会自动入账。</view>
   </block>
 
   <!-- 成员本周任务 -->
@@ -130,7 +125,7 @@
           <view class="stat"><text class="num">{{selectedLeader.personalCount || 0}}</text><text class="lbl">个人任务</text></view>
           <view class="stat"><text class="num"><text class="leader-heart">♥</text> {{selectedLeader.likedCount || 0}}</text><text class="lbl">获赞</text></view>
         </view>
-        <view wx:if="{{!selectedLeader.tasks.length}}" class="empty"><view class="empty-title">本周没有任务</view><view>该成员当前没有计入本周统计的任务。</view></view>
+        <view wx:if="{{!selectedLeader.tasks.length}}" class="empty"><view class="empty-title">本周没有任务</view></view>
         <view wx:for="{{selectedLeader.tasks}}" wx:key="id" class="task-card mt-sm" data-id="{{item.id}}" bindtap="openTask">
           <view class="between">
             <view class="badge {{item.isTopic ? 'badge-warning' : 'badge-blue'}}">{{item.isTopic ? '专题 · ' + (item.topicName || '专题任务') : (item.ownerName || '成员') + '的个人任务'}}</view>
@@ -172,7 +167,6 @@
         </view>
         <view class="note-box mt">{{selectedTask.note || '暂无任务说明。'}}</view>
         <view wx:if="{{canLike}}" class="between mt">
-          <text class="small muted">为 {{selectedLeader.displayName}} 已完成的任务点赞</text>
           <button class="btn btn-soft btn-sm" bindtap="toggleLike">{{selectedTask.completionLikedByMe ? '已赞' : '点赞'}} · {{selectedTask.completionLikeCount || 0}}</button>
         </view>
         <view wx:if="{{canUpdate}}" class="mt">
@@ -184,7 +178,7 @@
             <button class="btn btn-sm" data-percent="100" bindtap="setDraft">已完成</button>
           </view>
         </view>
-        <view wx:else class="note-box mt">这是 {{selectedLeader.displayName}} 的任务，进度由本人更新；你可以查看完成情况并为其点赞。</view>
+        <view wx:else class="note-box mt">{{selectedLeader.displayName}} 的任务</view>
         <view wx:if="{{taskError}}" class="form-error">{{taskError}}</view>
       </scroll-view>
       <view class="modal-foot">
@@ -198,7 +192,7 @@
   <view wx:if="{{changelog}}" class="overlay" bindtap="dismissChangelog">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
-        <view><view class="h2">系统更新</view><view class="small muted mt-sm">{{changelog.unreadCount}} 条新更新，看看这次带来了什么。</view></view>
+        <view><view class="h2">系统更新</view></view>
         <view class="modal-close" bindtap="dismissChangelog">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">

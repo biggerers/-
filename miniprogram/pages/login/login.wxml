@@ -15,7 +15,6 @@
     <view wx:elif="{{mode === 'bind'}}" class="login-card">
       <view class="eyebrow">WECHAT BINDING</view>
       <view class="h2">绑定学生账号</view>
-      <view class="small muted mt-sm">首次使用微信登录，请用学号账号与密码完成绑定。绑定后下次可一键进入。</view>
       <view class="field mt">
         <view class="field-label">学号账号</view>
         <input class="input" value="{{account}}" bindinput="onAccountInput" placeholder="请输入账号" />
@@ -31,13 +30,11 @@
         <text class="muted"> · </text>
         <text class="link" data-mode="password" bindtap="switchMode">使用账号密码登录</text>
       </view>
-      <view class="small muted mt-sm">管理端仍使用网页访问，小程序仅面向学生。</view>
     </view>
 
     <view wx:elif="{{mode === 'password'}}" class="login-card">
       <view class="eyebrow">WELCOME BACK</view>
       <view class="h2">账号密码登录</view>
-      <view class="small muted mt-sm">登录后继续你的本周学习闭环。</view>
       <view class="field mt">
         <view class="field-label">登录账号</view>
         <input class="input" value="{{account}}" bindinput="onAccountInput" placeholder="请输入账号" />
@@ -54,14 +51,11 @@
     <view wx:else class="login-card">
       <view class="eyebrow">WELCOME BACK</view>
       <view class="h2">欢迎回来</view>
-      <view class="small muted mt-sm">推荐使用微信一键登录，首次登录会自动引导学生账号完成绑定。</view>
       <view wx:if="{{error}}" class="form-error mt">{{error}}</view>
       <button class="btn btn-block btn-lg mt" loading="{{loading}}" bindtap="wechatLogin">微信一键登录</button>
       <view class="login-switch mt">
         <text class="link" data-mode="password" bindtap="switchMode">使用账号密码登录</text>
       </view>
-      <view wx:if="{{mockMode}}" class="mock-note">当前为本地预览模式：使用开发微信标识模拟 wx.login。正式发布前请在 utils/config.js 关闭 wechatMock 并配置合法域名。</view>
     </view>
-    <view class="login-foot">未成年人学习数据仅用于本小组闭环 · 不做公开排名</view>
   </view>
 </view>

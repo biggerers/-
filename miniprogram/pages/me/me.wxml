@@ -16,13 +16,12 @@
 
     <view class="card">
       <view class="h3">学习功能</view>
-      <view class="menu-row" bindtap="goScores"><view><view class="strong">成绩与目标</view><view class="small muted">我的成绩、同伴进步与成绩更新</view></view><view class="muted">›</view></view>
-      <view class="menu-row" bindtap="goTasks"><view><view class="strong">任务</view><view class="small muted">专题任务、个人任务与点赞互动</view></view><view class="muted">›</view></view>
-      <view class="menu-row" bindtap="goTopics"><view><view class="strong">专题</view><view class="small muted">专题任务进度与伙伴完成情况</view></view><view class="muted">›</view></view>
-      <view class="menu-row" bindtap="goSettings"><view><view class="strong">个人设置</view><view class="small muted">头像、密码、微信绑定与数据说明</view></view><view class="muted">›</view></view>
+      <view class="menu-row" bindtap="goScores"><view class="strong">成绩与目标</view><view class="muted">›</view></view>
+      <view class="menu-row" bindtap="goTasks"><view class="strong">任务</view><view class="muted">›</view></view>
+      <view class="menu-row" bindtap="goTopics"><view class="strong">专题</view><view class="muted">›</view></view>
+      <view class="menu-row" bindtap="goSettings"><view class="strong">个人设置</view><view class="muted">›</view></view>
     </view>
 
     <button class="btn btn-danger btn-block" bindtap="logout">退出登录</button>
-    <view class="small muted text-center mt">管理端功能（用户管理、任务发布、成绩审核等）请使用网页访问。</view>
   </block>
 </view>

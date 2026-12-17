@@ -1,6 +1,6 @@
 <view class="page">
   <view class="between">
-    <view><view class="h1">阅读 · 好书共读</view><view class="small muted mt-sm">先管理自己的分享，也去支持伙伴的书单。</view></view>
+    <view class="h1">阅读 · 好书共读</view>
     <button class="btn btn-sm" bindtap="openCreate">我要分享</button>
   </view>
 
@@ -11,7 +11,6 @@
   <view wx:if="{{loading}}" class="card empty">正在加载小组书单…</view>
   <view wx:elif="{{!visibleBooks.length}}" class="card empty">
     <view class="empty-title">{{tab === 'mine' ? '还没有分享过书' : '这里暂时没有书'}}</view>
-    <view>{{tab === 'mine' ? '点击右上角“我要分享”，写下你的第一份推荐。' : '其他伙伴分享后会显示在这里。'}}</view>
   </view>
   <view wx:for="{{visibleBooks}}" wx:key="id" class="card book-card">
     <view class="row gap book-head">
@@ -43,7 +42,6 @@
       <button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="removeBook">删除</button>
     </view>
     <view wx:if="{{item.expanded}}" class="comments mt">
-      <view wx:if="{{!item.comments.length}}" class="small muted">还没有点评，来做第一个留言的伙伴。</view>
       <view wx:for="{{item.comments}}" wx:for-item="comment" wx:key="id" class="row gap comment-row">
         <avatar user="{{comment.user}}" size="sm" />
         <view class="flex-1">
@@ -55,19 +53,18 @@
         <textarea class="textarea flex-1 comment-input" value="{{drafts[item.id] || ''}}" data-id="{{item.id}}" bindinput="onCommentInput" placeholder="写下你的想法或读后问题…" />
         <button class="btn btn-sm" data-id="{{item.id}}" bindtap="submitComment">发表</button>
       </view>
-      <view wx:else class="small muted mt-sm">这是你分享的书，伙伴们可以在这里点赞和点评。</view>
     </view>
   </view>
 
   <view wx:if="{{editor}}" class="overlay" bindtap="closeEditor">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
-        <view><view class="h2">{{editorMode === 'edit' ? '编辑分享' : '我要分享'}}</view><view class="small muted mt-sm">写下书名、作者和推荐理由，也可以上传一张封面照片。</view></view>
+        <view><view class="h2">{{editorMode === 'edit' ? '编辑分享' : '我要分享'}}</view></view>
         <view class="modal-close" bindtap="closeEditor">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
         <view class="field">
-          <view class="field-label">封面照片 <text class="hint">可选，JPG / PNG / WebP</text></view>
+          <view class="field-label">封面照片</view>
           <view class="row gap">
             <image wx:if="{{coverPreview}}" src="{{coverPreview}}" mode="aspectFill" class="cover-preview"></image>
             <view wx:else class="cover-preview placeholder">书</view>

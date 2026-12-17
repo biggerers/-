@@ -76,8 +76,7 @@ Page({
       ...subject,
       initial: String(subject.name || '').slice(0, 1),
       rateText: subject.maintenance ? (subject.achieved ? '已保持' : '待保持') : fmt.percent(subject.displayRate),
-      barWidth: Math.max(0, Math.min(100, Number(subject.displayRate) || 0)),
-      weakText: subject.weakSubItem ? `建议关注 ${subject.weakSubItem}` : ''
+      barWidth: Math.max(0, Math.min(100, Number(subject.displayRate) || 0))
     }));
     const trend = dashboard.gapTrend || {};
     const myId = dashboard.user && dashboard.user.id;
@@ -113,7 +112,6 @@ Page({
     this.setData({
       dashboard, user: dashboard.user, group: dashboard.group, summary, goalRateText, killNote,
       improvementText: improved == null ? '—' : `+${fmt.score(improved)}`,
-      generatedText: fmt.date(dashboard.generatedAt, true),
       subjectCards: subjects, trendLegend, hasTrend, weekly, leaderboard,
       selectedLeader, selectedTask,
       draftPercent: selectedTask ? selectedTask.percent : 0,
