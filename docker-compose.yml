@@ -24,6 +24,8 @@ services:
       - "10.1.0.12:3000:3000"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./migration:/srv/migration:ro
+      - ./frontend/public/icons:/srv/icons:ro
       - caddy_data:/data
       - caddy_config:/config
 

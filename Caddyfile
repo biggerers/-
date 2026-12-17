@@ -1,3 +1,7 @@
+{
+	auto_https disable_redirects
+}
+
 quna.online:3000 {
 	encode zstd gzip
 	reverse_proxy app:3000
@@ -5,5 +9,20 @@ quna.online:3000 {
 
 :80 {
 	encode zstd gzip
-	reverse_proxy app:3000
+
+	@api path /api/*
+	handle @api {
+		reverse_proxy app:3000
+	}
+
+	handle /icons/* {
+		root * /srv
+		file_server
+	}
+
+	handle {
+		root * /srv/migration
+		rewrite * /index.html
+		file_server
+	}
 }
