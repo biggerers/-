@@ -8,34 +8,30 @@
   </view>
   <block wx:else>
     <view class="welcome card">
-      <view class="between">
-        <view class="flex-1">
+      <view class="between welcome-head">
+        <view class="flex-1 welcome-main">
           <view class="small muted">{{dateLine}} · {{group.term}}</view>
           <view class="h1 mt-sm">{{greeting}}，{{user.displayName}}。</view>
           <view class="small muted mt-sm">不和别人比快慢，只专注今天比昨天更进一步。</view>
         </view>
+        <view wx:if="{{dashboard.examCountdown}}" class="countdown">
+          <text class="countdown-label">距离期末考试</text>
+          <text class="strong countdown-num">{{dashboard.examCountdown.label}}</text>
+        </view>
       </view>
-      <view class="between mt">
-        <view wx:if="{{dashboard.examCountdown}}" class="countdown"><text class="small">距离期末考试</text><text class="strong countdown-num">{{dashboard.examCountdown.label}}</text></view>
-        <button class="btn btn-secondary btn-sm" bindtap="refresh" loading="{{loading}}">刷新数据</button>
-      </view>
-    </view>
-
-    <view class="quick-row">
-      <view class="quick-item" bindtap="goReading">阅读</view>
-      <view class="quick-item" bindtap="goProjects">项目</view>
-      <view class="quick-item" bindtap="goTopics">专题</view>
-      <view class="quick-item" bindtap="goMe">我的</view>
     </view>
 
     <view wx:if="{{weekly}}" class="card">
       <view class="between">
         <view>
           <view class="eyebrow">THIS WEEK</view>
-          <view class="h2">本周任务完成排行榜</view>
-          <view class="small muted mt-sm">任务总数 = 分给自己的专题任务 + 本人个人任务 · {{weekly.weekStart}} 起</view>
+          <view class="h2">本周任务</view>
         </view>
-        <view class="badge badge-soft">共 {{leaderboard.length}} 人</view>
+        <view wx:if="{{leaderboard.length}}" class="leader-avatars">
+          <view wx:for="{{leaderboard}}" wx:key="userId" class="leader-avatar {{index === 0 ? 'first' : ''}}" style="z-index: {{leaderboard.length - index}}">
+            <avatar user="{{item}}" size="sm" />
+          </view>
+        </view>
       </view>
       <view class="mt">
         <view wx:for="{{leaderboard}}" wx:key="userId" class="leader-row {{item.isSelf ? 'self' : ''}}" data-id="{{item.userId}}" bindtap="openLeader">
@@ -46,7 +42,7 @@
             <view class="small muted nowrap">{{item.metricsText}}</view>
           </view>
           <view class="leader-stat"><view class="strong">{{item.rateText}}</view><view class="small muted">完成率</view></view>
-          <view class="leader-stat"><view class="strong">♥ {{item.likedCount || 0}}</view><view class="small muted">被赞</view></view>
+          <view class="leader-like"><text class="leader-heart">♥</text><text class="strong">{{item.likedCount || 0}}</text></view>
         </view>
       </view>
     </view>
@@ -123,7 +119,7 @@
       <view class="modal-head">
         <view class="flex-1">
           <view class="h2">{{selectedLeader.displayName}} · 本周任务</view>
-          <view class="small muted mt-sm">专题 {{selectedLeader.topicCount || 0}} 项 · 个人 {{selectedLeader.personalCount || 0}} 项 · 完成率 {{selectedLeader.rateText}} · 被赞 {{selectedLeader.likedCount || 0}} 次</view>
+          <view class="small muted mt-sm">专题 {{selectedLeader.topicCount || 0}} 项 · 个人 {{selectedLeader.personalCount || 0}} 项 · 完成率 {{selectedLeader.rateText}} · ♥ {{selectedLeader.likedCount || 0}}</view>
         </view>
         <view class="modal-close" bindtap="closeLeader">×</view>
       </view>
@@ -132,7 +128,7 @@
           <view class="stat"><text class="num">{{selectedLeader.completedCount}} / {{selectedLeader.totalCount}}</text><text class="lbl">本周完成</text></view>
           <view class="stat"><text class="num">{{selectedLeader.topicCount || 0}}</text><text class="lbl">专题任务</text></view>
           <view class="stat"><text class="num">{{selectedLeader.personalCount || 0}}</text><text class="lbl">个人任务</text></view>
-          <view class="stat"><text class="num">{{selectedLeader.likedCount || 0}}</text><text class="lbl">被赞</text></view>
+          <view class="stat"><text class="num"><text class="leader-heart">♥</text> {{selectedLeader.likedCount || 0}}</text><text class="lbl">获赞</text></view>
         </view>
         <view wx:if="{{!selectedLeader.tasks.length}}" class="empty"><view class="empty-title">本周没有任务</view><view>该成员当前没有计入本周统计的任务。</view></view>
         <view wx:for="{{selectedLeader.tasks}}" wx:key="id" class="task-card mt-sm" data-id="{{item.id}}" bindtap="openTask">

@@ -99,7 +99,7 @@ Page({
       ...item,
       isSelf: dashboard.user && item.userId === dashboard.user.id,
       rateText: fmt.percent(item.completionRate),
-      metricsText: `专题 ${item.topicCount || 0} · 个人 ${item.personalCount || 0} · 完成 ${item.completedCount}`,
+      metricsText: `任务 ${item.totalCount || 0} · 完成 ${item.completedCount || 0}`,
       tasks: (item.tasks || []).map(decorateTask)
     }));
     const kill = dashboard.killLine || {};
@@ -355,9 +355,5 @@ Page({
   },
   goScores() { wx.switchTab({ url: '/pages/scores/scores' }); },
   goTasks() { wx.switchTab({ url: '/pages/tasks/tasks' }); },
-  goSports() { wx.switchTab({ url: '/pages/sports/sports' }); },
-  goMe() { wx.switchTab({ url: '/pages/me/me' }); },
-  goReading() { wx.navigateTo({ url: '/pages/reading/reading' }); },
-  goProjects() { wx.navigateTo({ url: '/pages/projects/projects' }); },
-  goTopics() { wx.navigateTo({ url: '/pages/topics/topics' }); }
+  goSports() { wx.switchTab({ url: '/pages/sports/sports' }); }
 });
