@@ -627,12 +627,18 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
   const decorate = record => {
     const project = projects.find(item => item.id === record.projectId);
     const competition = (data.sportCompetitions || []).find(item => item.id === record.competitionId);
+    const likes = (data.sportRecordLikes || []).filter(item => item.recordId === record.id);
+    const dislikes = (data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
     return {
       ...record,
       userName: nameOf(record.userId),
       projectName: project?.name || null,
       unit: project?.unit || '',
-      competitionName: competition?.name || null
+      competitionName: competition?.name || null,
+      likeCount: likes.length,
+      likedByMe: likes.some(item => item.userId === user.id),
+      dislikeCount: dislikes.length,
+      dislikedByMe: dislikes.some(item => item.userId === user.id)
     };
   };
   const activeStudents = data.users.filter(item => item.role === 'STUDENT' && item.status === 'ACTIVE');
@@ -704,7 +710,11 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
         occurredAt: record.occurredAt,
         source: record.source,
         competitionName: record.competitionName,
-        note: record.note
+        note: record.note,
+        likeCount: record.likeCount,
+        likedByMe: record.likedByMe,
+        dislikeCount: record.dislikeCount,
+        dislikedByMe: record.dislikedByMe
       };
     });
   const records = allRecords
@@ -774,7 +784,11 @@ export function buildSportsOverview(data, user, requestedProjectId = null, targe
         occurredAt: item.occurredAt,
         source: item.source,
         competitionName: item.competitionName,
-        note: item.note
+        note: item.note,
+        likeCount: item.likeCount,
+        likedByMe: item.likedByMe,
+        dislikeCount: item.dislikeCount,
+        dislikedByMe: item.dislikedByMe
       }))
     };
   });

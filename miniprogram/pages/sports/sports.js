@@ -37,7 +37,8 @@ Page({
     refreshLoading: false,
     refreshError: '',
     selectedRefreshRecord: null,
-    refreshing: false
+    refreshing: false,
+    reactingId: ''
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
@@ -86,6 +87,7 @@ Page({
       leaderboard: monthlyRows
     };
     const expanded = this.data.expandedActivity || {};
+    const me = ((getApp().globalData || {}).user) || {};
     const activityRows = (monthlyRaw.activity || [])
       .filter(item => item.recordCount > 0)
       .sort((a, b) => b.recordCount - a.recordCount || b.refreshCount - a.refreshCount)
@@ -97,16 +99,17 @@ Page({
           ...record,
           dateText: fmt.date(record.occurredAt),
           valueText: fmt.formatSportValue(record.value, record.unit),
-          sourceText: record.source === 'COMPETITION' ? (record.competitionName || '比赛') : '个人记录'
+          sourceText: record.source === 'COMPETITION' ? (record.competitionName || '比赛') : '个人记录',
+          isMine: record.userId === me.id
         }))
       }));
-    const me = ((getApp().globalData || {}).user) || {};
     const history = (data.records || []).map(item => ({
       ...item,
       dateText: fmt.date(item.occurredAt),
       valueText: fmt.formatSportValue(item.value, item.unit),
       sourceText: item.source === 'COMPETITION' ? (item.competitionName || '比赛') : '个人记录',
       editable: item.source !== 'COMPETITION' && Boolean(me.id) && item.userId === me.id,
+      isMine: item.userId === me.id,
       valueInput: fmt.isTimeUnit(item.unit) ? fmt.formatSportValue(item.value, item.unit) : String(item.value)
     }));
     let changeText = '暂无变化'; let changeTone = 'muted';
@@ -248,6 +251,19 @@ Page({
     this.load();
   },
   refresh() { this.setData({ loading: true }); this.load(); },
+  async reactRecord(event, action, successText) {
+    const id = event.currentTarget.dataset.id;
+    if (!id || this.data.reactingId) return;
+    this.setData({ reactingId: id });
+    try {
+      await request(`/api/sports/records/${id}/${action}`, { method: 'POST' });
+      wx.showToast({ title: successText, icon: 'none' });
+      await this.load();
+    } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
+    finally { this.setData({ reactingId: '' }); }
+  },
+  async likeRecord(event) { await this.reactRecord(event, 'like', '点赞 +1'); },
+  async dislikeRecord(event) { await this.reactRecord(event, 'dislike', '点踩 +1'); },
   toggleShowAll() { const next = !this.data.showAllRecords; this.setData({ showAllRecords: next, visibleRecords: next ? this.data.records : this.data.records.slice(0, 3) }); },
   toggleActivity(event) {
     const userId = event.currentTarget.dataset.id;

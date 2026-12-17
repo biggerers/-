@@ -84,11 +84,19 @@
           </view>
           <view wx:if="{{item.expanded}}" class="activity-detail">
             <view wx:if="{{!item.records.length}}" class="small muted">暂无新记录</view>
-            <view wx:for="{{item.records}}" wx:for-item="record" wx:key="id" class="row gap activity-record">
-              <view class="small muted">{{record.dateText}}</view>
-              <view class="flex-1 strong">{{record.projectName}}</view>
-              <view class="strong">{{record.valueText}}</view>
-              <view class="badge badge-{{record.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{record.sourceText}}</view>
+            <view wx:for="{{item.records}}" wx:for-item="record" wx:key="id" class="activity-record">
+              <view class="row gap activity-record-main">
+                <view class="small muted">{{record.dateText}}</view>
+                <view class="flex-1 strong">{{record.projectName}}</view>
+                <view class="strong">{{record.valueText}}</view>
+                <view class="badge badge-{{record.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{record.sourceText}}</view>
+              </view>
+              <view class="row gap-sm record-reactions">
+                <view wx:if="{{!record.isMine}}" class="react-btn {{record.likedByMe ? 'liked' : ''}}" data-id="{{record.id}}" catchtap="likeRecord"><text class="react-icon">👍</text><text>{{record.likeCount || 0}}</text></view>
+                <view wx:else class="react-stat">👍 {{record.likeCount || 0}}</view>
+                <view wx:if="{{!record.isMine}}" class="react-btn dislike {{record.dislikedByMe ? 'disliked' : ''}}" data-id="{{record.id}}" catchtap="dislikeRecord"><text class="react-icon">👎</text><text>{{record.dislikeCount || 0}}</text></view>
+                <view wx:else class="react-stat">👎 {{record.dislikeCount || 0}}</view>
+              </view>
             </view>
           </view>
         </view>
@@ -126,6 +134,12 @@
               <text class="small muted">{{item.dateText}}</text>
               <text wx:if="{{item.note}}" class="small muted">· {{item.note}}</text>
               <view class="badge badge-{{item.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{item.sourceText}}</view>
+            </view>
+            <view class="row gap-sm record-reactions">
+              <view wx:if="{{!item.isMine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="likeRecord"><text class="react-icon">👍</text><text>{{item.likeCount || 0}}</text></view>
+              <view wx:else class="react-stat">👍 {{item.likeCount || 0}}</view>
+              <view wx:if="{{!item.isMine}}" class="react-btn dislike {{item.dislikedByMe ? 'disliked' : ''}}" data-id="{{item.id}}" catchtap="dislikeRecord"><text class="react-icon">👎</text><text>{{item.dislikeCount || 0}}</text></view>
+              <view wx:else class="react-stat">👎 {{item.dislikeCount || 0}}</view>
             </view>
           </view>
           <view wx:if="{{historyCount > 3}}" class="text-center mt">

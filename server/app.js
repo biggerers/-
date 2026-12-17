@@ -837,8 +837,11 @@ export async function createApp(options = {}) {
         records: (data.sportRecords || []).filter(item => item.projectId === project.id).length,
         competitions: (data.sportCompetitions || []).filter(item => item.projectId === project.id).length
       };
+      const deletedRecordIds = new Set((data.sportRecords || []).filter(item => item.projectId === project.id).map(item => item.id));
       data.sportProjects = data.sportProjects.filter(item => item.id !== project.id);
       data.sportRecords = (data.sportRecords || []).filter(item => item.projectId !== project.id);
+      data.sportRecordLikes = (data.sportRecordLikes || []).filter(item => !deletedRecordIds.has(item.recordId));
+      data.sportRecordDislikes = (data.sportRecordDislikes || []).filter(item => !deletedRecordIds.has(item.recordId));
       data.sportCompetitions = (data.sportCompetitions || []).filter(item => item.projectId !== project.id);
       addAudit(data, req.user.id, 'SPORT_PROJECT_DELETED', 'SPORT_PROJECT', project.id, project.ownerId ? '删除个人体育项目' : '删除公共体育项目', { name: project.name, unit: project.unit, ownerId: project.ownerId }, removed);
     });
@@ -885,6 +888,36 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'SPORT_RECORD_UPDATED', 'SPORT_PROJECT', project.id, `修改 ${project.name} 成绩 ${round1(value)}${project.unit || ''}`, before, { projectId: project.id, value: round1(value), occurredAt, note });
     });
     send(res, updated);
+  }));
+  app.post('/api/sports/records/:id/like', auth, asyncRoute(async (req, res) => {
+    if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴成绩点赞', 'FORBIDDEN');
+    const record = (store.data.sportRecords || []).find(item => item.id === req.params.id);
+    const project = record && (store.data.sportProjects || []).find(item => item.id === record.projectId);
+    if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
+    if (record.userId === req.user.id) fail(400, '不能给自己的成绩点赞', 'INVALID_TARGET');
+    await store.transaction(data => {
+      data.sportRecordLikes ||= [];
+      data.sportRecordLikes.push({ recordId: record.id, userId: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'SPORT_RECORD_LIKE_ADDED', 'SPORT_PROJECT', record.projectId, '给同伴体育成绩点赞', null, { recordId: record.id });
+    });
+    const likes = (store.data.sportRecordLikes || []).filter(item => item.recordId === record.id);
+    const dislikes = (store.data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
+    send(res, { id: record.id, likeCount: likes.length, likedByMe: true, dislikeCount: dislikes.length, dislikedByMe: dislikes.some(item => item.userId === req.user.id) });
+  }));
+  app.post('/api/sports/records/:id/dislike', auth, asyncRoute(async (req, res) => {
+    if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴成绩点踩', 'FORBIDDEN');
+    const record = (store.data.sportRecords || []).find(item => item.id === req.params.id);
+    const project = record && (store.data.sportProjects || []).find(item => item.id === record.projectId);
+    if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
+    if (record.userId === req.user.id) fail(400, '不能给自己的成绩点踩', 'INVALID_TARGET');
+    await store.transaction(data => {
+      data.sportRecordDislikes ||= [];
+      data.sportRecordDislikes.push({ recordId: record.id, userId: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'SPORT_RECORD_DISLIKE_ADDED', 'SPORT_PROJECT', record.projectId, '给同伴体育成绩点踩', null, { recordId: record.id });
+    });
+    const likes = (store.data.sportRecordLikes || []).filter(item => item.recordId === record.id);
+    const dislikes = (store.data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
+    send(res, { id: record.id, likeCount: likes.length, likedByMe: likes.some(item => item.userId === req.user.id), dislikeCount: dislikes.length, dislikedByMe: true });
   }));
   app.post('/api/sports/competitions', auth, adminOnly, asyncRoute(async (req, res) => {
     const name = text(req.body.name, 60);

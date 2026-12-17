@@ -1117,3 +1117,48 @@ test('体育项目趋势：默认展示最近更新记录的项目，可切换�
   assert.equal(explicit.body.data.analysis.project.id, projectB);
   assert.deepEqual(explicit.body.data.analysis.records.map(item => item.value), [20]);
 });
+
+test('体育成绩记录：同伴赞踩不限次数累加', async t => {
+  const { base } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+  const recordId = 'sportrec_demo_1';
+
+  const selfLike = await request(base, `/api/sports/records/${recordId}/like`, { token: student, method: 'POST' });
+  assert.equal(selfLike.status, 400);
+  const selfDislike = await request(base, `/api/sports/records/${recordId}/dislike`, { token: student, method: 'POST' });
+  assert.equal(selfDislike.status, 400);
+  const adminLike = await request(base, `/api/sports/records/${recordId}/like`, { token: admin, method: 'POST' });
+  assert.equal(adminLike.status, 403);
+  const missingLike = await request(base, '/api/sports/records/not_exists/like', { token: peer, method: 'POST' });
+  assert.equal(missingLike.status, 404);
+
+  const firstLike = await request(base, `/api/sports/records/${recordId}/like`, { token: peer, method: 'POST' });
+  assert.equal(firstLike.status, 200, JSON.stringify(firstLike.body));
+  assert.equal(firstLike.body.data.likeCount, 1);
+  assert.equal(firstLike.body.data.likedByMe, true);
+  const secondLike = await request(base, `/api/sports/records/${recordId}/like`, { token: peer, method: 'POST' });
+  assert.equal(secondLike.body.data.likeCount, 2);
+  const firstDislike = await request(base, `/api/sports/records/${recordId}/dislike`, { token: peer, method: 'POST' });
+  assert.equal(firstDislike.status, 200, JSON.stringify(firstDislike.body));
+  assert.equal(firstDislike.body.data.likeCount, 2);
+  assert.equal(firstDislike.body.data.dislikeCount, 1);
+  assert.equal(firstDislike.body.data.dislikedByMe, true);
+  const secondDislike = await request(base, `/api/sports/records/${recordId}/dislike`, { token: peer, method: 'POST' });
+  assert.equal(secondDislike.body.data.dislikeCount, 2);
+
+  const studentOverview = await request(base, '/api/sports/overview', { token: student });
+  const ownRecord = studentOverview.body.data.records.find(item => item.id === recordId);
+  assert.equal(ownRecord.likeCount, 2);
+  assert.equal(ownRecord.likedByMe, false);
+  assert.equal(ownRecord.dislikeCount, 2);
+  assert.equal(ownRecord.dislikedByMe, false);
+
+  const peerOverview = await request(base, '/api/sports/overview', { token: peer });
+  const feedRecord = peerOverview.body.data.partnerFeed.find(item => item.id === recordId);
+  assert.equal(feedRecord.likeCount, 2);
+  assert.equal(feedRecord.likedByMe, true);
+  assert.equal(feedRecord.dislikeCount, 2);
+  assert.equal(feedRecord.dislikedByMe, true);
+});
