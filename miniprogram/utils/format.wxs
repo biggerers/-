@@ -1,6 +1,6 @@
 function score(value) {
   if (value === null || value === undefined || value === '') return '—';
-  var n = Number(value);
+  var n = parseFloat(value);
   if (isNaN(n)) return '—';
   if (n === Math.floor(n)) return '' + n;
   return n.toFixed(1);
