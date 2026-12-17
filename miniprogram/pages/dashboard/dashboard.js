@@ -23,7 +23,8 @@ Page({
     goalRateText: '—',
     killNote: '',
     subjectCards: [],
-    trendRows: [],
+    trendLegend: [],
+    hasTrend: false,
     weekly: null,
     leaderboard: [],
     selectedLeader: null,
@@ -79,21 +80,20 @@ Page({
       weakText: subject.weakSubItem ? `建议关注 ${subject.weakSubItem}` : ''
     }));
     const trend = dashboard.gapTrend || {};
-    const myTrend = (trend.students || []).find(student => student.userId === (dashboard.user && dashboard.user.id));
-    const trendRows = (trend.weeks || []).map(week => {
-      const point = myTrend && (myTrend.points || []).find(item => item.week && item.week.week === week.week);
-      const myPercent = point ? point.percent : null;
+    const myId = dashboard.user && dashboard.user.id;
+    this.gapTrendRaw = trend;
+    const trendLegend = (trend.students || []).map(student => {
+      const actual = (student.points || []).filter(point => point.percent != null);
+      const last = actual[actual.length - 1];
       return {
-        week: week.week,
-        label: week.label,
-        reference: week.percent,
-        mine: myPercent,
-        mineText: myPercent == null ? '—' : fmt.percent(myPercent),
-        referenceWidth: Math.max(0, Math.min(100, Number(week.percent) || 0)),
-        mineWidth: myPercent == null ? 0 : Math.max(0, Math.min(100, Number(myPercent) || 0)),
-        isExamWeek: week.isExamWeek
+        userId: student.userId,
+        displayName: student.displayName,
+        color: student.color || '#0b8f87',
+        isSelf: student.userId === myId,
+        lastText: last ? ` · 最新 ${fmt.percent(last.percent)}` : ''
       };
     });
+    const hasTrend = Boolean((trend.days || []).length);
     const weekly = dashboard.weeklyCompletion || null;
     const leaderboard = ((weekly && weekly.leaderboard) || []).map(item => ({
       ...item,
@@ -114,14 +114,169 @@ Page({
       dashboard, user: dashboard.user, group: dashboard.group, summary, goalRateText, killNote,
       improvementText: improved == null ? '—' : `+${fmt.score(improved)}`,
       generatedText: fmt.date(dashboard.generatedAt, true),
-      subjectCards: subjects, trendRows, weekly, leaderboard,
+      subjectCards: subjects, trendLegend, hasTrend, weekly, leaderboard,
       selectedLeader, selectedTask,
       draftPercent: selectedTask ? selectedTask.percent : 0,
       canUpdate: this.computeCanUpdate(selectedTask, dashboard),
       canLike: this.computeCanLike(selectedTask, selectedLeader, dashboard),
       selectedTaskMeta: selectedTask ? { deadlineText: fmt.date(selectedTask.deadline, true) } : null,
       weeklyStartText: weekly ? weekly.weekStart : ''
+    }, () => {
+      if (hasTrend) this.drawGapTrend();
     });
+  },
+  drawGapTrend(retry = 0) {
+    const trend = this.gapTrendRaw;
+    if (!trend || !(trend.days || []).length) return;
+    wx.createSelectorQuery().in(this).select('#gapTrendCanvas').fields({ node: true, size: true }).exec(res => {
+      const item = res && res[0];
+      if (!item || !item.node || !item.width || !item.height) {
+        if (retry < 3) setTimeout(() => this.drawGapTrend(retry + 1), 100);
+        return;
+      }
+      const canvas = item.node;
+      const ctx = canvas.getContext('2d');
+      let dpr = 1;
+      try {
+        const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+        dpr = info.pixelRatio || 1;
+      } catch (error) { dpr = 1; }
+      canvas.width = Math.round(item.width * dpr);
+      canvas.height = Math.round(item.height * dpr);
+      ctx.scale(dpr, dpr);
+      this.paintGapTrend(ctx, item.width, item.height, trend);
+    });
+  },
+  paintGapTrend(ctx, width, height, trend) {
+    const days = trend.days || [];
+    const reference = trend.reference || [];
+    const students = trend.students || [];
+    const myId = this.data.user && this.data.user.id;
+    const n = days.length;
+    if (!n) return;
+    const left = 34; const right = 12; const top = 24; const bottom = height - 26;
+    const plotW = width - left - right; const plotH = bottom - top;
+    const xAt = index => left + (n <= 1 ? 0 : (index / (n - 1)) * plotW);
+    const yAt = value => top + plotH * (1 - Math.max(0, Math.min(100, Number(value) || 0)) / 100);
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.font = '9px sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'right';
+    [0, 25, 50, 75, 100].forEach(value => {
+      const y = yAt(value);
+      ctx.strokeStyle = '#e7edf0';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right, y); ctx.stroke();
+      ctx.fillStyle = '#84939f';
+      ctx.fillText(`${value}%`, left - 6, y);
+    });
+    const weekDays = [];
+    days.forEach((day, index) => { if (day.week) weekDays.push({ index, week: day.week }); });
+    weekDays.forEach(item => {
+      const x = xAt(item.index);
+      ctx.strokeStyle = '#e3ebef';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
+      ctx.setLineDash([]);
+      const isExam = Boolean(item.week.isExamWeek);
+      ctx.fillStyle = isExam ? '#087d74' : '#8595a1';
+      ctx.font = isExam ? 'bold 9px sans-serif' : '9px sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.textAlign = item.index === 0 ? 'left' : item.index >= n - 3 ? 'right' : 'center';
+      ctx.fillText(isExam ? '期末' : item.week.label, x, bottom + 6);
+    });
+    const todayIndex = days.findIndex(day => day.date === trend.today);
+    if (todayIndex >= 0) {
+      const x = xAt(todayIndex);
+      ctx.strokeStyle = '#e6a23c';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#c98a26';
+      ctx.font = '9px sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.textAlign = x < left + 20 ? 'left' : x > width - right - 20 ? 'right' : 'center';
+      ctx.fillText('今天', x, 2);
+    }
+    ctx.strokeStyle = '#84939f';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    let started = false;
+    reference.forEach((point, index) => {
+      if (point.percent == null) return;
+      const x = xAt(index); const y = yAt(point.percent);
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    weekDays.forEach(item => {
+      const point = reference[item.index];
+      if (!point || point.percent == null) return;
+      const x = xAt(item.index); const y = yAt(point.percent);
+      ctx.beginPath();
+      ctx.arc(x, y, item.week.isExamWeek ? 4 : 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.strokeStyle = '#84939f';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+    const ordered = students.slice().sort((a, b) => Number(a.userId === myId) - Number(b.userId === myId));
+    ordered.forEach(student => {
+      const color = student.color || '#0b8f87';
+      const isSelf = student.userId === myId;
+      const points = (student.points || []).map((point, index) => ({ point, index })).filter(item => item.point.percent != null);
+      if (!points.length) return;
+      ctx.globalAlpha = isSelf ? 1 : 0.72;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = isSelf ? 2.4 : 1.6;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      points.forEach((item, i) => {
+        const x = xAt(item.index); const y = yAt(item.point.percent);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      points.forEach((item, i) => {
+        const percent = item.point.percent;
+        if (i > 0 && points[i - 1].point.percent === percent) return;
+        const x = xAt(item.index); const y = yAt(percent);
+        ctx.beginPath();
+        ctx.arc(x, y, isSelf ? 2.4 : 1.9, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      });
+      points.forEach(item => {
+        if (!item.point.week) return;
+        const x = xAt(item.index); const y = yAt(item.point.percent);
+        ctx.beginPath();
+        ctx.arc(x, y, isSelf ? 3.8 : 3, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      });
+      const last = points[points.length - 1];
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(xAt(last.index), yAt(last.point.percent), isSelf ? 4.4 : 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    });
+    ctx.globalAlpha = 1;
   },
   computeCanUpdate(task, dashboard) {
     if (!task || !dashboard || !dashboard.user) return false;

@@ -74,20 +74,20 @@
       </view>
     </view>
 
-    <view wx:if="{{trendRows.length}}" class="card">
+    <view wx:if="{{hasTrend}}" class="card">
       <view class="between">
-        <view><view class="h2">全员差距追上比例趋势</view><view class="small muted mt-sm">按周查看斩杀线与我的达成比例。</view></view>
+        <view><view class="h2">全员差距追上比例趋势</view><view class="small muted mt-sm">横轴按天推进，周为重要节点；纵轴为达成比例。曲线每天向右生长一个点，录分当天即可看到跳升。</view></view>
       </view>
-      <view class="mt">
-        <view wx:for="{{trendRows}}" wx:key="week" class="trend-row">
-          <view class="trend-week">第{{item.week}}周<text class="small muted">{{item.label}}</text></view>
-          <view class="flex-1">
-            <view class="trend-bar"><view class="trend-fill ref" style="width: {{item.referenceWidth}}%"></view></view>
-            <view class="trend-bar mt-sm"><view class="trend-fill mine" style="width: {{item.mineWidth}}%"></view></view>
-          </view>
-          <view class="trend-values"><view class="small">斩杀 {{f.percent(item.reference)}}</view><view class="small muted">我 {{item.mineText}}</view></view>
+      <view class="trend-legend">
+        <view class="trend-legend-item"><view class="trend-legend-line ref"></view><text>斩杀线（按天）</text></view>
+        <view class="trend-legend-item"><view class="trend-legend-week"></view><text>周节点</text></view>
+        <view wx:for="{{trendLegend}}" wx:key="userId" class="trend-legend-item {{item.isSelf ? 'self' : ''}}">
+          <view class="trend-legend-line" style="background: {{item.color}}"></view>
+          <text>{{item.displayName}}{{item.isSelf ? '（我）' : ''}}{{item.lastText}}</text>
         </view>
       </view>
+      <canvas type="2d" id="gapTrendCanvas" class="trend-canvas"></canvas>
+      <view class="small muted mt-sm trend-note">比例 =（当前分数 − 期中分数）÷（期末目标 − 期中分数）× 100%，按天绘制；竖线为每周一节点，大圆点为周节点，小圆点为比例变化日；当天在斩杀线上方即领先计划，线下方即正在被斩杀。</view>
     </view>
 
     <view class="section-head">
