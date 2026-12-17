@@ -353,7 +353,7 @@ Page({
     this.setData({ changelog: null });
     if (changelog) request('/api/changelog/seen', { method: 'POST' }).catch(() => {});
   },
-  goScores() { wx.switchTab({ url: '/pages/scores/scores' }); },
-  goTasks() { wx.switchTab({ url: '/pages/tasks/tasks' }); },
+  goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
+  goTasks() { wx.navigateTo({ url: '/pages/tasks/tasks' }); },
   goSports() { wx.switchTab({ url: '/pages/sports/sports' }); }
 });

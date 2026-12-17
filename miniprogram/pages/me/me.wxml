@@ -16,18 +16,10 @@
 
     <view class="card">
       <view class="h3">学习功能</view>
-      <view class="menu-row" bindtap="goReading"><view><view class="strong">阅读 · 好书共读</view><view class="small muted">我的分享、伙伴书单与管理员推荐</view></view><view class="muted">›</view></view>
-      <view class="menu-row" bindtap="goProjects"><view><view class="strong">项目</view><view class="small muted">我的项目、过程更新与伙伴评论</view></view><view class="muted">›</view></view>
+      <view class="menu-row" bindtap="goScores"><view><view class="strong">成绩与目标</view><view class="small muted">我的成绩、同伴进步与成绩更新</view></view><view class="muted">›</view></view>
+      <view class="menu-row" bindtap="goTasks"><view><view class="strong">任务</view><view class="small muted">专题任务、个人任务与点赞互动</view></view><view class="muted">›</view></view>
       <view class="menu-row" bindtap="goTopics"><view><view class="strong">专题</view><view class="small muted">专题任务进度与伙伴完成情况</view></view><view class="muted">›</view></view>
       <view class="menu-row" bindtap="goSettings"><view><view class="strong">个人设置</view><view class="small muted">头像、密码、微信绑定与数据说明</view></view><view class="muted">›</view></view>
-    </view>
-
-    <view class="card">
-      <view class="h3">快捷入口</view>
-      <view class="row gap mt">
-        <button class="btn btn-secondary btn-sm flex-1" bindtap="goDashboard">学习总览</button>
-        <button class="btn btn-secondary btn-sm flex-1" bindtap="goScores">成绩与目标</button>
-      </view>
     </view>
 
     <button class="btn btn-danger btn-block" bindtap="logout">退出登录</button>

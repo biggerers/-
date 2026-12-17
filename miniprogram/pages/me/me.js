@@ -16,12 +16,10 @@ Page({
       if (error.status !== 401) { this.setData({ loading: false }); wx.showToast({ title: error.message, icon: 'none' }); }
     }
   },
-  goReading() { wx.navigateTo({ url: '/pages/reading/reading' }); },
-  goProjects() { wx.navigateTo({ url: '/pages/projects/projects' }); },
+  goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
+  goTasks() { wx.navigateTo({ url: '/pages/tasks/tasks' }); },
   goTopics() { wx.navigateTo({ url: '/pages/topics/topics' }); },
   goSettings() { wx.navigateTo({ url: '/pages/settings/settings' }); },
-  goDashboard() { wx.switchTab({ url: '/pages/dashboard/dashboard' }); },
-  goScores() { wx.switchTab({ url: '/pages/scores/scores' }); },
   logout() {
     wx.showModal({
       title: '退出登录',
