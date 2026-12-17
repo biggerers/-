@@ -955,6 +955,7 @@ export async function createApp(options = {}) {
     const subject = store.data.subjects.find(item => item.id === task.subjectId);
     const progress = (store.data.taskStatuses || []).filter(item => item.taskId === task.id).map(item => ({ userId: item.userId, percent: progressPercentOf(item), note: item.note || '', updatedAt: item.updatedAt, completedAt: item.completedAt || (progressPercentOf(item) >= 100 ? item.updatedAt : null) }));
     const likes = (store.data.taskLikes || []).filter(item => item.taskId === task.id);
+    const dislikes = (store.data.taskDislikes || []).filter(item => item.taskId === task.id);
     return {
       ...task,
       subject: subject ? { id: subject.id, name: subject.name, color: subject.color } : null,
@@ -967,6 +968,8 @@ export async function createApp(options = {}) {
       progress,
       likeCount: likes.length,
       likedByMe: viewerId ? likes.some(item => item.userId === viewerId) : false,
+      dislikeCount: dislikes.length,
+      dislikedByMe: viewerId ? dislikes.some(item => item.userId === viewerId) : false,
       students: taskStudentsOf(task).map(user => publicUser(user))
     };
   };
@@ -1085,18 +1088,47 @@ export async function createApp(options = {}) {
     let likedByMe = false;
     await store.transaction(data => {
       data.taskLikes ||= [];
+      data.taskDislikes ||= [];
       const index = data.taskLikes.findIndex(item => item.taskId === task.id && item.userId === req.user.id);
       if (index >= 0) {
         data.taskLikes.splice(index, 1);
         addAudit(data, req.user.id, 'TASK_LIKE_REMOVED', 'TASK', task.id, '撤回任务点赞');
       } else {
         data.taskLikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
+        const dislikeIndex = data.taskDislikes.findIndex(item => item.taskId === task.id && item.userId === req.user.id);
+        if (dislikeIndex >= 0) data.taskDislikes.splice(dislikeIndex, 1);
         addAudit(data, req.user.id, 'TASK_LIKE_ADDED', 'TASK', task.id, '给同伴任务点赞');
       }
       likedByMe = index < 0;
     });
     const likeCount = (store.data.taskLikes || []).filter(item => item.taskId === task.id).length;
-    send(res, { id: task.id, likeCount, likedByMe });
+    const dislikeCount = (store.data.taskDislikes || []).filter(item => item.taskId === task.id).length;
+    send(res, { id: task.id, likeCount, likedByMe, dislikeCount, dislikedByMe: false });
+  }));
+  app.post('/api/tasks/:id/dislike', auth, asyncRoute(async (req, res) => {
+    if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务点踩', 'FORBIDDEN');
+    const task = store.data.tasks.find(item => item.id === req.params.id);
+    if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
+    if (task.ownerId === req.user.id) fail(400, '不能给自己的任务点踩', 'INVALID_TARGET');
+    let dislikedByMe = false;
+    await store.transaction(data => {
+      data.taskLikes ||= [];
+      data.taskDislikes ||= [];
+      const index = data.taskDislikes.findIndex(item => item.taskId === task.id && item.userId === req.user.id);
+      if (index >= 0) {
+        data.taskDislikes.splice(index, 1);
+        addAudit(data, req.user.id, 'TASK_DISLIKE_REMOVED', 'TASK', task.id, '撤回任务点踩');
+      } else {
+        data.taskDislikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
+        const likeIndex = data.taskLikes.findIndex(item => item.taskId === task.id && item.userId === req.user.id);
+        if (likeIndex >= 0) data.taskLikes.splice(likeIndex, 1);
+        addAudit(data, req.user.id, 'TASK_DISLIKE_ADDED', 'TASK', task.id, '给同伴任务点踩');
+      }
+      dislikedByMe = index < 0;
+    });
+    const likeCount = (store.data.taskLikes || []).filter(item => item.taskId === task.id).length;
+    const dislikeCount = (store.data.taskDislikes || []).filter(item => item.taskId === task.id).length;
+    send(res, { id: task.id, likeCount, likedByMe: false, dislikeCount, dislikedByMe });
   }));
   app.post('/api/tasks/:id/completion-like', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴完成情况点赞', 'FORBIDDEN');

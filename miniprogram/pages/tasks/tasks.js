@@ -175,7 +175,6 @@ Page({
   },
   closeTask() { this.setData({ detailVisible: false, detailTask: null, taskError: '' }); },
   onDraftChange(event) { this.setData({ draftPercent: Number(event.detail.value) }); },
-  setDraft(event) { this.setData({ draftPercent: Number(event.currentTarget.dataset.percent) }); },
   async saveProgress() {
     const { detailTask, draftPercent, savingProgress } = this.data;
     if (!detailTask || savingProgress) return;
@@ -198,6 +197,20 @@ Page({
     try {
       const result = await request(`/api/tasks/${id}/like`, { method: 'POST' });
       wx.showToast({ title: result.likedByMe ? '已点赞' : '已撤回点赞', icon: 'none' });
+      await this.load(this.data.detailTask && this.data.detailTask.id);
+    } catch (error) {
+      wx.showToast({ title: error.message, icon: 'none' });
+    } finally {
+      this.setData({ likeBusy: false });
+    }
+  },
+  async toggleDislike(event) {
+    const id = (event && event.currentTarget.dataset.id) || (this.data.detailTask && this.data.detailTask.id);
+    if (!id || this.data.likeBusy) return;
+    this.setData({ likeBusy: true });
+    try {
+      const result = await request(`/api/tasks/${id}/dislike`, { method: 'POST' });
+      wx.showToast({ title: result.dislikedByMe ? '已点踩' : '已取消点踩', icon: 'none' });
       await this.load(this.data.detailTask && this.data.detailTask.id);
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' });

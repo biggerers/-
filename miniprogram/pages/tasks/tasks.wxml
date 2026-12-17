@@ -11,8 +11,10 @@
     </view>
     <view class="between mt-sm">
       <view class="small muted nowrap flex-1">{{typeSub ? typeSub + ' · ' : ''}}{{note || '点击查看详情'}}</view>
-      <view wx:if="{{canLike}}" class="like-btn" data-id="{{id}}" catchtap="toggleLike">{{likedByMe ? '♥' : '♡'}} {{likeCount || 0}}</view>
-      <view wx:else class="small muted">—</view>
+      <view wx:if="{{canLike}}" class="react-group">
+        <view class="react-btn {{likedByMe ? 'liked' : ''}}" data-id="{{id}}" catchtap="toggleLike" aria-label="赞"><text class="react-icon">👍</text><text>{{likeCount || 0}}</text></view>
+        <view class="react-btn dislike {{dislikedByMe ? 'disliked' : ''}}" data-id="{{id}}" catchtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text>{{dislikeCount || 0}}</text></view>
+      </view>
     </view>
   </view>
 </template>
@@ -104,32 +106,35 @@
   </view>
 
   <view wx:if="{{detailVisible && detailTask}}" class="overlay" bindtap="closeTask">
-    <view class="modal" catchtap="noop">
-      <view class="modal-head">
+    <view class="modal task-modal" catchtap="noop">
+      <view class="modal-head task-modal-head">
         <view class="flex-1">
-          <view class="h2">任务详情 · {{detailTask.subjectName}}</view>
-          <view class="small muted mt-sm">{{detailTask.deadline ? detailTask.deadlineFullText + ' · ' + detailTask.remainingText : '未设截止时间'}}</view>
-        </view>
-        <view class="modal-close" bindtap="closeTask">×</view>
-      </view>
-      <scroll-view scroll-y class="modal-body">
-        <view wx:if="{{imageLoading}}" class="small muted">图片加载中…</view>
-        <view wx:if="{{images.length}}" class="row gap wrap mb">
-          <image wx:for="{{images}}" wx:key="*this" src="{{item}}" mode="widthFix" class="detail-image" data-src="{{item}}" bindtap="previewImage"></image>
-        </view>
-        <view wx:if="{{detailTask.note}}" class="note-box">{{detailTask.note}}</view>
-        <view class="between mt">
-          <button wx:if="{{detailTask.canLike}}" class="btn btn-soft btn-sm" data-id="{{detailTask.id}}" bindtap="toggleLike">{{detailTask.likedByMe ? '已赞' : '点赞'}} · {{detailTask.likeCount || 0}}</button>
-          <text wx:else class="small muted">—</text>
-        </view>
-        <view wx:if="{{detailTask.canUpdate}}" class="mt">
-          <view class="between"><text class="strong">更新我的进度</text><text class="badge badge-{{detailTask.statusTone}}">{{detailTask.statusText}} · {{draftPercent}}%</text></view>
-          <slider min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" block-size="20" bindchange="onDraftChange" bindchanging="onDraftChange" />
-          <view class="row gap">
-            <button class="btn btn-ghost btn-sm" data-percent="0" bindtap="setDraft">未开始</button>
-            <button class="btn btn-secondary btn-sm" data-percent="50" bindtap="setDraft">完成中</button>
-            <button class="btn btn-sm" data-percent="100" bindtap="setDraft">已完成</button>
+          <view class="row gap wrap">
+            <view class="badge badge-soft">{{detailTask.subjectName}}</view>
+            <view wx:if="{{detailTask.typeSub}}" class="badge badge-{{detailTask.typeTone}}">{{detailTask.typeSub}}</view>
+            <view wx:if="{{detailTask.kind === 'PERSONAL' && detailTask.owner && detailTask.ownerId !== me.id}}" class="badge badge-blue">{{detailTask.owner.displayName}}</view>
           </view>
+          <view class="task-detail-deadline {{detailTask.overdue ? 'overdue-text' : ''}}">{{detailTask.deadline ? detailTask.deadlineFullText + ' · ' + detailTask.remainingText : '未设截止时间'}}</view>
+        </view>
+        <view class="modal-close task-modal-close" bindtap="closeTask">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body task-modal-body">
+        <view class="task-detail-content">{{detailTask.note}}</view>
+        <view wx:if="{{imageLoading}}" class="small muted mt-sm">图片加载中…</view>
+        <view wx:if="{{images.length}}" class="row gap wrap mt">
+          <image wx:for="{{images}}" wx:key="*this" src="{{item}}" mode="aspectFill" class="detail-thumb" data-src="{{item}}" bindtap="previewImage"></image>
+        </view>
+        <view wx:if="{{detailTask.canLike}}" class="task-reactions">
+          <view class="react-btn {{detailTask.likedByMe ? 'liked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleLike" aria-label="赞"><text class="react-icon">👍</text><text class="strong">{{detailTask.likeCount || 0}}</text></view>
+          <view class="react-btn dislike {{detailTask.dislikedByMe ? 'disliked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text class="strong">{{detailTask.dislikeCount || 0}}</text></view>
+        </view>
+        <view wx:if="{{detailTask.canUpdate}}" class="task-progress-panel">
+          <view class="between">
+            <text class="strong">我的进度</text>
+            <text class="progress-pct">{{draftPercent}}%</text>
+          </view>
+          <view class="progress-track mt-sm"><view class="progress-value" style="width: {{draftPercent}}%"></view></view>
+          <slider class="task-slider" min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" backgroundColor="#e7eef1" block-size="22" bindchange="onDraftChange" bindchanging="onDraftChange" />
         </view>
         <view wx:if="{{detailTask.peers.length}}" class="mt">
           <view class="small muted mb">同伴进度</view>
@@ -144,11 +149,13 @@
         </view>
         <view wx:if="{{taskError}}" class="form-error">{{taskError}}</view>
       </scroll-view>
-      <view class="modal-foot">
-        <button wx:if="{{detailTask.canDelete}}" class="btn btn-secondary" bindtap="openEditTask">编辑任务</button>
-        <button wx:if="{{detailTask.canDelete}}" class="btn btn-ghost" bindtap="deleteTask">删除任务</button>
-        <button class="btn btn-secondary" bindtap="closeTask">关闭</button>
-        <button wx:if="{{detailTask.canUpdate}}" class="btn" loading="{{savingProgress}}" bindtap="saveProgress">更新进度</button>
+      <view wx:if="{{detailTask.canUpdate || detailTask.canDelete}}" class="modal-foot task-modal-foot">
+        <view wx:if="{{detailTask.canDelete}}" class="row gap">
+          <view class="icon-btn" bindtap="openEditTask" aria-label="编辑任务"><text>✎</text></view>
+          <view class="icon-btn danger" bindtap="deleteTask" aria-label="删除任务"><text>🗑</text></view>
+        </view>
+        <view class="flex-1"></view>
+        <button wx:if="{{detailTask.canUpdate}}" class="btn task-save-btn" loading="{{savingProgress}}" bindtap="saveProgress">更新进度</button>
       </view>
     </view>
   </view>

@@ -4,10 +4,29 @@
 .peer-group-head { padding: 14rpx 4rpx; border-bottom: 1rpx solid #edf1f4; margin-bottom: 6rpx; }
 .task-row { padding: 18rpx 14rpx; border-radius: 16rpx; background: #fbfcfd; margin-bottom: 10rpx; border: 1rpx solid #eef3f5; }
 .overdue-text { color: #b54444; }
-.like-btn { flex-shrink: 0; margin-left: 14rpx; padding: 6rpx 16rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 22rpx; color: #b54444; }
+.react-group { display: flex; align-items: center; gap: 10rpx; flex-shrink: 0; margin-left: 14rpx; }
+.react-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4rpx; min-height: 44rpx; padding: 4rpx 14rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 22rpx; color: #53677a; line-height: 1; }
+.react-icon { font-size: 24rpx; line-height: 1; }
+.react-btn.liked { background: #fff1f1; border-color: #f2c4c4; color: #d34a4a; }
+.react-btn.disliked { background: #e9eff4; border-color: #c5d3dd; color: #33465a; }
 .note-box { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; color: #53677a; line-height: 1.6; }
-.detail-image { width: 100%; border-radius: 16rpx; margin-bottom: 12rpx; }
+.detail-thumb { width: 196rpx; height: 196rpx; border-radius: 14rpx; background: #f0f4f6; }
 .image-tile { position: relative; width: 140rpx; height: 140rpx; border-radius: 14rpx; overflow: hidden; }
 .image-tile image { width: 100%; height: 100%; display: block; }
 .image-remove { position: absolute; right: 0; top: 0; width: 40rpx; height: 40rpx; background: rgba(15, 32, 48, 0.65); color: #fff; text-align: center; line-height: 40rpx; border-bottom-left-radius: 12rpx; }
 .peer-row { padding: 14rpx 0; border-bottom: 1rpx dashed #edf1f4; align-items: flex-start; }
+
+.task-modal-head { padding: 22rpx 26rpx 16rpx; align-items: flex-start; gap: 12rpx; }
+.task-modal-close { font-size: 44rpx; line-height: 1; color: #8b99a8; padding: 0 4rpx 0 12rpx; }
+.task-detail-deadline { margin-top: 12rpx; font-size: 23rpx; color: #718094; }
+.task-modal-body { padding: 22rpx 26rpx 24rpx; }
+.task-detail-content { font-size: 33rpx; line-height: 1.55; font-weight: 600; color: #1c2b3f; word-break: break-word; }
+.task-reactions { display: flex; align-items: center; gap: 16rpx; margin-top: 22rpx; }
+.task-reactions .react-btn { min-width: 104rpx; min-height: 60rpx; padding: 8rpx 22rpx; font-size: 26rpx; }
+.task-progress-panel { margin-top: 24rpx; padding: 20rpx 22rpx 8rpx; background: #f7fafb; border-radius: 18rpx; }
+.progress-pct { font-size: 34rpx; font-weight: 700; color: #0b8f87; }
+.task-slider { margin: 6rpx 0 0; }
+.task-modal-foot { padding: 16rpx 24rpx calc(18rpx + env(safe-area-inset-bottom)); }
+.task-save-btn { min-width: 190rpx; }
+.icon-btn { width: 68rpx; height: 68rpx; border-radius: 18rpx; background: #f5f8fa; border: 1rpx solid #e3ebef; display: flex; align-items: center; justify-content: center; font-size: 32rpx; color: #4b5f73; line-height: 1; flex-shrink: 0; }
+.icon-btn.danger { background: #fdf1f1; border-color: #f3dada; color: #c65353; }
