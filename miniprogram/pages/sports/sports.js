@@ -119,15 +119,14 @@ Page({
     const trendPoints = (analysis.records || []).filter(item => Number.isFinite(item.value)).slice(-10);
     let trendRows = [];
     if (trendPoints.length >= 2) {
-      const values = trendPoints.map(item => item.value);
-      const min = Math.min(...values); const max = Math.max(...values); const span = max - min || 1;
       trendRows = trendPoints.map(item => ({
         id: item.id,
-        height: Math.round(25 + ((item.value - min) / span) * 70),
+        value: Number(item.value),
         valueText: fmt.formatSportValue(item.value, project && project.unit),
         dateText: String(item.occurredAt || '').slice(5)
       }));
     }
+    this.sportTrendPoints = trendRows;
     const showAll = this.data.showAllRecords;
     const bestHighlight = best ? {
       ...best,
@@ -158,6 +157,81 @@ Page({
       recordForm: this.data.recordForm.projectId ? this.data.recordForm : { ...this.data.recordForm, projectId: projectId, occurredAt: this.data.recordForm.occurredAt || fmt.today() },
       recordProject: projects.find(item => item.id === (this.data.recordForm.projectId || projectId)) || project,
       refreshRecords: this.data.refreshRecords
+    }, () => {
+      if (trendRows.length >= 2) this.drawSportTrend();
+    });
+  },
+  drawSportTrend(retry = 0) {
+    const points = this.sportTrendPoints || [];
+    if (points.length < 2) return;
+    wx.createSelectorQuery().in(this).select('#sportTrendCanvas').fields({ node: true, size: true }).exec(res => {
+      const item = res && res[0];
+      if (!item || !item.node || !item.width || !item.height) {
+        if (retry < 3) setTimeout(() => this.drawSportTrend(retry + 1), 100);
+        return;
+      }
+      const canvas = item.node;
+      const ctx = canvas.getContext('2d');
+      let dpr = 1;
+      try {
+        const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+        dpr = info.pixelRatio || 1;
+      } catch (error) { dpr = 1; }
+      canvas.width = Math.round(item.width * dpr);
+      canvas.height = Math.round(item.height * dpr);
+      ctx.scale(dpr, dpr);
+      this.paintSportTrend(ctx, item.width, item.height, points);
+    });
+  },
+  paintSportTrend(ctx, width, height, points) {
+    const n = points.length;
+    const values = points.map(item => Number(item.value));
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = max - min || 1;
+    const left = 22; const right = 22; const top = 34; const bottom = height - 30;
+    const plotW = width - left - right;
+    const plotH = bottom - top;
+    const xAt = index => left + (index / Math.max(n - 1, 1)) * plotW;
+    const yAt = value => bottom - ((value - min) / span) * plotH;
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#e7edf0';
+    ctx.lineWidth = 1;
+    [0, 1, 2].forEach(index => {
+      const y = top + (plotH / 2) * index;
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(width - right, y);
+      ctx.stroke();
+    });
+    const coords = points.map((item, index) => ({ item, x: xAt(index), y: yAt(values[index]) }));
+    ctx.strokeStyle = '#0b8f87';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    coords.forEach((point, index) => {
+      if (index === 0) ctx.moveTo(point.x, point.y); else ctx.lineTo(point.x, point.y);
+    });
+    ctx.stroke();
+    coords.forEach((point, index) => {
+      const isLatest = index === n - 1;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, isLatest ? 4 : 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = isLatest ? '#0b8f87' : '#fff';
+      ctx.fill();
+      ctx.strokeStyle = isLatest ? '#fff' : '#0b8f87';
+      ctx.lineWidth = isLatest ? 1.8 : 2.2;
+      ctx.stroke();
+      ctx.fillStyle = '#173f5f';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(point.item.valueText, point.x, point.y - 8);
+      ctx.fillStyle = '#9aa8b2';
+      ctx.font = '9px sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText(point.item.dateText, point.x, bottom + 10);
     });
   },
   selectProject(event) {

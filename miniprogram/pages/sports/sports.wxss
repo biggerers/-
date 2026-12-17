@@ -16,12 +16,7 @@
 .activity-person { border-bottom: 1rpx solid #edf1f4; padding: 16rpx 0; }
 .activity-detail { margin-top: 14rpx; padding: 14rpx 16rpx; background: #f7fafb; border-radius: 14rpx; }
 .activity-record { padding: 10rpx 0; }
-.trend-chart { display: flex; align-items: flex-end; gap: 8rpx; height: 320rpx; padding-top: 20rpx; }
-.trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
-.trend-value { font-size: 18rpx; color: #53677a; margin-bottom: 6rpx; white-space: nowrap; }
-.trend-bar-wrap { width: 100%; height: 200rpx; display: flex; align-items: flex-end; justify-content: center; }
-.trend-bar { width: 60%; max-width: 36rpx; background: linear-gradient(180deg, #2bb3a8, #0b8f87); border-radius: 10rpx 10rpx 0 0; min-height: 10rpx; }
-.trend-date { font-size: 18rpx; color: #8b99a8; margin-top: 8rpx; }
+.sport-trend-canvas { display: block; width: 100%; height: 400rpx; margin-top: 12rpx; }
 .record-row { padding: 18rpx 0; border-bottom: 1rpx solid #f0f4f6; }
 .refresh-record-row { display: flex; align-items: center; gap: 14rpx; padding: 18rpx 0; border-bottom: 1rpx dashed #edf1f4; }
 .text-right { text-align: right; }

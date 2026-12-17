@@ -113,13 +113,7 @@
           <view class="stat"><text class="num">{{analysis.changeText}}</text><text class="lbl">较首次变化</text></view>
         </view>
         <view wx:if="{{!trendRows.length}}" class="empty"><view class="empty-title">至少记录两次才能看到变化</view><view>每次训练或比赛成绩都会自动加入曲线。</view></view>
-        <view wx:else class="trend-chart mt">
-          <view wx:for="{{trendRows}}" wx:key="id" class="trend-col">
-            <view class="trend-value">{{item.valueText}}</view>
-            <view class="trend-bar-wrap"><view class="trend-bar" style="height: {{item.height}}%"></view></view>
-            <view class="trend-date">{{item.dateText}}</view>
-          </view>
-        </view>
+        <canvas wx:else type="2d" id="sportTrendCanvas" class="sport-trend-canvas"></canvas>
         <view class="small muted mt-sm">{{project && project.unit === '秒' ? '用时越少越好 · 按分秒展示' : (project && project.higherIsBetter ? '数值越高越好' : '数值越低越好')}}</view>
       </view>
 
