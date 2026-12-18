@@ -179,6 +179,7 @@ export function buildWeeklyCompletion(data, userId) {
   };
   const statusesOf = id => (data.taskStatuses || []).filter(record => record.userId === id);
   const likesOf = taskId => (data.taskLikes || []).filter(record => record.taskId === taskId);
+  const dislikesOf = taskId => (data.taskDislikes || []).filter(record => record.taskId === taskId);
   const completionLikesOf = (taskId, studentId) => (data.taskCompletionLikes || []).filter(record => record.taskId === taskId && record.targetUserId === studentId);
   const completionDislikesOf = (taskId, studentId) => (data.taskCompletionDislikes || []).filter(record => record.taskId === taskId && record.targetUserId === studentId);
   const completedTasksOf = (id, weeklyTasks) => {
@@ -188,14 +189,8 @@ export function buildWeeklyCompletion(data, userId) {
       return shanghaiDateOf(record.completedAt || record.updatedAt) >= weekStart;
     });
   };
-  const likedCountOf = (studentId, weeklyTasks) => weeklyTasks.reduce((sum, task) => {
-    const status = statusesOf(studentId).find(record => record.taskId === task.id);
-    return taskProgressPercent(status) >= 100 ? sum + completionLikesOf(task.id, studentId).length : sum;
-  }, 0);
-  const dislikedCountOf = (studentId, weeklyTasks) => weeklyTasks.reduce((sum, task) => {
-    const status = statusesOf(studentId).find(record => record.taskId === task.id);
-    return taskProgressPercent(status) >= 100 ? sum + completionDislikesOf(task.id, studentId).length : sum;
-  }, 0);
+  const likedCountOf = (studentId, weeklyTasks) => weeklyTasks.reduce((sum, task) => sum + likesOf(task.id).length, 0);
+  const dislikedCountOf = (studentId, weeklyTasks) => weeklyTasks.reduce((sum, task) => sum + dislikesOf(task.id).length, 0);
   const taskRowsOf = (studentId, weeklyTasks) => {
     const statuses = statusesOf(studentId);
     return weeklyTasks.map(task => {
@@ -205,6 +200,7 @@ export function buildWeeklyCompletion(data, userId) {
       const completedThisWeek = percent >= 100 && Boolean(completedAt) && shanghaiDateOf(completedAt) >= weekStart;
       const isPersonal = (task.kind || 'PUBLIC') === 'PERSONAL';
       const likes = likesOf(task.id);
+      const dislikes = dislikesOf(task.id);
       const completionLikes = completionLikesOf(task.id, studentId);
       const completionDislikes = completionDislikesOf(task.id, studentId);
       return {
@@ -228,6 +224,8 @@ export function buildWeeklyCompletion(data, userId) {
         completedThisWeek,
         likeCount: likes.length,
         likedByMe: likes.some(record => record.userId === userId),
+        dislikeCount: dislikes.length,
+        dislikedByMe: dislikes.some(record => record.userId === userId),
         completionLikeCount: completionLikes.length,
         completionLikedByMe: completionLikes.some(record => record.userId === userId),
         completionDislikeCount: completionDislikes.length,

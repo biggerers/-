@@ -590,10 +590,10 @@ test('期末倒计时、本周完成榜与任务点赞', async t => {
   assert.equal(completionLike.body.data.likeCount, 1);
   assert.equal(completionLike.body.data.likedByMe, true);
   const completionLikedDashboard = await request(base, '/api/dashboard', { token: student });
-  assert.equal(completionLikedDashboard.body.data.weeklyCompletion.mine.likedCount, 1);
+  assert.equal(completionLikedDashboard.body.data.weeklyCompletion.mine.likedCount, 0);
   assert.equal(completionLikedDashboard.body.data.weeklyCompletion.mine.tasks.find(item => item.id === taskId).completionLikeCount, 1);
   const peerDashboard = await request(base, '/api/dashboard', { token: peer });
-  assert.equal(peerDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').likedCount, 1);
+  assert.equal(peerDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').likedCount, 0);
   assert.equal(peerDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_zhang').likedCount, 0);
 
   const expiredBody = new FormData();
@@ -649,10 +649,20 @@ test('期末倒计时、本周完成榜与任务点赞', async t => {
   assert.equal(completionLikedAgain.body.data.likeCount, 2);
   const reactedDashboard = await request(base, '/api/dashboard', { token: student });
   assert.equal(reactedDashboard.body.data.weeklyCompletion.mine.likedCount, 2);
-  assert.equal(reactedDashboard.body.data.weeklyCompletion.mine.dislikedCount, 1);
+  assert.equal(reactedDashboard.body.data.weeklyCompletion.mine.dislikedCount, 2);
   assert.equal(reactedDashboard.body.data.weeklyCompletion.mine.tasks.find(item => item.id === taskId).completionDislikeCount, 1);
+  assert.equal(reactedDashboard.body.data.weeklyCompletion.mine.tasks.find(item => item.id === taskId).dislikeCount, 2);
+  assert.equal(reactedDashboard.body.data.weeklyCompletion.mine.tasks.find(item => item.id === taskId).dislikedByMe, true);
   const peerReactedDashboard = await request(base, '/api/dashboard', { token: peer });
-  assert.equal(peerReactedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').dislikedCount, 1);
+  assert.equal(peerReactedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').dislikedCount, 2);
+  const peerLikesPersonal = await request(base, `/api/tasks/${personal.body.data.id}/like`, { token: peer, method: 'POST' });
+  assert.equal(peerLikesPersonal.status, 200, JSON.stringify(peerLikesPersonal.body));
+  const summedDashboard = await request(base, '/api/dashboard', { token: student });
+  assert.equal(summedDashboard.body.data.weeklyCompletion.mine.likedCount, 3);
+  assert.equal(summedDashboard.body.data.weeklyCompletion.mine.tasks.find(item => item.id === personal.body.data.id).likeCount, 1);
+  const peerSummedDashboard = await request(base, '/api/dashboard', { token: peer });
+  assert.equal(peerSummedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').likedCount, 3);
+  assert.equal(peerSummedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_zhang').likedCount, 2);
 });
 
 test('阅读板块：管理员推荐、学生发布、点赞与点评', async t => {

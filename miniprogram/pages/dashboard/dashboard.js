@@ -281,8 +281,8 @@ Page({
     if (task.isPersonal) return task.ownerId === dashboard.user.id;
     return !task.recipientIds || !task.recipientIds.length || task.recipientIds.includes(dashboard.user.id);
   },
-  computeCanLike(task, leader, dashboard) {
-    return Boolean(task && leader && dashboard && dashboard.user && leader.userId !== dashboard.user.id && (task.status === 'DONE' || task.status === 'DONE_BEFORE_WEEK'));
+  computeCanLike(task, dashboard) {
+    return Boolean(task && dashboard && dashboard.user && task.ownerId !== dashboard.user.id);
   },
   refresh() { this.setData({ loading: true }); this.load(); },
   openScore(event) {
@@ -333,11 +333,11 @@ Page({
     }
   },
   async toggleLike() {
-    const { selectedTask, selectedLeader, togglingLike } = this.data;
-    if (!selectedTask || !selectedLeader || togglingLike) return;
+    const { selectedTask, togglingLike } = this.data;
+    if (!selectedTask || togglingLike) return;
     this.setData({ togglingLike: true, taskError: '' });
     try {
-      await request(`/api/tasks/${selectedTask.id}/completion-like`, { method: 'POST', data: { targetUserId: selectedLeader.userId } });
+      await request(`/api/tasks/${selectedTask.id}/like`, { method: 'POST' });
       wx.showToast({ title: '点赞 +1', icon: 'none' });
       await this.load();
     } catch (error) {
@@ -346,12 +346,12 @@ Page({
       this.setData({ togglingLike: false });
     }
   },
-  async toggleCompletionDislike() {
-    const { selectedTask, selectedLeader, togglingLike } = this.data;
-    if (!selectedTask || !selectedLeader || togglingLike) return;
+  async toggleDislike() {
+    const { selectedTask, togglingLike } = this.data;
+    if (!selectedTask || togglingLike) return;
     this.setData({ togglingLike: true, taskError: '' });
     try {
-      await request(`/api/tasks/${selectedTask.id}/completion-dislike`, { method: 'POST', data: { targetUserId: selectedLeader.userId } });
+      await request(`/api/tasks/${selectedTask.id}/dislike`, { method: 'POST' });
       wx.showToast({ title: '点踩 +1', icon: 'none' });
       await this.load();
     } catch (error) {

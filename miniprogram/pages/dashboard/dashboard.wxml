@@ -135,7 +135,10 @@
           <view class="strong mt-sm">{{item.title}}</view>
           <view class="between mt-sm">
             <view class="small muted">{{item.subjectName || '通用'}} · {{item.deadlineText}}</view>
-            <view class="chevron">›</view>
+            <view class="row gap-sm">
+              <text class="small muted">👍 {{item.likeCount || 0}} · 👎 {{item.dislikeCount || 0}}</text>
+              <view class="chevron">›</view>
+            </view>
           </view>
         </view>
       </scroll-view>
@@ -159,11 +162,11 @@
       <scroll-view scroll-y class="modal-body">
         <view wx:if="{{selectedTask.note}}" class="task-detail-content">{{selectedTask.note}}</view>
         <view wx:if="{{canLike}}" class="task-reactions">
-          <view class="react-btn {{selectedTask.completionLikedByMe ? 'liked' : ''}}" bindtap="toggleLike" aria-label="赞">
-            <text class="react-icon">👍</text><text class="strong">{{selectedTask.completionLikeCount || 0}}</text>
+          <view class="react-btn {{selectedTask.likedByMe ? 'liked' : ''}}" bindtap="toggleLike" aria-label="赞">
+            <text class="react-icon">👍</text><text class="strong">{{selectedTask.likeCount || 0}}</text>
           </view>
-          <view class="react-btn dislike {{selectedTask.completionDislikedByMe ? 'disliked' : ''}}" bindtap="toggleCompletionDislike" aria-label="踩">
-            <text class="react-icon">👎</text><text class="strong">{{selectedTask.completionDislikeCount || 0}}</text>
+          <view class="react-btn dislike {{selectedTask.dislikedByMe ? 'disliked' : ''}}" bindtap="toggleDislike" aria-label="踩">
+            <text class="react-icon">👎</text><text class="strong">{{selectedTask.dislikeCount || 0}}</text>
           </view>
         </view>
         <view wx:if="{{canUpdate}}" class="task-progress-panel">
