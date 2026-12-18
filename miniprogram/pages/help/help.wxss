@@ -1,0 +1,4 @@
+.help-card { padding: 26rpx; }
+.help-item { padding: 20rpx 0; border-bottom: 1rpx solid #f0f4f6; line-height: 1.7; }
+.help-item:last-child { border-bottom: none; padding-bottom: 4rpx; }
+.help-actions { display: flex; gap: 16rpx; flex-wrap: wrap; }

@@ -13,14 +13,15 @@
       <view wx:if="{{note || typeSub}}" class="small muted nowrap flex-1">{{typeSub}}{{note ? (typeSub ? ' · ' : '') + note : ''}}</view>
       <view wx:else class="flex-1"></view>
       <view wx:if="{{canLike}}" class="react-group">
-        <view class="react-btn {{likedByMe ? 'liked' : ''}}" data-id="{{id}}" catchtap="toggleLike" aria-label="赞"><text class="react-icon">👍</text><text>{{likeCount || 0}}</text></view>
-        <view class="react-btn dislike {{dislikedByMe ? 'disliked' : ''}}" data-id="{{id}}" catchtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text>{{dislikeCount || 0}}</text></view>
+        <view class="react-btn {{likedByMe ? 'liked' : ''}}" data-id="{{id}}" catchtap="toggleLike" aria-label="鼓励"><ui-icon name="like" tone="red" size="26" /><text>{{likeCount || 0}}</text></view>
+        <view class="react-btn suggest" data-id="{{id}}" catchtap="suggestTask" aria-label="私下建议"><ui-icon name="feedback" tone="gray" size="26" /><text>建议</text></view>
       </view>
     </view>
   </view>
 </template>
 
 <view class="page">
+  <network-banner />
   <view class="page-head">
     <view class="h1">任务</view>
   </view>
@@ -73,9 +74,16 @@
     </view>
   </view>
 
+  <skeleton wx:if="{{loading && !activeGroups.length && !expiredGroups.length}}" rows="{{3}}" />
+  <view wx:elif="{{error && !activeGroups.length && !expiredGroups.length}}" class="card error-card">
+    <view class="empty-title">暂时无法加载任务</view>
+    <view class="small muted">{{error}}</view>
+    <button class="btn btn-secondary btn-sm mt" bindtap="retryLoad">重新加载</button>
+  </view>
+  <block wx:else>
   <view class="between mt">
     <view class="h2">本周任务</view>
-    <button wx:if="{{!showForm}}" class="btn btn-soft btn-sm" bindtap="openForm">＋ 发布个人任务</button>
+    <button wx:if="{{!showForm}}" class="btn btn-soft btn-sm" bindtap="openForm"><ui-icon name="plus" tone="teal" size="26" /><text>发布个人任务</text></button>
   </view>
   <view class="card mt-sm">
     <view class="week-label"><text class="strong">进行中（{{activeCount}}）</text></view>
@@ -105,6 +113,8 @@
     </block>
   </view>
 
+  </block>
+
   <view wx:if="{{detailVisible && detailTask}}" class="overlay" bindtap="closeTask">
     <view class="modal task-modal" catchtap="noop">
       <view class="modal-head task-modal-head">
@@ -125,8 +135,8 @@
           <image wx:for="{{images}}" wx:key="*this" src="{{item}}" mode="aspectFill" class="detail-thumb" data-src="{{item}}" bindtap="previewImage"></image>
         </view>
         <view wx:if="{{detailTask.canLike}}" class="task-reactions">
-          <view class="react-btn {{detailTask.likedByMe ? 'liked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleLike" aria-label="赞"><text class="react-icon">👍</text><text class="strong">{{detailTask.likeCount || 0}}</text></view>
-          <view class="react-btn dislike {{detailTask.dislikedByMe ? 'disliked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text class="strong">{{detailTask.dislikeCount || 0}}</text></view>
+          <view class="react-btn {{detailTask.likedByMe ? 'liked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleLike" aria-label="鼓励"><ui-icon name="like" tone="red" size="30" /><text class="strong">{{detailTask.likeCount || 0}}</text></view>
+          <view class="react-btn suggest" data-id="{{detailTask.id}}" bindtap="suggestTask" aria-label="私下建议"><ui-icon name="feedback" tone="gray" size="30" /><text class="strong">私密建议</text></view>
         </view>
         <view wx:if="{{detailTask.canUpdate}}" class="task-progress-panel">
           <view class="between">
@@ -151,8 +161,8 @@
       </scroll-view>
       <view wx:if="{{detailTask.canUpdate || detailTask.canDelete}}" class="modal-foot task-modal-foot">
         <view wx:if="{{detailTask.canDelete}}" class="row gap">
-          <view class="icon-btn" bindtap="openEditTask" aria-label="编辑任务"><text>✎</text></view>
-          <view class="icon-btn danger" bindtap="deleteTask" aria-label="删除任务"><text>🗑</text></view>
+          <view class="icon-btn" bindtap="openEditTask" aria-label="编辑任务"><ui-icon name="edit" tone="gray" size="34" /></view>
+          <view class="icon-btn danger" bindtap="deleteTask" aria-label="删除任务"><ui-icon name="trash" tone="red" size="34" /></view>
         </view>
         <view class="flex-1"></view>
         <button wx:if="{{detailTask.canUpdate}}" class="btn task-save-btn" loading="{{savingProgress}}" bindtap="saveProgress">更新进度</button>

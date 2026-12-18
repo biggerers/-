@@ -1,5 +1,6 @@
 <wxs src="../../utils/format.wxs" module="f" />
 <view class="page">
+  <network-banner />
   <view class="page-head">
     <view class="h1">成绩与目标</view>
   </view>
@@ -9,7 +10,12 @@
   </view>
   <view wx:if="{{error}}" class="form-error" bindtap="dismissError">{{error}}</view>
 
-  <view wx:if="{{loading && !dashboard}}" class="card empty">正在加载成绩数据…</view>
+  <skeleton wx:if="{{loading && !dashboard}}" rows="{{3}}" />
+  <view wx:elif="{{error && !dashboard}}" class="card error-card">
+    <view class="empty-title">暂时无法加载成绩</view>
+    <view class="small muted">{{error}}</view>
+    <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
+  </view>
   <block wx:elif="{{dashboard}}">
     <scroll-view scroll-x class="scroll-x subject-pills">
       <view wx:for="{{subjectPills}}" wx:key="subjectId" class="pill {{selectedSubjectId === item.subjectId ? 'active' : ''}}" data-id="{{item.subjectId}}" bindtap="selectSubject">

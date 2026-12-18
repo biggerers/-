@@ -6,3 +6,6 @@
 .login-panel { padding: 0 30rpx; margin-top: -14rpx; }
 .login-card { background: #fff; border-radius: 28rpx; padding: 40rpx 32rpx; box-shadow: 0 16rpx 50rpx rgba(16, 45, 70, 0.12); }
 .login-switch { text-align: center; font-size: 24rpx; }
+
+.password-row { display: flex; align-items: center; gap: 16rpx; }
+.password-toggle { flex-shrink: 0; padding: 16rpx 6rpx 16rpx 12rpx; min-height: 64rpx; display: flex; align-items: center; }

@@ -1,0 +1,47 @@
+<view class="page">
+  <network-banner />
+  <view class="page-head">
+    <view class="h1">消息与互动</view>
+    <button wx:if="{{unreadCount > 0}}" class="btn btn-ghost btn-sm" bindtap="markAllRead">全部已读</button>
+  </view>
+
+  <skeleton wx:if="{{loading && !items.length}}" rows="{{3}}" />
+  <view wx:elif="{{error && !items.length}}" class="card error-card">
+    <view class="empty-title">暂时无法加载消息</view>
+    <view class="small muted">{{error}}</view>
+    <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
+  </view>
+
+  <block wx:else>
+    <view wx:if="{{hasSubscribe}}" class="card subscribe-card">
+      <view class="row gap">
+        <view class="icon-tile sm teal"><ui-icon name="comment" tone="teal" size="32" /></view>
+        <view class="flex-1">
+          <view class="strong">开启微信服务提醒</view>
+          <view class="small muted mt-sm">收到同伴鼓励、回复或成绩结果时，可通过微信消息提醒你。</view>
+        </view>
+      </view>
+      <button class="btn btn-soft btn-sm btn-block mt" loading="{{subscribing}}" bindtap="requestSubscribe">开启微信提醒</button>
+    </view>
+
+    <view wx:if="{{!items.length}}" class="card empty">
+      <view class="empty-icon"><ui-icon name="comment" tone="gray" size="64" /></view>
+      <view class="empty-title">还没有新消息</view>
+      <view class="small muted">同伴给你的鼓励、点评和回复会出现在这里</view>
+    </view>
+
+    <view wx:for="{{items}}" wx:key="id" class="card notice-item {{item.unread ? 'unread' : ''}}" data-id="{{item.id}}" bindtap="openItem">
+      <view class="row gap notice-main">
+        <view class="notice-icon"><avatar wx:if="{{item.actor}}" user="{{item.actor}}" size="md" /><ui-icon wx:else name="{{item.icon.name}}" tone="{{item.icon.tone}}" size="40" /></view>
+        <view class="flex-1">
+          <view class="notice-content">{{item.content}}</view>
+          <view class="row gap-sm mt-sm">
+            <text class="small muted">{{item.dateText}}</text>
+            <view wx:if="{{item.unread}}" class="notice-dot"></view>
+          </view>
+        </view>
+        <view class="chevron">›</view>
+      </view>
+    </view>
+  </block>
+</view>

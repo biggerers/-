@@ -14,6 +14,7 @@ import { publicUser, currentAssessment, activeTarget, buildDashboard, availableQ
 import { defaultAvatarUrl } from './seed.js';
 import { createPracticePdf } from './pdf.js';
 import { parsePaperPdf } from './paperParser.js';
+import { sendSubscribeMessage } from './wechatSubscribe.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const asyncRoute = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -69,6 +70,13 @@ function addAudit(data, actorId, action, entityType, entityId, reason = '', befo
   data.auditLogs.push({ id: uid('audit'), actorId, action, entityType, entityId, reason: text(reason, 300), before, after, createdAt: now() });
 }
 
+function addNotification(data, { userId, actorId = null, type, content, targetType = '', targetId = '', refId = null }) {
+  if (!userId || userId === actorId) return;
+  data.notifications ||= [];
+  data.notifications.push({ id: uid('notif'), userId, actorId, type, content: text(content, 300), targetType, targetId, refId, createdAt: now(), readAt: null });
+  if (data.notifications.length > 4000) data.notifications.splice(0, data.notifications.length - 4000);
+}
+
 function publicQuestion(question, privileged = false) {
   if (!question) return null;
   if (privileged) return question;
@@ -84,6 +92,15 @@ function publicExam(exam, privileged = false) {
 export async function createApp(options = {}) {
   const store = await new Store(options.dataDirectory).init();
   const app = express();
+  const pushSubscribe = (userId, kind, payload) => {
+    const target = store.data.users.find(item => item.id === userId);
+    if (target) sendSubscribeMessage(store, target, kind, payload).catch(() => {});
+  };
+  const unreadNotifications = userId => (store.data.notifications || []).filter(item => item.userId === userId && !item.readAt).length;
+  const serializeNotification = item => ({
+    ...item,
+    actor: item.actorId ? publicUser(store.data.users.find(user => user.id === item.actorId)) : null
+  });
   const sessions = new Map();
   const attempts = new Map();
   const wechatBindTickets = new Map();
@@ -292,7 +309,7 @@ export async function createApp(options = {}) {
 
   app.get('/api/bootstrap', auth, (req, res) => {
     const students = store.data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE').map(publicUser);
-    send(res, { user: publicUser(req.user), group: store.data.group, subjects: store.data.subjects.filter(item => item.status === 'ENABLED').sort((a, b) => a.sort - b.sort), students, dashboard: req.user.role === 'STUDENT' ? buildDashboard(store.data, req.user.id) : null });
+    send(res, { user: publicUser(req.user), group: store.data.group, subjects: store.data.subjects.filter(item => item.status === 'ENABLED').sort((a, b) => a.sort - b.sort), students, notificationsUnread: unreadNotifications(req.user.id), dashboard: req.user.role === 'STUDENT' ? buildDashboard(store.data, req.user.id) : null });
   });
   app.get('/api/dashboard', auth, (req, res) => {
     const userId = req.user.role === 'ADMIN' ? text(req.query.userId || store.data.users.find(user => user.role === 'STUDENT')?.id) : req.user.id;
@@ -313,6 +330,35 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'PEER_PREFERENCE_CHANGED', 'USER', req.user.id, '修改同伴对比偏好');
     });
     send(res, { user: publicUser(store.data.users.find(item => item.id === req.user.id)) });
+  }));
+
+  app.get('/api/notifications', auth, (req, res) => {
+    const records = (store.data.notifications || [])
+      .filter(item => item.userId === req.user.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    send(res, { items: records.slice(0, 100).map(serializeNotification), unreadCount: records.filter(item => !item.readAt).length });
+  });
+  app.post('/api/notifications/read', auth, asyncRoute(async (req, res) => {
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.map(String) : null;
+    await store.transaction(data => {
+      (data.notifications || []).forEach(item => {
+        if (item.userId !== req.user.id || item.readAt) return;
+        if (!ids || ids.includes(item.id)) item.readAt = now();
+      });
+    });
+    send(res, { success: true, unreadCount: unreadNotifications(req.user.id) });
+  }));
+  app.post('/api/subscriptions', auth, asyncRoute(async (req, res) => {
+    const allowed = new Set(['interaction', 'score', 'task']);
+    const kinds = Array.isArray(req.body.kinds) ? req.body.kinds.filter(kind => allowed.has(kind)) : [];
+    await store.transaction(data => {
+      const user = data.users.find(item => item.id === req.user.id);
+      if (!user) return;
+      user.subscribeQuota ||= {};
+      kinds.forEach(kind => { user.subscribeQuota[kind] = Math.min(99, Number(user.subscribeQuota[kind] || 0) + 1); });
+      if (kinds.length) addAudit(data, req.user.id, 'SUBSCRIBE_QUOTA_ADDED', 'USER', req.user.id, `订阅消息授权：${kinds.join(',')}`);
+    });
+    send(res, { success: true, quota: store.data.users.find(item => item.id === req.user.id)?.subscribeQuota || {} });
   }));
 
   app.get('/api/users', auth, adminOnly, (req, res) => send(res, store.data.users.map(publicUser)));
@@ -521,7 +567,10 @@ export async function createApp(options = {}) {
         data.assessments.push({ id: assessmentId, userId: request.userId, subjectId: request.subjectId, subjectVersion: subject.version, score: request.requestedScore, fullScore: subject.fullScore, subItemScores: request.subItemScores || distributeSubItemScores(subject, request.requestedScore), source: request.source, kind: 'CURRENT', status: 'EFFECTIVE', occurredAt: new Date(request.occurredAt).toISOString(), createdAt: now(), comparisonGroup: request.comparisonGroup, reviewerId: req.user.id, note: request.note, scoreRequestId: request.id });
       }
       addAudit(data, req.user.id, decision === 'APPROVED' ? 'SCORE_CHANGE_APPROVED' : 'SCORE_CHANGE_REJECTED', 'SCORE_REQUEST', request.id, req.body.reason, { status: 'PENDING' }, { status: decision, assessmentId });
+      const subjectName = data.subjects.find(item => item.id === request.subjectId)?.name || '成绩';
+      addNotification(data, { userId: request.userId, actorId: req.user.id, type: 'score', content: `你的${subjectName}更新申请已${decision === 'APPROVED' ? '通过' : `被驳回：${text(req.body.reason, 40)}`}`, targetType: 'score', targetId: request.id });
     });
+    pushSubscribe(existing.userId, 'score', { title: '成绩申请有结果了', content: decision === 'APPROVED' ? '你的成绩更新申请已通过' : '你的成绩更新申请被驳回', page: 'pages/scores/scores' });
     send(res, { request: store.data.scoreRequests.find(item => item.id === existing.id), assessmentId });
   }));
 
@@ -899,7 +948,9 @@ export async function createApp(options = {}) {
       data.sportRecordLikes ||= [];
       data.sportRecordLikes.push({ recordId: record.id, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'SPORT_RECORD_LIKE_ADDED', 'SPORT_PROJECT', record.projectId, '给同伴体育成绩点赞', null, { recordId: record.id });
+      addNotification(data, { userId: record.userId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的体育记录「${project?.name || '体育项目'}」`, targetType: 'sport', targetId: record.id });
     });
+    pushSubscribe(record.userId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的体育记录`, page: 'pages/sports/sports' });
     const likes = (store.data.sportRecordLikes || []).filter(item => item.recordId === record.id);
     const dislikes = (store.data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
     send(res, { id: record.id, likeCount: likes.length, likedByMe: true, dislikeCount: dislikes.length, dislikedByMe: dislikes.some(item => item.userId === req.user.id) });
@@ -918,6 +969,24 @@ export async function createApp(options = {}) {
     const likes = (store.data.sportRecordLikes || []).filter(item => item.recordId === record.id);
     const dislikes = (store.data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
     send(res, { id: record.id, likeCount: likes.length, likedByMe: likes.some(item => item.userId === req.user.id), dislikeCount: dislikes.length, dislikedByMe: true });
+  }));
+  app.post('/api/sports/records/:id/feedback', auth, asyncRoute(async (req, res) => {
+    if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴成绩提建议', 'FORBIDDEN');
+    const record = (store.data.sportRecords || []).find(item => item.id === req.params.id);
+    const project = record && (store.data.sportProjects || []).find(item => item.id === record.projectId);
+    if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
+    if (record.userId === req.user.id) fail(400, '不能给自己的成绩提建议', 'INVALID_TARGET');
+    const content = text(req.body.content, 200);
+    if (!content) fail(400, '请填写建议内容', 'MISSING_CONTENT');
+    const id = uid('sportfeedback');
+    await store.transaction(data => {
+      data.sportRecordFeedbacks ||= [];
+      data.sportRecordFeedbacks.push({ id, recordId: record.id, userId: req.user.id, content, createdAt: now() });
+      addAudit(data, req.user.id, 'SPORT_RECORD_FEEDBACK_ADDED', 'SPORT_PROJECT', record.projectId, '给同伴体育成绩提出私下建议', null, { recordId: record.id });
+      addNotification(data, { userId: record.userId, actorId: req.user.id, type: 'feedback', content: `${req.user.displayName} 给你的体育记录「${project?.name || '体育项目'}」提了一条私下建议`, targetType: 'sport', targetId: record.id, refId: id });
+    });
+    pushSubscribe(record.userId, 'interaction', { title: '收到一条私下建议', content: `${req.user.displayName} 给你的体育记录提了建议`, page: 'pages/sports/sports' });
+    send(res, { id, success: true }, 201);
   }));
   app.post('/api/sports/competitions', auth, adminOnly, asyncRoute(async (req, res) => {
     const name = text(req.body.name, 60);
@@ -1122,7 +1191,9 @@ export async function createApp(options = {}) {
       data.taskLikes ||= [];
       data.taskLikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'TASK_LIKE_ADDED', 'TASK', task.id, '给同伴任务点赞');
+      addNotification(data, { userId: task.ownerId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的任务「${text(task.note, 24)}」`, targetType: 'task', targetId: task.id });
     });
+    pushSubscribe(task.ownerId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的任务`, page: 'pages/tasks/tasks' });
     const likeCount = (store.data.taskLikes || []).filter(item => item.taskId === task.id).length;
     const dislikes = (store.data.taskDislikes || []).filter(item => item.taskId === task.id);
     send(res, { id: task.id, likeCount, likedByMe: true, dislikeCount: dislikes.length, dislikedByMe: dislikes.some(item => item.userId === req.user.id) });
@@ -1141,6 +1212,23 @@ export async function createApp(options = {}) {
     const dislikeCount = (store.data.taskDislikes || []).filter(item => item.taskId === task.id).length;
     send(res, { id: task.id, likeCount: likes.length, likedByMe: likes.some(item => item.userId === req.user.id), dislikeCount, dislikedByMe: true });
   }));
+  app.post('/api/tasks/:id/feedback', auth, asyncRoute(async (req, res) => {
+    if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务提建议', 'FORBIDDEN');
+    const task = store.data.tasks.find(item => item.id === req.params.id);
+    if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
+    if (task.ownerId === req.user.id) fail(400, '不能给自己的任务提建议', 'INVALID_TARGET');
+    const content = text(req.body.content, 200);
+    if (!content) fail(400, '请填写建议内容', 'MISSING_CONTENT');
+    const id = uid('taskfeedback');
+    await store.transaction(data => {
+      data.taskFeedbacks ||= [];
+      data.taskFeedbacks.push({ id, taskId: task.id, userId: req.user.id, content, createdAt: now() });
+      addAudit(data, req.user.id, 'TASK_FEEDBACK_ADDED', 'TASK', task.id, '给同伴任务提出私下建议');
+      addNotification(data, { userId: task.ownerId, actorId: req.user.id, type: 'feedback', content: `${req.user.displayName} 给你的任务提了一条私下建议`, targetType: 'task', targetId: task.id, refId: id });
+    });
+    pushSubscribe(task.ownerId, 'interaction', { title: '收到一条私下建议', content: `${req.user.displayName} 给你的任务提了建议`, page: 'pages/tasks/tasks' });
+    send(res, { id, success: true }, 201);
+  }));
   app.post('/api/tasks/:id/completion-like', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴完成情况点赞', 'FORBIDDEN');
     const task = store.data.tasks.find(item => item.id === req.params.id);
@@ -1155,7 +1243,9 @@ export async function createApp(options = {}) {
       data.taskCompletionLikes ||= [];
       data.taskCompletionLikes.push({ taskId: task.id, targetUserId, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'TASK_COMPLETION_LIKE_ADDED', 'TASK', task.id, '给同伴完成情况点赞', targetUserId, null);
+      addNotification(data, { userId: targetUserId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的任务完成情况「${text(task.note, 24)}」`, targetType: 'task', targetId: task.id });
     });
+    pushSubscribe(targetUserId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的任务完成`, page: 'pages/tasks/tasks' });
     const likeCount = (store.data.taskCompletionLikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
     send(res, { id: task.id, targetUserId, likeCount, likedByMe: true });
   }));
@@ -1568,7 +1658,10 @@ export async function createApp(options = {}) {
     const comments = (store.data.bookComments || [])
       .filter(item => item.bookId === book.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(item => ({ id: item.id, content: item.content, createdAt: item.createdAt, user: publicUser(store.data.users.find(user => user.id === item.userId)) }));
+      .map(item => {
+        const replyUser = item.replyToUserId ? store.data.users.find(user => user.id === item.replyToUserId) : null;
+        return { id: item.id, content: item.content, createdAt: item.createdAt, replyToCommentId: item.replyToCommentId || null, replyToName: replyUser?.displayName || '', user: publicUser(store.data.users.find(user => user.id === item.userId)) };
+      });
     return {
       ...book,
       owner: book.ownerId ? publicUser(store.data.users.find(user => user.id === book.ownerId)) : null,
@@ -1677,25 +1770,37 @@ export async function createApp(options = {}) {
       } else {
         data.bookLikes.push({ id: uid('booklike'), bookId: book.id, userId: req.user.id, createdAt: now() });
         addAudit(data, req.user.id, 'BOOK_LIKE_ADDED', 'BOOK', book.id, '给书籍点赞');
+        addNotification(data, { userId: book.ownerId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的书籍推荐《${book.title}》`, targetType: 'book', targetId: book.id });
       }
       likedByMe = index < 0;
     });
+    if (likedByMe) pushSubscribe(book.ownerId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的书籍推荐`, page: 'pages/reading/reading' });
     const likeCount = (store.data.bookLikes || []).filter(item => item.bookId === book.id).length;
     send(res, { id: book.id, likeCount, likedByMe });
   }));
   app.post('/api/books/:id/comments', auth, asyncRoute(async (req, res) => {
     const book = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!book) fail(404, '书籍不存在', 'NOT_FOUND');
-    if (book.ownerId === req.user.id) fail(400, '不能点评自己的书', 'INVALID_TARGET');
+    const replyToId = text(req.body.replyToCommentId, 60);
+    const parent = replyToId ? (store.data.bookComments || []).find(item => item.id === replyToId && item.bookId === book.id) : null;
+    if (replyToId && !parent) fail(400, '回复的点评不存在或已删除', 'INVALID_REPLY_TARGET');
+    if (!parent && book.ownerId === req.user.id) fail(400, '不能点评自己的书', 'INVALID_TARGET');
+    if (parent && parent.userId === req.user.id) fail(400, '不能回复自己的点评', 'INVALID_TARGET');
     const content = text(req.body.content, 1000);
     if (!content) fail(400, '请填写点评内容', 'MISSING_CONTENT');
     const id = uid('bookcomment');
+    const parentAuthor = parent ? store.data.users.find(user => user.id === parent.userId) : null;
     await store.transaction(data => {
       data.bookComments ||= [];
-      data.bookComments.push({ id, bookId: book.id, userId: req.user.id, content, createdAt: now() });
-      addAudit(data, req.user.id, 'BOOK_COMMENTED', 'BOOK', book.id, '发表书籍点评');
+      data.bookComments.push({ id, bookId: book.id, userId: req.user.id, content, replyToCommentId: parent?.id || null, replyToUserId: parent?.userId || null, createdAt: now() });
+      addAudit(data, req.user.id, 'BOOK_COMMENTED', 'BOOK', book.id, parent ? '回复书籍点评' : '发表书籍点评');
+      if (parent) addNotification(data, { userId: parent.userId, actorId: req.user.id, type: 'reply', content: `${req.user.displayName} 回复了你在《${book.title}》下的点评`, targetType: 'book', targetId: book.id, refId: parent.id });
+      else addNotification(data, { userId: book.ownerId, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 点评了你的书籍推荐《${book.title}》`, targetType: 'book', targetId: book.id, refId: id });
     });
-    send(res, store.data.bookComments.find(item => item.id === id), 201);
+    if (parent) pushSubscribe(parent.userId, 'interaction', { title: '收到新回复', content: `${req.user.displayName} 回复了你的点评`, page: 'pages/reading/reading' });
+    else pushSubscribe(book.ownerId, 'interaction', { title: '收到新点评', content: `${req.user.displayName} 点评了你的书籍推荐`, page: 'pages/reading/reading' });
+    const saved = store.data.bookComments.find(item => item.id === id);
+    send(res, { ...saved, replyToName: parentAuthor ? parentAuthor.displayName : '' }, 201);
   }));
 
   const requireStudent = user => { if (user.role !== 'STUDENT') fail(403, '请使用学生账号操作', 'FORBIDDEN'); };
@@ -1721,7 +1826,10 @@ export async function createApp(options = {}) {
     const comments = (store.data.projectComments || [])
       .filter(item => item.projectId === project.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(item => ({ id: item.id, content: item.content, createdAt: item.createdAt, user: publicUser(store.data.users.find(user => user.id === item.userId)) }));
+      .map(item => {
+        const replyUser = item.replyToUserId ? store.data.users.find(user => user.id === item.replyToUserId) : null;
+        return { id: item.id, content: item.content, createdAt: item.createdAt, replyToCommentId: item.replyToCommentId || null, replyToName: replyUser?.displayName || '', user: publicUser(store.data.users.find(user => user.id === item.userId)) };
+      });
     return {
       id: project.id,
       name: project.name,
@@ -1856,15 +1964,23 @@ export async function createApp(options = {}) {
     requireStudent(req.user);
     const project = (store.data.projects || []).find(item => item.id === req.params.id);
     if (!project) fail(404, '项目不存在', 'NOT_FOUND');
-    if (project.ownerId === req.user.id) fail(400, '不能评论自己的项目', 'INVALID_TARGET');
+    const replyToId = text(req.body.replyToCommentId, 60);
+    const parent = replyToId ? (store.data.projectComments || []).find(item => item.id === replyToId && item.projectId === project.id) : null;
+    if (replyToId && !parent) fail(400, '回复的评论不存在或已删除', 'INVALID_REPLY_TARGET');
+    if (!parent && project.ownerId === req.user.id) fail(400, '不能评论自己的项目', 'INVALID_TARGET');
+    if (parent && parent.userId === req.user.id) fail(400, '不能回复自己的评论', 'INVALID_TARGET');
     const content = text(req.body.content, 1000);
     if (!content) fail(400, '请填写评论内容', 'MISSING_CONTENT');
     const id = uid('projectcomment');
     await store.transaction(data => {
       data.projectComments ||= [];
-      data.projectComments.push({ id, projectId: project.id, userId: req.user.id, content, createdAt: now() });
-      addAudit(data, req.user.id, 'PROJECT_COMMENTED', 'PROJECT', project.id, '评论伙伴项目');
+      data.projectComments.push({ id, projectId: project.id, userId: req.user.id, content, replyToCommentId: parent?.id || null, replyToUserId: parent?.userId || null, createdAt: now() });
+      addAudit(data, req.user.id, 'PROJECT_COMMENTED', 'PROJECT', project.id, parent ? '回复项目评论' : '评论伙伴项目');
+      if (parent) addNotification(data, { userId: parent.userId, actorId: req.user.id, type: 'reply', content: `${req.user.displayName} 回复了你在项目「${project.name}」下的评论`, targetType: 'project', targetId: project.id, refId: parent.id });
+      else addNotification(data, { userId: project.ownerId, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 评论了你的项目「${project.name}」`, targetType: 'project', targetId: project.id, refId: id });
     });
+    if (parent) pushSubscribe(parent.userId, 'interaction', { title: '收到新回复', content: `${req.user.displayName} 回复了你的项目评论`, page: 'pages/projects/projects' });
+    else pushSubscribe(project.ownerId, 'interaction', { title: '收到新评论', content: `${req.user.displayName} 评论了你的项目`, page: 'pages/projects/projects' });
     send(res, projectSummary(store.data.projects.find(item => item.id === project.id), req.user.id), 201);
   }));
 

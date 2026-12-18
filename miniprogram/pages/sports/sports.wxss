@@ -43,3 +43,8 @@
 .refresh-detail-head { background: #f7fafb; border-radius: 18rpx; padding: 22rpx; }
 .picker-pill { max-width: 320rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text-right { text-align: right; }
+
+.hero-emoji { display: flex; align-items: center; }
+.medal-emoji { display: flex; align-items: center; justify-content: center; }
+.react-btn { min-height: 64rpx; padding: 8rpx 20rpx; font-size: 24rpx; }
+.react-stat { min-height: 64rpx; font-size: 24rpx; }

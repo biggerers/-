@@ -57,3 +57,9 @@
 .task-progress-panel { margin-top: 24rpx; padding: 20rpx 22rpx 8rpx; background: #f7fafb; border-radius: 18rpx; }
 .progress-pct { font-size: 34rpx; font-weight: 700; color: #0b8f87; }
 .task-slider { margin: 6rpx 0 0; }
+
+.hero-emoji { display: flex; align-items: center; }
+.leader-reactions { font-size: 23rpx; }
+.leader-heart { color: #c85a5a; }
+.leader-row { padding-top: 20rpx; padding-bottom: 20rpx; }
+.react-btn { min-height: 72rpx; padding: 10rpx 24rpx; font-size: 26rpx; }

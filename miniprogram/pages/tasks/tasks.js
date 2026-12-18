@@ -1,4 +1,6 @@
-const { request, uploadFile, downloadFile, getToken } = require('../../utils/request.js');
+const { request, uploadFile, downloadFiles, getToken } = require('../../utils/request.js');
+const cache = require('../../utils/cache.js');
+const { haptic, toast, prompt } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 const thisSaturday = () => {
@@ -11,6 +13,7 @@ const thisSaturday = () => {
 Page({
   data: {
     loading: true,
+    error: '',
     me: null,
     subjects: [],
     subjectOptions: [],
@@ -41,23 +44,43 @@ Page({
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    if (!this._loaded) {
+      const cached = cache.get('tasks');
+      if (cached && cached.data) {
+        const { me, tasks, topics } = cached.data;
+        const subjectOptions = [{ id: '', name: '通用任务' }, ...(this.data.subjects || []).map(item => ({ id: item.id, name: item.name }))];
+        this.setData({ me, topics, subjectOptions, loading: false });
+        try { this.applyData(tasks, topics, null); } catch (error) {}
+      }
+    }
     this.load();
   },
+  async onPullDownRefresh() {
+    await this.load();
+    wx.stopPullDownRefresh();
+  },
+  retryLoad() { this.setData({ loading: true }); this.load(); },
+  onShareAppMessage() {
+    return { title: '同窗进阶 · 本周任务一起完成', path: '/pages/tasks/tasks', imageUrl: '/assets/share-cover.png' };
+  },
   async load(keepDetailId) {
+    this.setData({ error: '' });
     try {
       const app = getApp();
-      await app.ensureBootstrap(true);
+      await app.ensureBootstrap();
       const me = app.globalData.user;
       const [tasks, topics] = await Promise.all([request('/api/tasks'), request('/api/topics')]);
       const subjectOptions = [{ id: '', name: '通用任务' }, ...(app.globalData.subjects || []).map(item => ({ id: item.id, name: item.name }))];
       const deadlineDefault = this.data.showForm ? this.data.formDeadline : (this.data.formDeadline || thisSaturday());
+      this._loaded = true;
+      cache.set('tasks', { me, tasks, topics });
       this.setData({
         loading: false, me, subjects: app.globalData.subjects || [], subjectOptions,
         topics, formDeadline: deadlineDefault
       });
       this.applyData(tasks, topics, keepDetailId || (this.data.detailTask && this.data.detailTask.id));
     } catch (error) {
-      if (error.status !== 401) { this.setData({ loading: false }); wx.showToast({ title: error.message, icon: 'none' }); }
+      if (error.status !== 401) { this.setData({ loading: false, error: error.message }); }
     }
   },
   applyData(tasks, topics, keepDetailId) {
@@ -160,14 +183,24 @@ Page({
     if (!task.files || !task.files.length) return;
     this.setData({ imageLoading: true });
     try {
-      const images = [];
-      for (let index = 0; index < task.files.length; index += 1) {
-        try { images.push(await downloadFile(`/api/tasks/${task.id}/files/${index}`)); } catch (error) { /* 忽略单张加载失败 */ }
-      }
+      const paths = task.files.map((_, index) => `/api/tasks/${task.id}/files/${index}`);
+      const loaded = await downloadFiles(paths, 4);
+      const images = loaded.filter(Boolean);
       if (this.data.detailTask && this.data.detailTask.id === task.id) this.setData({ images });
     } finally {
       this.setData({ imageLoading: false });
     }
+  },
+  findTask(id) {
+    const all = [...this.data.activeGroups.flatMap(g => g.tasks), ...this.data.expiredGroups.flatMap(g => g.tasks)];
+    const task = all.find(item => item.id === id) || (this.data.detailTask && this.data.detailTask.id === id ? this.data.detailTask : null);
+    return task || null;
+  },
+  patchTask(id, patch) {
+    const map = list => list.map(group => ({ ...group, tasks: (group.tasks || []).map(task => task.id === id ? { ...task, ...patch } : task) }));
+    const updates = { activeGroups: map(this.data.activeGroups), expiredGroups: map(this.data.expiredGroups) };
+    if (this.data.detailTask && this.data.detailTask.id === id) updates.detailTask = { ...this.data.detailTask, ...patch };
+    this.setData(updates);
   },
   previewImage(event) {
     const current = event.currentTarget.dataset.src;
@@ -179,12 +212,18 @@ Page({
     const { detailTask, draftPercent, savingProgress } = this.data;
     if (!detailTask || savingProgress) return;
     if (!Number.isInteger(draftPercent) || draftPercent < 0 || draftPercent > 100) { this.setData({ taskError: '完成比例需为 0-100 的整数' }); return; }
+    const previousPercent = detailTask.myPct;
+    const previousPct = detailTask.pct;
+    haptic();
+    this.patchTask(detailTask.id, { myPct: draftPercent, pct: detailTask.kind === 'PERSONAL' && detailTask.ownerId === this.data.me.id ? draftPercent : detailTask.pct });
     this.setData({ savingProgress: true, taskError: '' });
     try {
       const result = await request(`/api/tasks/${detailTask.id}/progress`, { method: 'POST', data: { percent: draftPercent } });
-      wx.showToast({ title: `已更新 ${result.percent}%`, icon: 'success' });
-      await this.load(detailTask.id);
+      this.patchTask(detailTask.id, { myPct: result.percent, pct: detailTask.kind === 'PERSONAL' && detailTask.ownerId === this.data.me.id ? result.percent : detailTask.pct });
+      toast(`已更新 ${result.percent}%`, 'success');
+      this.load(detailTask.id);
     } catch (error) {
+      this.patchTask(detailTask.id, { myPct: previousPercent, pct: previousPct });
       this.setData({ taskError: error.message });
     } finally {
       this.setData({ savingProgress: false });
@@ -192,31 +231,36 @@ Page({
   },
   async toggleLike(event) {
     const id = (event && event.currentTarget.dataset.id) || (this.data.detailTask && this.data.detailTask.id);
-    if (!id || this.data.likeBusy) return;
-    this.setData({ likeBusy: true });
+    if (!id || this._likeBusy) return;
+    const task = this.findTask(id);
+    if (!task) return;
+    this._likeBusy = true;
+    const previousCount = Number(task.likeCount || 0);
+    const previousLiked = Boolean(task.likedByMe);
+    const nextCount = previousCount + 1;
+    haptic();
+    this.patchTask(id, { likeCount: nextCount, likedByMe: true });
     try {
-      await request(`/api/tasks/${id}/like`, { method: 'POST' });
-      wx.showToast({ title: '点赞 +1', icon: 'none' });
-      await this.load(this.data.detailTask && this.data.detailTask.id);
+      const result = await request(`/api/tasks/${id}/like`, { method: 'POST' });
+      this.patchTask(id, { likeCount: result && result.likeCount != null ? result.likeCount : nextCount, likedByMe: true });
+      toast('已送出鼓励');
+      this.load(this.data.detailTask && this.data.detailTask.id);
     } catch (error) {
-      wx.showToast({ title: error.message, icon: 'none' });
-    } finally {
-      this.setData({ likeBusy: false });
-    }
+      this.patchTask(id, { likeCount: previousCount, likedByMe: previousLiked });
+      toast(error.message);
+    } finally { this._likeBusy = false; }
   },
-  async toggleDislike(event) {
+  async suggestTask(event) {
     const id = (event && event.currentTarget.dataset.id) || (this.data.detailTask && this.data.detailTask.id);
-    if (!id || this.data.likeBusy) return;
-    this.setData({ likeBusy: true });
+    if (!id) return;
+    const content = await prompt({ title: '私下提建议', placeholderText: '写下你的建议，仅对方可见', maxlength: 200 });
+    if (content === null) return;
+    if (!content) { toast('请填写建议内容'); return; }
     try {
-      await request(`/api/tasks/${id}/dislike`, { method: 'POST' });
-      wx.showToast({ title: '点踩 +1', icon: 'none' });
-      await this.load(this.data.detailTask && this.data.detailTask.id);
-    } catch (error) {
-      wx.showToast({ title: error.message, icon: 'none' });
-    } finally {
-      this.setData({ likeBusy: false });
-    }
+      await request(`/api/tasks/${id}/feedback`, { method: 'POST', data: { content } });
+      haptic();
+      toast('建议已私下发送');
+    } catch (error) { toast(error.message); }
   },
   deleteTask() {
     const task = this.data.detailTask;
@@ -250,13 +294,9 @@ Page({
     this.loadEditImages(task);
   },
   async loadEditImages(task) {
-    const editFiles = [];
-    for (let index = 0; index < (task.files || []).length; index += 1) {
-      try {
-        const src = await downloadFile(`/api/tasks/${task.id}/files/${index}`);
-        editFiles.push({ index, src });
-      } catch (error) { /* 忽略单张加载失败 */ }
-    }
+    const paths = (task.files || []).map((_, index) => `/api/tasks/${task.id}/files/${index}`);
+    const loaded = await downloadFiles(paths, 4);
+    const editFiles = loaded.map((src, index) => src ? { index, src } : null).filter(Boolean);
     if (this.data.editingTaskId === task.id) this.setData({ editFiles, editExistingCount: (task.files || []).length });
   },
   async removeEditFile(event) {

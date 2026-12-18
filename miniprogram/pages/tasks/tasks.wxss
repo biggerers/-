@@ -27,3 +27,7 @@
 .task-slider { margin: 6rpx 0 0; }
 .task-modal-foot { padding: 16rpx 24rpx calc(18rpx + env(safe-area-inset-bottom)); }
 .task-save-btn { min-width: 190rpx; }
+
+.react-group .react-btn { min-height: 60rpx; padding: 8rpx 18rpx; font-size: 24rpx; }
+.task-row .react-btn { min-height: 60rpx; }
+.task-reactions .react-btn { min-height: 72rpx; padding: 10rpx 24rpx; }

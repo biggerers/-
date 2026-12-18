@@ -1,4 +1,6 @@
-const { request, uploadFile, downloadFile, getToken } = require('../../utils/request.js');
+const { request, uploadFile, downloadFiles, getToken } = require('../../utils/request.js');
+const cache = require('../../utils/cache.js');
+const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 const categories = ['心理成长', '文学艺术', '科学科普', '思维方法', '社会科学', '自我提升', '其他'];
@@ -6,6 +8,7 @@ const categories = ['心理成长', '文学艺术', '科学科普', '思维方�
 Page({
   data: {
     loading: true,
+    error: '',
     me: null,
     books: [],
     tab: 'mine',
@@ -23,23 +26,53 @@ Page({
     coverFile: '',
     coverPreview: '',
     removeCover: false,
-    saving: false
+    saving: false,
+    renderLimit: 20,
+    replyTo: {},
+    commentBusyId: ''
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    if (!this._loaded) {
+      const cached = cache.get('books');
+      if (cached && cached.data && cached.data.me) {
+        this.setData({ me: cached.data.me, loading: false });
+        try { this.applyBooks(cached.data.books); this.loadCovers(cached.data.books); } catch (error) {}
+      }
+    }
     this.load();
   },
+  async onPullDownRefresh() {
+    await this.load();
+    wx.stopPullDownRefresh();
+  },
+  async onReachBottom() {
+    if (this.data.visibleBooks.length >= this.currentListLength()) return;
+    this.setData({ renderLimit: this.data.renderLimit + 20 });
+    this.applyBooks(this.data.books);
+  },
+  currentListLength() {
+    const raw = this.data.tab === 'mine' ? this.data.books.filter(book => book.mine) : this.data.tab === 'partners' ? this.data.books.filter(book => book.source !== 'ADMIN' && !book.mine) : this.data.books.filter(book => book.source === 'ADMIN');
+    return raw.length;
+  },
+  refresh() { this.setData({ loading: true, error: '' }); this.load(); },
+  onShareAppMessage() {
+    return { title: '同窗进阶 · 好书共读', path: '/pages/reading/reading', imageUrl: '/assets/share-cover.png' };
+  },
   async load() {
+    this.setData({ error: '' });
     try {
       const app = getApp();
-      await app.ensureBootstrap(true);
+      await app.ensureBootstrap();
       const me = app.globalData.user;
       const books = await request('/api/books');
+      this._loaded = true;
+      cache.set('books', { me, books });
       this.setData({ loading: false, me });
       this.applyBooks(books);
       this.loadCovers(books);
     } catch (error) {
-      if (error.status !== 401) { this.setData({ loading: false }); wx.showToast({ title: error.message, icon: 'none' }); }
+      if (error.status !== 401) { this.setData({ loading: false, error: error.message }); }
     }
   },
   applyBooks(rawBooks) {
@@ -66,24 +99,35 @@ Page({
     ];
     let tab = this.data.tab;
     if (!tabs.some(item => item.key === tab)) tab = 'mine';
-    const visibleBooks = tab === 'mine' ? myBooks : tab === 'partners' ? partnerBooks : adminBooks;
-    this.setData({ books, tabs, tab, visibleBooks });
+    const allVisible = tab === 'mine' ? myBooks : tab === 'partners' ? partnerBooks : adminBooks;
+    const visibleBooks = allVisible.slice(0, this.data.renderLimit || 20);
+    this.setData({ books, tabs, tab, visibleBooks, renderLimit: this.data.renderLimit || 20 });
   },
   async loadCovers(rawBooks) {
-    const { books, coverMap } = this.data;
-    let changed = false;
+    const { coverMap } = this.data;
+    const pending = (rawBooks || []).filter(book => book.coverUrl && !coverMap[book.id]);
+    if (!pending.length) return;
+    const loaded = await downloadFiles(pending.map(book => book.coverUrl), 6);
     const nextMap = { ...coverMap };
-    for (const book of rawBooks || []) {
-      if (!book.coverUrl || nextMap[book.id]) continue;
-      try {
-        const path = await downloadFile(book.coverUrl);
-        nextMap[book.id] = path;
-        changed = true;
-      } catch (error) { /* 封面加载失败保留占位 */ }
-    }
+    let changed = false;
+    pending.forEach((book, index) => { if (loaded[index]) { nextMap[book.id] = loaded[index]; changed = true; } });
     if (changed) {
-      this.setData({ coverMap: nextMap, books: books.map(book => ({ ...book, coverSrc: nextMap[book.id] || '' })), visibleBooks: this.data.visibleBooks.map(book => ({ ...book, coverSrc: nextMap[book.id] || '' })) });
+      this.setData({ coverMap: nextMap });
+      this.applyBooks(this.data.books);
     }
+  },
+  startReply(event) {
+    const { bookId, commentId } = event.currentTarget.dataset;
+    const book = this.data.books.find(item => item.id === bookId);
+    const comment = book && (book.comments || []).find(item => item.id === commentId);
+    if (!book || !comment) return;
+    this.setData({ replyTo: { ...this.data.replyTo, [bookId]: { id: comment.id, name: (comment.user && comment.user.displayName) || '同窗' } } });
+  },
+  cancelReply(event) {
+    const bookId = event.currentTarget.dataset.bookId;
+    const next = { ...this.data.replyTo };
+    delete next[bookId];
+    this.setData({ replyTo: next });
   },
   switchTab(event) {
     const tab = event.currentTarget.dataset.key;
@@ -105,21 +149,55 @@ Page({
   async submitComment(event) {
     const id = event.currentTarget.dataset.id;
     const content = (this.data.drafts[id] || '').trim();
-    if (!content) { wx.showToast({ title: '请先写点评内容', icon: 'none' }); return; }
+    if (!content) { toast('请先写点评内容'); return; }
+    if (this.data.commentBusyId === id) return;
+    const reply = this.data.replyTo[id] || null;
+    const previousBooks = this.data.books;
+    const nextBooks = previousBooks.map(book => book.id === id ? {
+      ...book,
+      comments: [{ id: `temp_${Date.now()}`, content, createdAt: new Date().toISOString(), user: this.data.me, replyToCommentId: reply ? reply.id : null, replyToName: reply ? reply.name : '' }, ...(book.comments || [])]
+    } : book);
+    const nextReplyTo = { ...this.data.replyTo };
+    delete nextReplyTo[id];
+    haptic();
+    this.setData({ books: nextBooks, drafts: { ...this.data.drafts, [id]: '' }, replyTo: nextReplyTo, commentBusyId: id });
+    this.applyBooks(nextBooks);
     try {
-      await request(`/api/books/${id}/comments`, { method: 'POST', data: { content } });
-      this.setData({ drafts: { ...this.data.drafts, [id]: '' } });
-      wx.showToast({ title: '点评已发表', icon: 'success' });
-      await this.load();
-    } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
+      await request(`/api/books/${id}/comments`, { method: 'POST', data: { content, replyToCommentId: reply ? reply.id : undefined } });
+      toast(reply ? '回复已发表' : '点评已发表', 'success');
+      this.load();
+    } catch (error) {
+      this.setData({ books: previousBooks, drafts: { ...this.data.drafts, [id]: content } });
+      this.applyBooks(previousBooks);
+      toast(error.message);
+    } finally { this.setData({ commentBusyId: '' }); }
   },
   async likeBook(event) {
     const id = event.currentTarget.dataset.id;
+    if (this._likeBusy) return;
+    this._likeBusy = true;
+    const previousBooks = this.data.books;
+    const target = previousBooks.find(book => book.id === id);
+    if (!target) { this._likeBusy = false; return; }
+    const wasLiked = Boolean(target.likedByMe);
+    const previousCount = Number(target.likeCount || 0);
+    const nextCount = Math.max(0, previousCount + (wasLiked ? -1 : 1));
+    const nextBooks = previousBooks.map(book => book.id === id ? { ...book, likedByMe: !wasLiked, likeCount: nextCount } : book);
+    haptic();
+    this.setData({ books: nextBooks });
+    this.applyBooks(nextBooks);
     try {
       const result = await request(`/api/books/${id}/like`, { method: 'POST' });
-      wx.showToast({ title: result.likedByMe ? '已点赞' : '已撤回点赞', icon: 'none' });
-      await this.load();
-    } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
+      const finalBooks = (this.data.books || []).map(book => book.id === id ? { ...book, likedByMe: Boolean(result.likedByMe), likeCount: result.likeCount != null ? result.likeCount : nextCount } : book);
+      this.setData({ books: finalBooks });
+      this.applyBooks(finalBooks);
+      toast(result.likedByMe ? '已点赞' : '已撤回点赞');
+      this.load();
+    } catch (error) {
+      this.setData({ books: previousBooks });
+      this.applyBooks(previousBooks);
+      toast(error.message);
+    } finally { this._likeBusy = false; }
   },
   openCreate() {
     this.setData({ editor: true, editorMode: 'create', editingBookId: '', form: { title: '', author: '', category: '心理成长', recommendation: '' }, categoryIndex: 0, coverFile: '', coverPreview: '', removeCover: false });

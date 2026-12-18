@@ -1,4 +1,5 @@
 const { request, getToken } = require('../../utils/request.js');
+const cache = require('../../utils/cache.js');
 const fmt = require('../../utils/format.js');
 
 const decorateSubject = subject => {
@@ -33,34 +34,53 @@ Page({
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    if (!this.data.dashboard) {
+      const cached = cache.get('scores');
+      if (cached && cached.data) {
+        try { this.applyScores(cached.data.dashboard, cached.data.requests); } catch (error) {}
+      }
+    }
     this.load();
+  },
+  async onPullDownRefresh() {
+    await this.load();
+    wx.stopPullDownRefresh();
+  },
+  refresh() { this.setData({ loading: true, error: '' }); this.load(); },
+  onShareAppMessage() {
+    return { title: '同窗进阶 · 我的成绩与目标', path: '/pages/scores/scores', imageUrl: '/assets/share-cover.png' };
+  },
+  applyScores(dashboard, requests) {
+    const selectedId = this.data.selectedSubjectId || (dashboard.subjects[0] && dashboard.subjects[0].subjectId) || '';
+    const active = dashboard.subjects.find(item => item.subjectId === selectedId) || dashboard.subjects[0];
+    this.setData({
+      loading: false,
+      error: '',
+      dashboard,
+      summary: dashboard.summary,
+      subjectPills: dashboard.subjects.map(item => ({ subjectId: item.subjectId, name: item.name, color: item.color })),
+      selectedSubjectId: active ? active.subjectId : '',
+      activeSubject: decorateSubject(active),
+      requests: (requests || []).map(item => ({
+        ...item,
+        subjectName: item.subject && item.subject.name,
+        fullScore: item.subject && item.subject.fullScore,
+        createdText: fmt.date(item.createdAt, true),
+        occurredText: fmt.date(item.occurredAt),
+        sourceText: fmt.sourceName(item.source),
+        statusText: fmt.statusName(item.status),
+        statusTone: fmt.statusTone(item.status),
+        canWithdraw: item.status === 'PENDING'
+      }))
+    });
   },
   async load() {
     this.setData({ error: '' });
     try {
-      await getApp().ensureBootstrap(true);
+      await getApp().ensureBootstrap();
       const [dashboard, requests] = await Promise.all([request('/api/dashboard'), request('/api/score-requests')]);
-      const selectedId = this.data.selectedSubjectId || (dashboard.subjects[0] && dashboard.subjects[0].subjectId) || '';
-      const active = dashboard.subjects.find(item => item.subjectId === selectedId) || dashboard.subjects[0];
-      this.setData({
-        loading: false,
-        dashboard,
-        summary: dashboard.summary,
-        subjectPills: dashboard.subjects.map(item => ({ subjectId: item.subjectId, name: item.name, color: item.color })),
-        selectedSubjectId: active ? active.subjectId : '',
-        activeSubject: decorateSubject(active),
-        requests: (requests || []).map(item => ({
-          ...item,
-          subjectName: item.subject && item.subject.name,
-          fullScore: item.subject && item.subject.fullScore,
-          createdText: fmt.date(item.createdAt, true),
-          occurredText: fmt.date(item.occurredAt),
-          sourceText: fmt.sourceName(item.source),
-          statusText: fmt.statusName(item.status),
-          statusTone: fmt.statusTone(item.status),
-          canWithdraw: item.status === 'PENDING'
-        }))
-      });
+      cache.set('scores', { dashboard, requests });
+      this.applyScores(dashboard, requests);
     } catch (error) {
       if (error.status !== 401) this.setData({ loading: false, error: error.message });
     }

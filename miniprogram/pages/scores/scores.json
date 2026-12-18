@@ -3,5 +3,7 @@
   "usingComponents": {
     "avatar": "/components/avatar/avatar",
     "score-modal": "/components/score-modal/score-modal"
-  }
+  },
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
 }

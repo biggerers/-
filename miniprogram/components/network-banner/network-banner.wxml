@@ -1,0 +1,1 @@
+<view wx:if="{{offline}}" class="network-banner">当前网络不可用，已为你保留上次内容</view>

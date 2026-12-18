@@ -4,11 +4,14 @@ const TOKEN_KEY = 'tc_token';
 const getToken = () => wx.getStorageSync(TOKEN_KEY) || '';
 const setToken = token => (token ? wx.setStorageSync(TOKEN_KEY, token) : wx.removeStorageSync(TOKEN_KEY));
 let redirecting = false;
+const pendingGet = new Map();
+const downloadCache = new Map();
 
 function handleUnauthorized(path) {
   if (redirecting) return;
   redirecting = true;
   setToken('');
+  pendingGet.clear();
   const app = getApp();
   if (app && app.globalData) { app.globalData.user = null; app.globalData.dashboard = null; }
   wx.reLaunch({
@@ -24,7 +27,7 @@ function normalizeError(statusCode, payload) {
   return error;
 }
 
-function request(path, options = {}) {
+function requestOnce(path, options, attempt) {
   const method = options.method || 'GET';
   const header = { ...(options.header || {}) };
   const token = getToken();
@@ -36,23 +39,37 @@ function request(path, options = {}) {
       method,
       data: options.data,
       header,
-      timeout: 20000,
+      timeout: options.timeout || 20000,
       success(res) {
         const payload = res.data || {};
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(payload.data);
           return;
         }
-        if (res.statusCode === 401 && !options.skipAuthRedirect) {
-          handleUnauthorized(path);
-        }
+        if (res.statusCode === 401 && !options.skipAuthRedirect) handleUnauthorized(path);
         reject(normalizeError(res.statusCode, payload));
       },
       fail() {
-        reject(new Error('网络请求失败，请检查网络连接'));
+        if (method === 'GET' && attempt < 1) {
+          setTimeout(() => { requestOnce(path, options, attempt + 1).then(resolve, reject); }, 320);
+          return;
+        }
+        const error = new Error('网络请求失败，请检查网络连接');
+        error.code = 'NETWORK_ERROR';
+        reject(error);
       }
     });
   });
+}
+
+function request(path, options = {}) {
+  const method = options.method || 'GET';
+  if (method !== 'GET') return requestOnce(path, options, 0);
+  const key = `${path}::${JSON.stringify(options.data || null)}`;
+  if (pendingGet.has(key)) return pendingGet.get(key);
+  const promise = requestOnce(path, options, 0).finally(() => { pendingGet.delete(key); });
+  pendingGet.set(key, promise);
+  return promise;
 }
 
 function uploadFile(path, options = {}) {
@@ -86,26 +103,45 @@ function uploadFile(path, options = {}) {
 
 function absoluteUrl(url) {
   if (!url) return '';
-  if (/^https?:\/\//.test(url)) return url;
-  if (/^wxfile:\/\//.test(url) || /^https:\/\/tmp/.test(url)) return url;
+  if (url.indexOf('http://') === 0 || url.indexOf('https://') === 0 || url.indexOf('wxfile://') === 0) return url;
   return config.baseUrl + url;
 }
 
 function downloadFile(path) {
+  if (downloadCache.has(path)) return Promise.resolve(downloadCache.get(path));
   const token = getToken();
   return new Promise((resolve, reject) => {
     wx.downloadFile({
-      url: /^https?:\/\//.test(path) ? path : config.baseUrl + path,
+      url: (path.indexOf('http://') === 0 || path.indexOf('https://') === 0) ? path : config.baseUrl + path,
       header: token ? { Authorization: `Bearer ${token}` } : {},
       timeout: 30000,
       success(res) {
-        if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.tempFilePath);
-        else reject(new Error('图片加载失败'));
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          downloadCache.set(path, res.tempFilePath);
+          resolve(res.tempFilePath);
+        } else reject(new Error('图片加载失败'));
       },
       fail() { reject(new Error('图片加载失败')); }
     });
   });
 }
+
+async function downloadFiles(paths, concurrency = 4) {
+  const list = Array.from(paths || []);
+  const results = new Array(list.length);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < list.length) {
+      const index = cursor;
+      cursor += 1;
+      try { results[index] = await downloadFile(list[index]); } catch (error) { results[index] = ''; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
+  return results;
+}
+
+function clearDownloadCache() { downloadCache.clear(); }
 
 function chooseWechatCode() {
   if (config.wechatMock) {
@@ -124,4 +160,4 @@ function chooseWechatCode() {
   });
 }
 
-module.exports = { request, uploadFile, downloadFile, absoluteUrl, getToken, setToken, chooseWechatCode, config };
+module.exports = { request, uploadFile, downloadFile, downloadFiles, clearDownloadCache, absoluteUrl, getToken, setToken, chooseWechatCode, config };

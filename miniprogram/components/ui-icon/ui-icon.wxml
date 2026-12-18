@@ -1,0 +1,1 @@
+<image class="ui-icon" src="/assets/icons/{{name}}-{{tone}}.png" mode="aspectFit" style="width: {{size}}rpx; height: {{size}}rpx;" />

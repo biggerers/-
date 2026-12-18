@@ -1,0 +1,27 @@
+<view class="page">
+  <view class="page-head"><view class="h1">帮助与隐私</view></view>
+
+  <view class="card help-card">
+    <view class="row gap-sm"><ui-icon name="help" tone="teal" size="34" /><view class="h2">使用帮助</view></view>
+    <view class="help-item"><view class="strong">登录与绑定</view><view class="small muted mt-sm">首次使用可微信一键登录并绑定学号账号；如微信未绑定，可按提示输入学号账号和密码完成绑定。</view></view>
+    <view class="help-item"><view class="strong">学习总览</view><view class="small muted mt-sm">查看目标达成率、本周任务、学科进度和趋势。下拉页面可刷新最新数据。</view></view>
+    <view class="help-item"><view class="strong">任务与互动</view><view class="small muted mt-sm">在任务页更新完成进度、发布个人任务，给同伴送出鼓励或私下提建议。</view></view>
+    <view class="help-item"><view class="strong">成绩、体育、阅读与项目</view><view class="small muted mt-sm">成绩提交后即时生效；体育记录支持刷新个人最佳；阅读可分享好书并回复点评；项目可记录过程与评论。</view></view>
+  </view>
+
+  <view class="card help-card">
+    <view class="row gap-sm"><ui-icon name="shield" tone="teal" size="34" /><view class="h2">隐私与数据说明</view></view>
+    <view class="help-item"><view class="small muted">学习数据仅用于本小组的学习闭环与成长记录，不做公开排名。</view></view>
+    <view class="help-item"><view class="small muted">同伴分数默认仅展示进步幅度，可在个人设置中随时关闭绝对分展示。</view></view>
+    <view class="help-item"><view class="small muted">微信绑定仅用于登录、消息提醒和头像展示，不会向第三方提供。</view></view>
+    <view class="help-item"><view class="small muted">私下建议仅你和对方可见，不会公开展示；如遇不当内容，可通过在线客服或意见反馈联系管理员处理。</view></view>
+  </view>
+
+  <view class="card help-card">
+    <view class="row gap-sm"><ui-icon name="feedback" tone="teal" size="34" /><view class="h2">联系与反馈</view></view>
+    <view class="help-actions mt">
+      <button class="btn btn-soft btn-sm" open-type="feedback"><ui-icon name="feedback" tone="teal" size="26" /><text>意见反馈</text></button>
+      <button class="btn btn-secondary btn-sm" open-type="contact"><ui-icon name="comment" tone="gray" size="26" /><text>在线客服</text></button>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,7 @@
+.subscribe-card { padding: 24rpx; }
+.notice-item { padding: 24rpx; margin-bottom: 16rpx; }
+.notice-item.unread { border-color: #bfe2dd; background: #f9fefd; }
+.notice-main { align-items: flex-start; }
+.notice-icon { flex-shrink: 0; }
+.notice-content { font-size: 27rpx; line-height: 1.6; color: #1c2b3f; }
+.empty-icon { display: flex; justify-content: center; margin-bottom: 16rpx; }

@@ -1,0 +1,8 @@
+<view class="skeleton-wrap">
+  <view class="skeleton-card" wx:for="{{rows}}" wx:key="*this">
+    <view class="skeleton-line short"></view>
+    <view class="skeleton-line long"></view>
+    <view class="skeleton-block" wx:if="{{index === 0}}"></view>
+    <view class="skeleton-line medium"></view>
+  </view>
+</view>

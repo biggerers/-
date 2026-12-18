@@ -9,7 +9,10 @@
     "pages/reading/reading",
     "pages/projects/projects",
     "pages/topics/topics",
-    "pages/settings/settings"
+    "pages/settings/settings",
+    "pages/notifications/notifications",
+    "pages/changelog/changelog",
+    "pages/help/help"
   ],
   "window": {
     "navigationBarTitleText": "同窗进阶",
@@ -24,12 +27,18 @@
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/dashboard/dashboard", "text": "总览" },
-      { "pagePath": "pages/tasks/tasks", "text": "任务" },
-      { "pagePath": "pages/sports/sports", "text": "体育" },
-      { "pagePath": "pages/reading/reading", "text": "阅读" },
-      { "pagePath": "pages/me/me", "text": "我的" }
+      { "pagePath": "pages/dashboard/dashboard", "text": "总览", "iconPath": "assets/tab/home-gray.png", "selectedIconPath": "assets/tab/home-teal.png" },
+      { "pagePath": "pages/tasks/tasks", "text": "任务", "iconPath": "assets/tab/tasks-gray.png", "selectedIconPath": "assets/tab/tasks-teal.png" },
+      { "pagePath": "pages/sports/sports", "text": "体育", "iconPath": "assets/tab/sports-gray.png", "selectedIconPath": "assets/tab/sports-teal.png" },
+      { "pagePath": "pages/reading/reading", "text": "阅读", "iconPath": "assets/tab/reading-gray.png", "selectedIconPath": "assets/tab/reading-teal.png" },
+      { "pagePath": "pages/me/me", "text": "我的", "iconPath": "assets/tab/me-gray.png", "selectedIconPath": "assets/tab/me-teal.png" }
     ]
   },
-  "style": "v2"
+  "usingComponents": {
+    "ui-icon": "/components/ui-icon/ui-icon",
+    "skeleton": "/components/skeleton/skeleton",
+    "network-banner": "/components/network-banner/network-banner"
+  },
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents"
 }

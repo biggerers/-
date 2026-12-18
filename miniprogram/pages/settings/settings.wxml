@@ -14,7 +14,7 @@
     </view>
 
     <view class="card setting-row">
-      <view class="icon-tile sm teal">💬</view>
+      <view class="icon-tile sm teal"><ui-icon name="comment" tone="teal" size="34" /></view>
       <view class="flex-1">
         <view class="strong">微信</view>
         <view class="small muted">{{user.wechatBound ? '已绑定，可一键登录' : '未绑定'}}</view>
@@ -24,7 +24,7 @@
     </view>
 
     <view class="card setting-row">
-      <view class="icon-tile sm blue">👥</view>
+      <view class="icon-tile sm blue"><ui-icon name="users" tone="blue" size="34" /></view>
       <view class="flex-1">
         <view class="strong">显示同伴分数</view>
         <view class="small muted">{{showAbsolute ? '已开启' : '仅看进步'}}</view>
@@ -33,7 +33,7 @@
     </view>
 
     <view class="card">
-      <view class="row gap-sm"><text class="icon-tile sm purple">🔒</text><view class="h3">修改密码</view></view>
+      <view class="row gap-sm"><view class="icon-tile sm purple"><ui-icon name="lock" tone="purple" size="34" /></view><view class="h3">修改密码</view></view>
       <view class="field mt">
         <view class="field-label">当前密码</view>
         <input class="input" password value="{{oldPassword}}" bindinput="onOldPassword" placeholder="请输入当前密码" />

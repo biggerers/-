@@ -1,0 +1,3 @@
+.log-card { padding: 24rpx; }
+.log-details { display: flex; flex-direction: column; gap: 8rpx; }
+.log-detail { line-height: 1.7; }

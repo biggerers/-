@@ -9,6 +9,7 @@ Page({
     bindTicket: '',
     account: '',
     password: '',
+    showPassword: false,
     mockMode: config.wechatMock
   },
   onLoad() {
@@ -48,6 +49,7 @@ Page({
   },
   onAccountInput(event) { this.setData({ account: event.detail.value }); },
   onPasswordInput(event) { this.setData({ password: event.detail.value }); },
+  togglePassword() { this.setData({ showPassword: !this.data.showPassword }); },
   async bindAndLogin() {
     if (this.data.loading) return;
     const { bindTicket, account, password } = this.data;

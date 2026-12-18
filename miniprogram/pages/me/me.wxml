@@ -1,5 +1,11 @@
 <view class="page">
-  <view wx:if="{{loading && !user}}" class="card empty">正在加载个人信息…</view>
+  <network-banner />
+  <skeleton wx:if="{{loading && !user}}" rows="{{2}}" />
+  <view wx:elif="{{error && !user}}" class="card error-card">
+    <view class="empty-title">暂时无法加载个人信息</view>
+    <view class="small muted">{{error}}</view>
+    <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
+  </view>
   <block wx:elif="{{user}}">
     <view class="profile-card">
       <avatar user="{{user}}" size="xl" />
@@ -12,28 +18,63 @@
     </view>
 
     <view class="card menu-card">
+      <view class="menu-row row-click" bindtap="goNotifications">
+        <view class="icon-tile sm teal"><ui-icon name="comment" tone="teal" size="34" /></view>
+        <view class="strong flex-1">消息与互动</view>
+        <view wx:if="{{unreadCount > 0}}" class="badge badge-danger">{{unreadCount > 99 ? '99+' : unreadCount}}</view>
+        <view class="chevron">›</view>
+      </view>
       <view class="menu-row row-click" bindtap="goScores">
-        <view class="icon-tile sm teal">📊</view>
+        <view class="icon-tile sm blue"><ui-icon name="chart" tone="blue" size="34" /></view>
         <view class="strong flex-1">成绩与目标</view>
         <view class="chevron">›</view>
       </view>
       <view class="menu-row row-click" bindtap="goProjects">
-        <view class="icon-tile sm blue">🚀</view>
+        <view class="icon-tile sm teal"><ui-icon name="rocket" tone="teal" size="34" /></view>
         <view class="strong flex-1">项目</view>
         <view class="chevron">›</view>
       </view>
       <view class="menu-row row-click" bindtap="goTopics">
-        <view class="icon-tile sm warm">🗂</view>
+        <view class="icon-tile sm warm"><ui-icon name="folder" tone="warm" size="34" /></view>
         <view class="strong flex-1">专题</view>
         <view class="chevron">›</view>
       </view>
       <view class="menu-row row-click" bindtap="goSettings">
-        <view class="icon-tile sm purple">⚙️</view>
+        <view class="icon-tile sm purple"><ui-icon name="settings" tone="purple" size="34" /></view>
         <view class="strong flex-1">个人设置</view>
         <view class="chevron">›</view>
       </view>
     </view>
 
+    <view class="card menu-card">
+      <view class="menu-row row-click" bindtap="goHelp">
+        <view class="icon-tile sm teal"><ui-icon name="help" tone="teal" size="34" /></view>
+        <view class="strong flex-1">帮助与隐私</view>
+        <view class="chevron">›</view>
+      </view>
+      <view class="menu-row row-click" bindtap="goChangelog">
+        <view class="icon-tile sm blue"><ui-icon name="document" tone="blue" size="34" /></view>
+        <view class="strong flex-1">更新日志</view>
+        <view class="chevron">›</view>
+      </view>
+      <button class="menu-row menu-btn" open-type="feedback">
+        <view class="icon-tile sm warm"><ui-icon name="feedback" tone="warm" size="34" /></view>
+        <view class="strong flex-1">意见反馈</view>
+        <view class="chevron">›</view>
+      </button>
+      <button class="menu-row menu-btn" open-type="contact">
+        <view class="icon-tile sm teal"><ui-icon name="comment" tone="teal" size="34" /></view>
+        <view class="strong flex-1">在线客服</view>
+        <view class="chevron">›</view>
+      </button>
+      <view class="menu-row row-click" bindtap="clearCache">
+        <view class="icon-tile sm"><ui-icon name="refresh" tone="gray" size="34" /></view>
+        <view class="strong flex-1">清除缓存</view>
+        <view class="small muted">不会退出登录</view>
+      </view>
+    </view>
+
     <button class="btn btn-logout btn-block" bindtap="logout">退出登录</button>
+    <view class="small muted me-foot">同窗进阶 · 让目标看得见，让进步有迹可循</view>
   </block>
 </view>

@@ -68,6 +68,13 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), engagementCollections: '2026-12-12' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.notificationsCollections) {
+      this.data.notifications ||= [];
+      this.data.taskFeedbacks ||= [];
+      this.data.sportRecordFeedbacks ||= [];
+      this.data.migrations = { ...(this.data.migrations || {}), notificationsCollections: '2026-12-18' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.projectsCollections) {
       this.data.projects ||= [];
       this.data.projectUpdates ||= [];

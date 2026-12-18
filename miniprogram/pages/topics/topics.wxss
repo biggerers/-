@@ -17,3 +17,5 @@
 .task-detail-content { font-size: 32rpx; line-height: 1.55; font-weight: 600; color: #1c2b3f; word-break: break-word; }
 .peer-progress-row { padding: 16rpx 0; border-bottom: 1rpx dashed #edf1f4; }
 .peer-progress-row:last-child { border-bottom: none; }
+
+.empty-icon { display: flex; align-items: center; justify-content: center; }

@@ -17,3 +17,8 @@
 .comment-input { min-height: 100rpx; }
 .cover-preview { width: 132rpx; height: 176rpx; border-radius: 14rpx; flex-shrink: 0; background: #eef4f5; }
 .cover-preview.placeholder { display: flex; align-items: center; justify-content: center; font-size: 52rpx; }
+
+.empty-icon { display: flex; align-items: center; justify-content: center; }
+.react-btn { min-height: 64rpx; padding: 8rpx 20rpx; font-size: 24rpx; }
+.react-stat { min-height: 64rpx; font-size: 24rpx; }
+.reply-target { align-items: center; margin-top: 14rpx; }

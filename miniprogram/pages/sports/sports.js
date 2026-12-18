@@ -1,4 +1,6 @@
 const { request, getToken } = require('../../utils/request.js');
+const cache = require('../../utils/cache.js');
+const { haptic, toast, prompt } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 Page({
@@ -42,12 +44,27 @@ Page({
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    if (!this.data.data) {
+      const cached = cache.get('sports');
+      if (cached && cached.data && cached.data.data) {
+        if (cached.data.projectId) this.setData({ projectId: cached.data.projectId });
+        try { this.applyData(cached.data.data); } catch (error) {}
+      }
+    }
     this.load();
   },
+  async onPullDownRefresh() {
+    await this.load();
+    wx.stopPullDownRefresh();
+  },
+  onShareAppMessage() {
+    const name = (this.data.project && this.data.project.name) || '体育成长';
+    return { title: `我的${name}记录 · 同窗进阶`, path: '/pages/sports/sports', imageUrl: '/assets/share-cover.png' };
+  },
   async load() {
-    this.setData({ error: '' });
+    if (!this.data.data) this.setData({ error: '' });
     try {
-      await getApp().ensureBootstrap(true);
+      await getApp().ensureBootstrap();
       const query = this.data.projectId ? `?projectId=${encodeURIComponent(this.data.projectId)}` : '';
       const data = await request(`/api/sports/overview${query}`);
       const projects = data.projects || [];
@@ -56,6 +73,7 @@ Page({
         this.setData({ projectId: defaultProjectId });
         return this.load();
       }
+      cache.set('sports', { projectId: this.data.projectId, data });
       this.applyData(data);
     } catch (error) {
       if (error.status !== 401) this.setData({ loading: false, error: error.message });
@@ -250,20 +268,59 @@ Page({
     this.setData({ projectId: item.id });
     this.load();
   },
-  refresh() { this.setData({ loading: true }); this.load(); },
-  async reactRecord(event, action, successText) {
-    const id = event.currentTarget.dataset.id;
-    if (!id || this.data.reactingId) return;
-    this.setData({ reactingId: id });
-    try {
-      await request(`/api/sports/records/${id}/${action}`, { method: 'POST' });
-      wx.showToast({ title: successText, icon: 'none' });
-      await this.load();
-    } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
-    finally { this.setData({ reactingId: '' }); }
+  refresh() { if (!this.data.data) this.setData({ loading: true }); this.load(); },
+  patchRecord(id, patch) {
+    const mapRecord = record => record.id === id ? { ...record, ...patch } : record;
+    const records = (this.data.records || []).map(mapRecord);
+    const activityRows = (this.data.activityRows || []).map(row => ({ ...row, records: (row.records || []).map(mapRecord) }));
+    this.setData({
+      records,
+      visibleRecords: this.data.showAllRecords ? records : records.slice(0, 3),
+      activityRows
+    });
   },
-  async likeRecord(event) { await this.reactRecord(event, 'like', '点赞 +1'); },
-  async dislikeRecord(event) { await this.reactRecord(event, 'dislike', '点踩 +1'); },
+  findRecord(id) {
+    const inRecords = (this.data.records || []).find(item => item.id === id);
+    if (inRecords) return inRecords;
+    for (const row of this.data.activityRows || []) {
+      const hit = (row.records || []).find(item => item.id === id);
+      if (hit) return hit;
+    }
+    return null;
+  },
+  async likeRecord(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id || this._reactBusy) return;
+    const record = this.findRecord(id);
+    if (!record) return;
+    this._reactBusy = true;
+    const previousCount = Number(record.likeCount || 0);
+    const previousLiked = Boolean(record.likedByMe);
+    const nextCount = previousCount + 1;
+    haptic();
+    this.patchRecord(id, { likeCount: nextCount, likedByMe: true });
+    try {
+      const result = await request(`/api/sports/records/${id}/like`, { method: 'POST' });
+      this.patchRecord(id, { likeCount: result && result.likeCount != null ? result.likeCount : nextCount, likedByMe: true });
+      toast('已送出鼓励');
+      this.load();
+    } catch (error) {
+      this.patchRecord(id, { likeCount: previousCount, likedByMe: previousLiked });
+      toast(error.message);
+    } finally { this._reactBusy = false; }
+  },
+  async suggestRecord(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) return;
+    const content = await prompt({ title: '私下提建议', placeholderText: '写下你的建议，仅对方可见', maxlength: 200 });
+    if (content === null) return;
+    if (!content) { toast('请填写建议内容'); return; }
+    try {
+      await request(`/api/sports/records/${id}/feedback`, { method: 'POST', data: { content } });
+      haptic();
+      toast('建议已私下发送');
+    } catch (error) { toast(error.message); }
+  },
   toggleShowAll() { const next = !this.data.showAllRecords; this.setData({ showAllRecords: next, visibleRecords: next ? this.data.records : this.data.records.slice(0, 3) }); },
   toggleActivity(event) {
     const userId = event.currentTarget.dataset.id;

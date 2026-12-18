@@ -16,7 +16,10 @@
       </view>
       <view class="field">
         <view class="field-label">登录密码</view>
-        <input class="input" password value="{{password}}" bindinput="onPasswordInput" placeholder="请输入密码" />
+        <view class="password-row">
+          <input class="input flex-1" password="{{!showPassword}}" value="{{password}}" bindinput="onPasswordInput" confirm-type="done" bindconfirm="bindAndLogin" placeholder="请输入密码" />
+          <view class="link small password-toggle" bindtap="togglePassword">{{showPassword ? '隐藏' : '显示'}}</view>
+        </view>
       </view>
       <view wx:if="{{error}}" class="form-error">{{error}}</view>
       <button class="btn btn-block btn-lg mt" loading="{{loading}}" bindtap="bindAndLogin">绑定并登录</button>
@@ -35,7 +38,10 @@
       </view>
       <view class="field">
         <view class="field-label">密码</view>
-        <input class="input" password value="{{password}}" bindinput="onPasswordInput" placeholder="请输入密码" />
+        <view class="password-row">
+          <input class="input flex-1" password="{{!showPassword}}" value="{{password}}" bindinput="onPasswordInput" confirm-type="done" bindconfirm="passwordLogin" placeholder="请输入密码" />
+          <view class="link small password-toggle" bindtap="togglePassword">{{showPassword ? '隐藏' : '显示'}}</view>
+        </view>
       </view>
       <view wx:if="{{error}}" class="form-error">{{error}}</view>
       <button class="btn btn-block btn-lg mt" loading="{{loading}}" bindtap="passwordLogin">登录</button>

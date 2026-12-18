@@ -1,4 +1,5 @@
 <view class="page">
+  <network-banner />
   <view class="page-head">
     <view class="row gap-sm">
       <view class="h1">专题</view>
@@ -7,7 +8,12 @@
     <button wx:if="{{activeTopic}}" class="btn btn-ghost btn-sm" bindtap="backList">‹ 返回列表</button>
   </view>
 
-  <view wx:if="{{loading}}" class="card empty">正在加载专题…</view>
+  <skeleton wx:if="{{loading && !topics.length}}" rows="{{3}}" />
+  <view wx:elif="{{error && !topics.length}}" class="card error-card">
+    <view class="empty-title">暂时无法加载专题</view>
+    <view class="small muted">{{error}}</view>
+    <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
+  </view>
 
   <block wx:elif="{{activeTopic}}">
     <view class="card topic-head-card">
@@ -99,7 +105,7 @@
   </block>
 
   <view wx:else class="card empty">
-    <view class="empty-icon">🗂</view>
+    <view class="empty-icon"><ui-icon name="folder" tone="gray" size="64" /></view>
     <view class="empty-title">暂无专题</view>
   </view>
 

@@ -1,4 +1,6 @@
 const { request, getToken } = require('../../utils/request.js');
+const cache = require('../../utils/cache.js');
+const { haptic, toast, prompt } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 const weeklyTaskTone = status => ({ DONE: 'success', DONE_BEFORE_WEEK: 'muted', SUBMITTED: 'blue', PENDING: 'warning' }[status] || 'soft');
@@ -48,19 +50,38 @@ Page({
   },
   async onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    if (!this.data.dashboard) {
+      const cached = cache.get('dashboard');
+      if (cached && cached.data) {
+        try { this.applyDashboard(cached.data); this.setData({ loading: false }); } catch (error) {}
+      }
+    }
     await this.load();
   },
+  async onPullDownRefresh() {
+    await this.load();
+    wx.stopPullDownRefresh();
+  },
   async load() {
-    this.setData({ error: '' });
+    if (this.data.dashboard) this.setData({ error: '' });
+    else this.setData({ loading: true, error: '' });
     try {
       const app = getApp();
-      await app.ensureBootstrap(true);
+      await app.ensureBootstrap();
       const dashboard = await request('/api/dashboard');
+      cache.set('dashboard', dashboard);
       this.applyDashboard(dashboard);
       this.setData({ loading: false });
     } catch (error) {
       if (error.status !== 401) this.setData({ loading: false, error: error.message });
     }
+  },
+  onShareAppMessage() {
+    const name = this.data.user ? this.data.user.displayName : '我';
+    return { title: `${name} 的同窗成长周报`, path: '/pages/dashboard/dashboard', imageUrl: '/assets/share-cover.png' };
+  },
+  onShareTimeline() {
+    return { title: '同窗进阶 · 让进步有迹可循', imageUrl: '/assets/share-cover.png' };
   },
   applyDashboard(dashboard) {
     const app = getApp();
@@ -277,7 +298,7 @@ Page({
   computeCanLike(task, dashboard) {
     return Boolean(task && dashboard && dashboard.user && task.ownerId !== dashboard.user.id);
   },
-  refresh() { this.setData({ loading: true }); this.load(); },
+  refresh() { if (!this.data.dashboard) this.setData({ loading: true }); this.load(); },
   openScore(event) {
     const index = Number(event.currentTarget.dataset.index);
     this.setData({ scoreSubject: this.data.subjectCards[index], scoreModalShow: true });
@@ -310,48 +331,74 @@ Page({
   noop() {},
   onDraftChange(event) { this.setData({ draftPercent: Number(event.detail.value) }); },
   setDraft(event) { this.setData({ draftPercent: Number(event.currentTarget.dataset.percent) }); },
+  patchLeaderTask(taskId, patch, extraLeaderPatch = {}) {
+    const leader = this.data.selectedLeader;
+    if (!leader) return {};
+    const tasks = (leader.tasks || []).map(item => item.id === taskId ? { ...item, ...patch } : item);
+    const nextLeader = { ...leader, ...extraLeaderPatch, tasks };
+    return {
+      selectedLeader: nextLeader,
+      leaderboard: (this.data.leaderboard || []).map(item => item.userId === leader.userId ? { ...item, ...extraLeaderPatch, tasks } : item)
+    };
+  },
   async saveTaskProgress() {
     const { selectedTask, draftPercent, savingTask } = this.data;
     if (!selectedTask || savingTask) return;
     if (!Number.isInteger(draftPercent) || draftPercent < 0 || draftPercent > 100) { this.setData({ taskError: '完成比例需为 0-100 的整数' }); return; }
-    this.setData({ savingTask: true, taskError: '' });
+    const previousTask = selectedTask;
+    const previousLeader = this.data.selectedLeader;
+    const previousBoard = this.data.leaderboard;
+    const nextTask = { ...selectedTask, percent: draftPercent };
+    haptic();
+    this.setData({ savingTask: true, taskError: '', selectedTask: nextTask, ...this.patchLeaderTask(selectedTask.id, { percent: draftPercent }) });
     try {
       await request(`/api/tasks/${selectedTask.id}/progress`, { method: 'POST', data: { percent: draftPercent } });
-      wx.showToast({ title: '进度已更新', icon: 'success' });
-      await this.load();
+      toast('进度已更新', 'success');
+      this.load();
     } catch (error) {
-      this.setData({ taskError: error.message });
+      this.setData({ taskError: error.message, selectedTask: previousTask, selectedLeader: previousLeader, leaderboard: previousBoard });
     } finally {
       this.setData({ savingTask: false });
     }
   },
   async toggleLike() {
-    const { selectedTask, togglingLike } = this.data;
+    const { selectedTask, selectedLeader, togglingLike } = this.data;
     if (!selectedTask || togglingLike) return;
-    this.setData({ togglingLike: true, taskError: '' });
+    const previousTask = selectedTask;
+    const previousLeader = selectedLeader;
+    const previousBoard = this.data.leaderboard;
+    const nextCount = Number(selectedTask.likeCount || 0) + 1;
+    const nextTask = { ...selectedTask, likeCount: nextCount, likedByMe: true };
+    const nextLeaderLike = selectedLeader ? Number(selectedLeader.likedCount || 0) + 1 : 0;
+    haptic();
+    this.setData({
+      togglingLike: true, taskError: '', selectedTask: nextTask,
+      ...this.patchLeaderTask(selectedTask.id, { likeCount: nextCount, likedByMe: true }, { likedCount: nextLeaderLike })
+    });
     try {
-      await request(`/api/tasks/${selectedTask.id}/like`, { method: 'POST' });
-      wx.showToast({ title: '点赞 +1', icon: 'none' });
-      await this.load();
+      const result = await request(`/api/tasks/${selectedTask.id}/like`, { method: 'POST' });
+      const finalTask = { ...nextTask, likeCount: result && result.likeCount != null ? result.likeCount : nextCount };
+      const finalLeaderLike = selectedLeader ? nextLeaderLike + ((result && result.likeCount != null ? result.likeCount : nextCount) - nextCount) : 0;
+      this.setData({ selectedTask: finalTask, ...this.patchLeaderTask(selectedTask.id, { likeCount: finalTask.likeCount }, { likedCount: finalLeaderLike }) });
+      toast('已送出鼓励');
+      this.load();
     } catch (error) {
-      this.setData({ taskError: error.message });
+      this.setData({ taskError: error.message, selectedTask: previousTask, selectedLeader: previousLeader, leaderboard: previousBoard });
     } finally {
       this.setData({ togglingLike: false });
     }
   },
-  async toggleDislike() {
-    const { selectedTask, togglingLike } = this.data;
-    if (!selectedTask || togglingLike) return;
-    this.setData({ togglingLike: true, taskError: '' });
+  async suggestTask() {
+    const { selectedTask } = this.data;
+    if (!selectedTask) return;
+    const content = await prompt({ title: '私下提建议', placeholderText: '写下你的建议，仅对方可见', maxlength: 200 });
+    if (content === null) return;
+    if (!content) { toast('请填写建议内容'); return; }
     try {
-      await request(`/api/tasks/${selectedTask.id}/dislike`, { method: 'POST' });
-      wx.showToast({ title: '点踩 +1', icon: 'none' });
-      await this.load();
-    } catch (error) {
-      this.setData({ taskError: error.message });
-    } finally {
-      this.setData({ togglingLike: false });
-    }
+      await request(`/api/tasks/${selectedTask.id}/feedback`, { method: 'POST', data: { content } });
+      haptic();
+      toast('建议已私下发送');
+    } catch (error) { toast(error.message); }
   },
   goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
   goTasks() { wx.switchTab({ url: '/pages/tasks/tasks' }); },

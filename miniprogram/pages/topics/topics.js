@@ -1,9 +1,11 @@
-const { request, downloadFile, getToken } = require('../../utils/request.js');
+const { request, downloadFiles, getToken } = require('../../utils/request.js');
+const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 Page({
   data: {
     loading: true,
+    error: '',
     me: null,
     topics: [],
     tasks: [],
@@ -24,16 +26,25 @@ Page({
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
     this.load();
   },
+  async onPullDownRefresh() {
+    await this.load();
+    wx.stopPullDownRefresh();
+  },
+  refresh() { this.setData({ loading: true, error: '' }); this.load(); },
+  onShareAppMessage() {
+    return { title: '同窗进阶 · 专题学习', path: '/pages/topics/topics', imageUrl: '/assets/share-cover.png' };
+  },
   async load(keepActiveId, keepDetailId) {
+    this.setData({ error: '' });
     try {
       const app = getApp();
-      await app.ensureBootstrap(true);
+      await app.ensureBootstrap();
       const me = app.globalData.user;
       const [topics, tasks] = await Promise.all([request('/api/topics'), request('/api/tasks')]);
       this.setData({ loading: false, me, topics, tasks });
       this.applyView(keepActiveId !== undefined ? keepActiveId : this.data.activeId, keepDetailId !== undefined ? keepDetailId : (this.data.detailTask && this.data.detailTask.id));
     } catch (error) {
-      if (error.status !== 401) { this.setData({ loading: false }); wx.showToast({ title: error.message, icon: 'none' }); }
+      if (error.status !== 401) { this.setData({ loading: false, error: error.message }); }
     }
   },
   percentOf(task, userId) {
@@ -120,15 +131,17 @@ Page({
     if (!task) return;
     const value = Number(this.data.drafts[id] !== undefined ? this.data.drafts[id] : task.pct);
     if (!Number.isInteger(value) || value < 0 || value > 100) { wx.showToast({ title: '完成比例需为 0-100 的整数', icon: 'none' }); return; }
-    this.setData({ updatingId: id });
+    const previousDrafts = { ...this.data.drafts };
+    haptic();
+    this.setData({ updatingId: id, drafts: { ...this.data.drafts, [id]: value } });
     try {
       await request(`/api/tasks/${id}/progress`, { method: 'POST', data: { percent: value } });
       const nextDrafts = { ...this.data.drafts };
       delete nextDrafts[id];
       this.setData({ drafts: nextDrafts });
-      wx.showToast({ title: `进度已更新：${value}%`, icon: 'success' });
-      await this.load(this.data.activeId, this.data.detailTask && this.data.detailTask.id);
-    } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
+      toast(`进度已更新：${value}%`, 'success');
+      this.load(this.data.activeId, this.data.detailTask && this.data.detailTask.id);
+    } catch (error) { this.setData({ drafts: previousDrafts }); toast(error.message); }
     finally { this.setData({ updatingId: '' }); }
   },
   openDetail(event) {
@@ -165,10 +178,8 @@ Page({
     if (!files.length) { this.setData({ detailImages: [] }); return; }
     this.setData({ detailImageLoading: true });
     try {
-      const images = [];
-      for (let index = 0; index < files.length; index += 1) {
-        try { images.push(await downloadFile(`/api/tasks/${task.id}/files/${index}`)); } catch (error) { /* 忽略 */ }
-      }
+      const loaded = await downloadFiles(files.map((_, index) => `/api/tasks/${task.id}/files/${index}`), 4);
+      const images = loaded.filter(Boolean);
       if (this.data.detailTask && this.data.detailTask.id === task.id) this.setData({ detailImages: images });
     } finally { this.setData({ detailImageLoading: false }); }
   },

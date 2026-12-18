@@ -8,5 +8,9 @@
 .menu-card { padding: 8rpx 24rpx; }
 .menu-row { display: flex; align-items: center; gap: 18rpx; padding: 22rpx 0; border-bottom: 1rpx solid #f0f4f6; }
 .menu-row:last-child { border-bottom: none; }
+.menu-btn { width: 100%; background: transparent; border: none; border-radius: 0; margin: 0; line-height: 1.5; font-size: 28rpx; color: #1c2b3f; text-align: left; }
+.menu-btn::after { border: none; }
+.menu-btn:active { background: transparent; opacity: 0.7; }
 .btn-logout { background: #fff; color: #c65353; border-color: #f1dada; margin-top: 6rpx; }
 .btn-logout:active { background: #fdf4f4; }
+.me-foot { text-align: center; margin-top: 26rpx; }

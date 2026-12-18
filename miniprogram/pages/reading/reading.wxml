@@ -1,22 +1,29 @@
 <view class="page">
+  <network-banner />
   <view class="page-head">
     <view class="h1">阅读</view>
-    <button class="btn btn-sm" bindtap="openCreate">＋ 分享</button>
+    <button class="btn btn-sm" bindtap="openCreate"><ui-icon name="plus" tone="white" size="26" /><text>分享</text></button>
   </view>
 
   <view class="tabs">
     <view wx:for="{{tabs}}" wx:key="key" class="tab {{tab === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="switchTab">{{item.label}} {{item.count}}</view>
   </view>
 
-  <view wx:if="{{loading}}" class="card empty">正在加载书单…</view>
+  <skeleton wx:if="{{loading && !books.length}}" rows="{{3}}" />
+  <view wx:elif="{{error && !books.length}}" class="card error-card">
+    <view class="empty-title">暂时无法加载书单</view>
+    <view class="small muted">{{error}}</view>
+    <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
+  </view>
   <view wx:elif="{{!visibleBooks.length}}" class="card empty">
-    <view class="empty-icon">📚</view>
+    <view class="empty-icon"><ui-icon name="book" tone="gray" size="64" /></view>
     <view class="empty-title">{{tab === 'mine' ? '还没有分享过书' : '这里暂时没有书'}}</view>
+    <button wx:if="{{tab === 'mine'}}" class="btn btn-soft btn-sm empty-action" bindtap="openCreate"><ui-icon name="plus" tone="teal" size="24" /><text>分享第一本书</text></button>
   </view>
   <view wx:for="{{visibleBooks}}" wx:key="id" class="card book-card">
     <view class="row gap book-head">
       <image wx:if="{{item.coverSrc}}" src="{{item.coverSrc}}" mode="aspectFill" class="book-cover"></image>
-      <view wx:else class="book-cover placeholder">📖</view>
+      <view wx:else class="book-cover placeholder"><ui-icon name="book" tone="gray" size="52" /></view>
       <view class="flex-1">
         <view class="row gap-sm wrap">
           <view class="h3">{{item.title}}</view>
@@ -33,18 +40,18 @@
     <view class="between mt book-foot">
       <view class="row gap-sm">
         <view wx:if="{{!item.mine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeBook">
-          <text class="react-icon">♥</text><text>{{item.likeCount || 0}}</text>
+          <ui-icon name="heart" tone="red" size="26" /><text>{{item.likeCount || 0}}</text>
         </view>
-        <view wx:else class="react-stat">♥ {{item.likeCount || 0}}</view>
+        <view wx:else class="react-stat icon-inline"><ui-icon name="heart" tone="red" size="26" /><text>{{item.likeCount || 0}}</text></view>
         <view class="react-btn comment-toggle" data-id="{{item.id}}" bindtap="toggleComments">
-          <text class="react-icon">💬</text><text>{{item.comments.length}}</text><text class="comment-arrow">{{item.expanded ? '▾' : '▸'}}</text>
+          <ui-icon name="comment" tone="gray" size="26" /><text>{{item.comments.length}}</text><text class="comment-arrow">{{item.expanded ? '▾' : '▸'}}</text>
         </view>
       </view>
       <view class="row gap-sm">
         <text class="small muted">{{item.dateText}}</text>
         <block wx:if="{{item.mine}}">
-          <view class="icon-btn sm" data-id="{{item.id}}" bindtap="openEdit" aria-label="编辑">✎</view>
-          <view class="icon-btn sm danger" data-id="{{item.id}}" bindtap="removeBook" aria-label="删除">🗑</view>
+          <view class="icon-btn sm" data-id="{{item.id}}" bindtap="openEdit" aria-label="编辑"><ui-icon name="edit" tone="gray" size="30" /></view>
+          <view class="icon-btn sm danger" data-id="{{item.id}}" bindtap="removeBook" aria-label="删除"><ui-icon name="trash" tone="red" size="30" /></view>
         </block>
       </view>
     </view>
@@ -52,13 +59,15 @@
       <view wx:for="{{item.comments}}" wx:for-item="comment" wx:key="id" class="row gap comment-row">
         <avatar user="{{comment.user}}" size="sm" />
         <view class="flex-1">
-          <view class="between"><text class="strong small">{{comment.user.displayName || '同窗'}}</text><text class="small muted">{{comment.dateText}}</text></view>
+          <view class="between"><view class="row gap-sm"><text class="strong small">{{comment.user.displayName || '同窗'}}</text><text wx:if="{{comment.replyToName}}" class="reply-tag">回复 {{comment.replyToName}}</text></view><text class="small muted">{{comment.dateText}}</text></view>
           <view class="small mt-sm">{{comment.content}}</view>
+          <view wx:if="{{comment.user.id !== me.id}}" class="comment-reply-btn" data-book-id="{{item.id}}" data-comment-id="{{comment.id}}" bindtap="startReply">回复</view>
         </view>
       </view>
-      <view wx:if="{{!item.mine}}" class="row gap mt-sm">
-        <textarea class="textarea flex-1 comment-input" value="{{drafts[item.id] || ''}}" data-id="{{item.id}}" bindinput="onCommentInput" placeholder="写点评…" />
-        <button class="btn btn-sm" data-id="{{item.id}}" bindtap="submitComment">发表</button>
+      <view wx:if="{{replyTo[item.id]}}" class="row gap-sm reply-target"><text class="small muted">回复 {{replyTo[item.id].name}}</text><text class="link small" data-book-id="{{item.id}}" bindtap="cancelReply">取消</text></view>
+      <view wx:if="{{!item.mine || replyTo[item.id]}}" class="row gap mt-sm">
+        <textarea class="textarea flex-1 comment-input" value="{{drafts[item.id] || ''}}" data-id="{{item.id}}" bindinput="onCommentInput" maxlength="500" placeholder="{{replyTo[item.id] ? '回复 ' + replyTo[item.id].name + '…' : '写点评…'}}" />
+        <button class="btn btn-sm" loading="{{commentBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitComment">发表</button>
       </view>
     </view>
   </view>
@@ -74,7 +83,7 @@
           <view class="field-label">封面 <text class="hint">选填</text></view>
           <view class="row gap">
             <image wx:if="{{coverPreview}}" src="{{coverPreview}}" mode="aspectFill" class="cover-preview"></image>
-            <view wx:else class="cover-preview placeholder">📖</view>
+            <view wx:else class="cover-preview placeholder"><ui-icon name="book" tone="gray" size="52" /></view>
             <view class="flex-1">
               <button class="btn btn-secondary btn-sm" bindtap="chooseCover">{{coverFile ? '更换封面' : '选择封面'}}</button>
               <view wx:if="{{coverFile}}" class="link small mt-sm" bindtap="clearCover">移除</view>

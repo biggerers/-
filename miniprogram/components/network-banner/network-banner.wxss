@@ -1,0 +1,1 @@
+.network-banner { position: sticky; top: 0; z-index: 40; background: #fff6e6; color: #9a5a0f; font-size: 24rpx; text-align: center; padding: 14rpx 20rpx; border-bottom: 1rpx solid #f3dfc2; }

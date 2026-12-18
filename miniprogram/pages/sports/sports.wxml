@@ -1,8 +1,9 @@
 <view class="page">
+  <network-banner />
   <view class="sport-hero">
     <view class="between">
       <view class="h1">体育成长</view>
-      <view class="hero-emoji">🏅</view>
+      <view class="hero-emoji"><ui-icon name="medal" tone="white" size="46" /></view>
     </view>
     <view class="hero-stats mt">
       <view class="hero-stat"><text class="hero-stat-num">{{projects.length}}</text><text class="hero-stat-lbl">项目</text></view>
@@ -10,8 +11,8 @@
     </view>
   </view>
 
-  <view wx:if="{{loading && !data}}" class="card empty">正在加载体育数据…</view>
-  <view wx:elif="{{error && !data}}" class="card empty">
+  <skeleton wx:if="{{loading && !data}}" rows="{{3}}" />
+  <view wx:elif="{{error && !data}}" class="card error-card">
     <view class="empty-title">暂时无法加载</view>
     <view class="small muted">{{error}}</view>
     <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
@@ -20,7 +21,7 @@
     <view class="row gap action-row">
       <button class="btn flex-1" bindtap="openRecord">＋ 添加成绩</button>
       <button class="btn btn-secondary" bindtap="openProject">＋ 个人项目</button>
-      <view class="icon-btn" bindtap="refresh" aria-label="刷新">↻</view>
+      <view class="icon-btn" bindtap="refresh" aria-label="刷新"><ui-icon name="refresh" tone="gray" size="34" /></view>
     </view>
 
     <view wx:if="{{!projects.length}}" class="card empty">
@@ -38,11 +39,11 @@
       </view>
 
       <view class="card">
-        <view class="row gap-sm"><text class="icon-tile sm warm">🥇</text><view class="h2">比赛奖牌</view></view>
+        <view class="row gap-sm"><view class="icon-tile sm warm"><ui-icon name="medal" tone="warm" size="34" /></view><view class="h2">比赛奖牌</view></view>
         <view class="medal-grid mt">
-          <view class="medal-chip gold"><view class="medal-emoji">🥇</view><view class="medal-num">{{medals.counts.first || 0}}</view><view class="small muted">第一名</view></view>
-          <view class="medal-chip silver"><view class="medal-emoji">🥈</view><view class="medal-num">{{medals.counts.second || 0}}</view><view class="small muted">第二名</view></view>
-          <view class="medal-chip bronze"><view class="medal-emoji">🥉</view><view class="medal-num">{{medals.counts.third || 0}}</view><view class="small muted">第三名</view></view>
+          <view class="medal-chip gold"><view class="medal-emoji"><ui-icon name="medal" tone="warm" size="48" /></view><view class="medal-num">{{medals.counts.first || 0}}</view><view class="small muted">第一名</view></view>
+          <view class="medal-chip silver"><view class="medal-emoji"><ui-icon name="medal" tone="gray" size="48" /></view><view class="medal-num">{{medals.counts.second || 0}}</view><view class="small muted">第二名</view></view>
+          <view class="medal-chip bronze"><view class="medal-emoji"><ui-icon name="medal" tone="warm" size="48" /></view><view class="medal-num">{{medals.counts.third || 0}}</view><view class="small muted">第三名</view></view>
         </view>
         <view wx:if="{{medals.items.length}}" class="mt">
           <view wx:for="{{medals.items}}" wx:key="competitionId" class="list-item">
@@ -92,10 +93,9 @@
                 <view class="badge badge-{{record.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{record.sourceText}}</view>
               </view>
               <view class="row gap-sm record-reactions">
-                <view wx:if="{{!record.isMine}}" class="react-btn {{record.likedByMe ? 'liked' : ''}}" data-id="{{record.id}}" catchtap="likeRecord"><text class="react-icon">👍</text><text>{{record.likeCount || 0}}</text></view>
-                <view wx:else class="react-stat">👍 {{record.likeCount || 0}}</view>
-                <view wx:if="{{!record.isMine}}" class="react-btn dislike {{record.dislikedByMe ? 'disliked' : ''}}" data-id="{{record.id}}" catchtap="dislikeRecord"><text class="react-icon">👎</text><text>{{record.dislikeCount || 0}}</text></view>
-                <view wx:else class="react-stat">👎 {{record.dislikeCount || 0}}</view>
+                <view wx:if="{{!record.isMine}}" class="react-btn {{record.likedByMe ? 'liked' : ''}}" data-id="{{record.id}}" catchtap="likeRecord"><ui-icon name="like" tone="red" size="26" /><text>{{record.likeCount || 0}}</text></view>
+                <view wx:else class="react-stat icon-inline"><ui-icon name="like" tone="red" size="26" /><text>{{record.likeCount || 0}}</text></view>
+                <view wx:if="{{!record.isMine}}" class="react-btn suggest" data-id="{{record.id}}" catchtap="suggestRecord"><ui-icon name="feedback" tone="gray" size="26" /><text>建议</text></view>
               </view>
             </view>
           </view>
@@ -127,7 +127,7 @@
               <view class="strong">{{item.projectName}}</view>
               <view class="row gap-sm">
                 <view class="strong record-value">{{item.valueText}}</view>
-                <view wx:if="{{item.editable}}" class="icon-btn sm" data-id="{{item.id}}" catchtap="openEditRecord" aria-label="编辑">✎</view>
+                <view wx:if="{{item.editable}}" class="icon-btn sm" data-id="{{item.id}}" catchtap="openEditRecord" aria-label="编辑"><ui-icon name="edit" tone="gray" size="30" /></view>
               </view>
             </view>
             <view class="row gap-sm wrap mt-sm">
@@ -136,10 +136,9 @@
               <view class="badge badge-{{item.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{item.sourceText}}</view>
             </view>
             <view class="row gap-sm record-reactions">
-              <view wx:if="{{!item.isMine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="likeRecord"><text class="react-icon">👍</text><text>{{item.likeCount || 0}}</text></view>
-              <view wx:else class="react-stat">👍 {{item.likeCount || 0}}</view>
-              <view wx:if="{{!item.isMine}}" class="react-btn dislike {{item.dislikedByMe ? 'disliked' : ''}}" data-id="{{item.id}}" catchtap="dislikeRecord"><text class="react-icon">👎</text><text>{{item.dislikeCount || 0}}</text></view>
-              <view wx:else class="react-stat">👎 {{item.dislikeCount || 0}}</view>
+              <view wx:if="{{!item.isMine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="likeRecord"><ui-icon name="like" tone="red" size="26" /><text>{{item.likeCount || 0}}</text></view>
+              <view wx:else class="react-stat icon-inline"><ui-icon name="like" tone="red" size="26" /><text>{{item.likeCount || 0}}</text></view>
+              <view wx:if="{{!item.isMine}}" class="react-btn suggest" data-id="{{item.id}}" catchtap="suggestRecord"><ui-icon name="feedback" tone="gray" size="26" /><text>建议</text></view>
             </view>
           </view>
           <view wx:if="{{historyCount > 3}}" class="text-center mt">

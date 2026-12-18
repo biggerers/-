@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "消息与互动",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "avatar": "/components/avatar/avatar"
+  }
+}
