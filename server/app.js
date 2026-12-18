@@ -15,6 +15,7 @@ import { defaultAvatarUrl } from './seed.js';
 import { createPracticePdf } from './pdf.js';
 import { parsePaperPdf } from './paperParser.js';
 import { sendSubscribeMessage } from './wechatSubscribe.js';
+import { MAX_WECHAT_BINDINGS, wechatBindingsOf } from './wechatBindings.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const asyncRoute = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -141,6 +142,23 @@ export async function createApp(options = {}) {
     });
     return token;
   };
+  const syncWechatFields = user => {
+    const bindings = Array.isArray(user.wechatBindings)
+      ? user.wechatBindings.filter(item => item && item.openid)
+      : wechatBindingsOf(user);
+    user.wechatBindings = bindings;
+    const latest = bindings[bindings.length - 1] || null;
+    user.wechatOpenId = latest ? latest.openid : null;
+    user.wechatUnionId = latest ? (latest.unionid || null) : null;
+    user.wechatBoundAt = latest ? (latest.boundAt || null) : null;
+  };
+  const newWechatBinding = (openid, unionid, boundAt) => ({
+    id: `wb_${crypto.randomBytes(6).toString('hex')}`,
+    openid,
+    unionid: unionid || null,
+    boundAt: boundAt || now()
+  });
+  const wechatBoundToOther = (openid, userId) => store.data.users.some(item => item.id !== userId && wechatBindingsOf(item).some(binding => binding.openid === openid));
   app.locals.store = store;
   app.locals.sessions = sessions;
   app.disable('x-powered-by');
@@ -186,7 +204,7 @@ export async function createApp(options = {}) {
 
   app.post('/api/auth/wechat/login', asyncRoute(async (req, res) => {
     const { openid, unionid } = await resolveWechatIdentity(req.body.code);
-    const boundUser = store.data.users.find(item => item.wechatOpenId === openid);
+    const boundUser = store.data.users.find(item => wechatBindingsOf(item).some(binding => binding.openid === openid));
     if (boundUser) {
       if (boundUser.status !== 'ACTIVE') fail(403, '账号不可用，请联系管理员', 'ACCOUNT_DISABLED');
       if (boundUser.role !== 'STUDENT') fail(403, '小程序仅面向学生使用，管理端请访问网页', 'STUDENT_ONLY');
@@ -215,15 +233,18 @@ export async function createApp(options = {}) {
       fail(401, '账号或密码不正确', 'INVALID_CREDENTIALS');
     }
     attempts.delete(key);
-    if (store.data.users.some(item => item.wechatOpenId === pending.openid && item.id !== user.id)) fail(409, '该微信已绑定其他账号', 'WECHAT_ALREADY_BOUND');
-    if (user.wechatOpenId && user.wechatOpenId !== pending.openid) fail(409, '该账号已绑定其他微信，请先处理原绑定', 'ACCOUNT_WECHAT_BOUND');
+    if (wechatBoundToOther(pending.openid, user.id)) fail(409, '该微信已绑定其他账号', 'WECHAT_ALREADY_BOUND');
+    const bindings = wechatBindingsOf(user);
+    if (bindings.length >= MAX_WECHAT_BINDINGS && !bindings.some(binding => binding.openid === pending.openid)) fail(409, '同一账号最多绑定 3 个微信，请先解绑后再绑定', 'WECHAT_BINDING_LIMIT');
+    const binding = newWechatBinding(pending.openid, pending.unionid, now());
     await store.transaction(data => {
       const target = data.users.find(item => item.id === user.id);
-      target.wechatOpenId = pending.openid;
-      target.wechatUnionId = pending.unionid || null;
-      target.wechatBoundAt = now();
+      const list = wechatBindingsOf(target);
+      if (!list.some(item => item.openid === pending.openid)) list.push(binding);
+      target.wechatBindings = list;
+      syncWechatFields(target);
       target.lastLoginAt = now();
-      addAudit(data, user.id, 'WECHAT_BOUND', 'USER', user.id, '小程序绑定微信');
+      addAudit(data, user.id, 'WECHAT_BOUND', 'USER', user.id, `小程序绑定微信（${target.wechatBindings.length}/${MAX_WECHAT_BINDINGS}）`);
     });
     wechatBindTickets.delete(ticket);
     const token = crypto.randomBytes(32).toString('hex');
@@ -233,27 +254,36 @@ export async function createApp(options = {}) {
   app.post('/api/me/wechat/bind', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '小程序仅面向学生使用，管理端请访问网页', 'STUDENT_ONLY');
     const { openid, unionid } = await resolveWechatIdentity(req.body.code);
-    if (req.user.wechatOpenId && req.user.wechatOpenId !== openid) fail(409, '当前账号已绑定其他微信，请先解绑', 'ACCOUNT_WECHAT_BOUND');
-    if (store.data.users.some(item => item.wechatOpenId === openid && item.id !== req.user.id)) fail(409, '该微信已绑定其他账号', 'WECHAT_ALREADY_BOUND');
-    await store.transaction(data => {
-      const user = data.users.find(item => item.id === req.user.id);
-      user.wechatOpenId = openid;
-      user.wechatUnionId = unionid || null;
-      user.wechatBoundAt = now();
-      addAudit(data, req.user.id, 'WECHAT_BOUND', 'USER', req.user.id, '绑定微信');
-    });
-    send(res, { user: publicUser(store.data.users.find(item => item.id === req.user.id)), message: '微信已绑定' });
+    if (wechatBoundToOther(openid, req.user.id)) fail(409, '该微信已绑定其他账号', 'WECHAT_ALREADY_BOUND');
+    const bindings = wechatBindingsOf(req.user);
+    const already = bindings.some(binding => binding.openid === openid);
+    if (!already && bindings.length >= MAX_WECHAT_BINDINGS) fail(409, '同一账号最多绑定 3 个微信，请先解绑后再绑定', 'WECHAT_BINDING_LIMIT');
+    if (!already) {
+      const binding = newWechatBinding(openid, unionid, now());
+      await store.transaction(data => {
+        const user = data.users.find(item => item.id === req.user.id);
+        const list = wechatBindingsOf(user);
+        if (!list.some(item => item.openid === openid)) list.push(binding);
+        user.wechatBindings = list;
+        syncWechatFields(user);
+        addAudit(data, req.user.id, 'WECHAT_BOUND', 'USER', req.user.id, `绑定微信（${user.wechatBindings.length}/${MAX_WECHAT_BINDINGS}）`);
+      });
+    }
+    send(res, { user: publicUser(store.data.users.find(item => item.id === req.user.id)), message: already ? '该微信已绑定当前账号' : '微信已绑定' });
   }));
   app.delete('/api/me/wechat', auth, asyncRoute(async (req, res) => {
-    if (!req.user.wechatOpenId) fail(400, '当前账号尚未绑定微信', 'WECHAT_NOT_BOUND');
+    const bindings = wechatBindingsOf(req.user);
+    if (!bindings.length) fail(400, '当前账号尚未绑定微信', 'WECHAT_NOT_BOUND');
+    const bindingId = text(req.query?.id ?? req.body?.id, 64);
+    if (bindingId && !bindings.some(binding => binding.id === bindingId)) fail(404, '未找到对应的微信绑定', 'WECHAT_BINDING_NOT_FOUND');
     await store.transaction(data => {
       const user = data.users.find(item => item.id === req.user.id);
-      user.wechatOpenId = null;
-      user.wechatUnionId = null;
-      user.wechatBoundAt = null;
-      addAudit(data, req.user.id, 'WECHAT_UNBOUND', 'USER', req.user.id, '解绑微信');
+      const list = wechatBindingsOf(user);
+      user.wechatBindings = bindingId ? list.filter(binding => binding.id !== bindingId) : [];
+      syncWechatFields(user);
+      addAudit(data, req.user.id, 'WECHAT_UNBOUND', 'USER', req.user.id, bindingId ? `解绑一个微信（剩余 ${user.wechatBindings.length}/${MAX_WECHAT_BINDINGS}）` : '解绑全部微信');
     });
-    send(res, { user: publicUser(store.data.users.find(item => item.id === req.user.id)), message: '微信已解绑' });
+    send(res, { user: publicUser(store.data.users.find(item => item.id === req.user.id)), message: bindingId ? '微信已解绑' : '已解绑全部微信' });
   }));
 
   app.get('/api/auth/me', auth, (req, res) => send(res, { user: publicUser(req.user) }));

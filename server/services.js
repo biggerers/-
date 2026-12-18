@@ -1,9 +1,17 @@
 import { calculateProgress, totalProgress, weeklyShrink, comparisonMode, scoreRate, gapBurnDownPlan, round1 } from './domain.js';
+import { MAX_WECHAT_BINDINGS, wechatBindingsOf } from './wechatBindings.js';
 
 export function publicUser(user) {
   if (!user) return null;
-  const { passwordHash, avatarFileName, wechatOpenId, wechatUnionId, ...safe } = user;
-  return { ...safe, wechatBound: Boolean(wechatOpenId) };
+  const { passwordHash, avatarFileName, wechatOpenId, wechatUnionId, wechatBindings, ...safe } = user;
+  const bindings = wechatBindingsOf(user).map(binding => ({ id: binding.id, boundAt: binding.boundAt || null }));
+  return {
+    ...safe,
+    wechatBound: bindings.length > 0,
+    wechatBindingCount: bindings.length,
+    wechatBindingLimit: MAX_WECHAT_BINDINGS,
+    wechatBindings: bindings
+  };
 }
 
 export function weekStartTime(date = new Date()) {

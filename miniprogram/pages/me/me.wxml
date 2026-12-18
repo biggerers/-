@@ -13,7 +13,7 @@
       <view class="small profile-account">@{{user.account}}</view>
       <view class="row gap-sm wrap profile-badges">
         <view class="badge badge-soft">{{group.name}}</view>
-        <view class="badge badge-{{user.wechatBound ? 'success' : 'muted'}}">{{user.wechatBound ? '已绑定微信' : '未绑定微信'}}</view>
+        <view class="badge badge-{{user.wechatBound ? 'success' : 'muted'}}">{{user.wechatBound ? '已绑定 ' + (user.wechatBindingCount || 1) + ' 个微信' : '未绑定微信'}}</view>
       </view>
     </view>
 

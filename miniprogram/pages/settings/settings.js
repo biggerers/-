@@ -1,4 +1,5 @@
 const { request, uploadFile, chooseWechatCode, getToken, config } = require('../../utils/request.js');
+const fmt = require('../../utils/format.js');
 
 Page({
   data: {
@@ -11,13 +12,30 @@ Page({
     savingPassword: false,
     avatarSaving: false,
     wechatBusy: false,
+    unbindingId: '',
+    wechatBindings: [],
+    wechatBindingLimit: 3,
     wechatMock: config.wechatMock
+  },
+  applyUser(user) {
+    const bindings = (user && Array.isArray(user.wechatBindings) ? user.wechatBindings : []).map((item, index) => ({
+      id: item.id,
+      label: `微信 ${index + 1}`,
+      boundAtText: item.boundAt ? `绑定于 ${fmt.date(item.boundAt, true)}` : '已绑定，可一键登录'
+    }));
+    this.setData({
+      user,
+      wechatBindings: bindings,
+      wechatBindingLimit: (user && user.wechatBindingLimit) || 3
+    });
+    getApp().globalData.user = user;
   },
   async onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
     try {
       const app = await getApp().ensureBootstrap(true);
-      this.setData({ user: app.user, group: app.group, showAbsolute: app.user.showAbsoluteScores !== false });
+      this.applyUser(app.user);
+      this.setData({ group: app.group, showAbsolute: app.user.showAbsoluteScores !== false });
     } catch (error) {
       if (error.status !== 401) wx.showToast({ title: error.message, icon: 'none' });
     }
@@ -89,30 +107,34 @@ Page({
   },
   async bindWechat() {
     if (this.data.wechatBusy) return;
+    if (this.data.wechatBindings.length >= this.data.wechatBindingLimit) {
+      wx.showToast({ title: `最多绑定 ${this.data.wechatBindingLimit} 个微信`, icon: 'none' });
+      return;
+    }
     this.setData({ wechatBusy: true });
     try {
       const code = await chooseWechatCode();
       const result = await request('/api/me/wechat/bind', { method: 'POST', data: { code } });
-      getApp().globalData.user = result.user;
-      this.setData({ user: result.user });
+      this.applyUser(result.user);
       wx.showToast({ title: result.message || '微信已绑定', icon: 'success' });
     } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
     finally { this.setData({ wechatBusy: false }); }
   },
-  unbindWechat() {
+  unbindWechat(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id || this.data.unbindingId) return;
     wx.showModal({
       title: '解绑微信',
       content: '解绑后将无法使用该微信一键登录，确定继续吗？',
       success: async res => {
         if (!res.confirm) return;
-        this.setData({ wechatBusy: true });
+        this.setData({ unbindingId: id });
         try {
-          const result = await request('/api/me/wechat', { method: 'DELETE' });
-          getApp().globalData.user = result.user;
-          this.setData({ user: result.user });
+          const result = await request(`/api/me/wechat?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+          this.applyUser(result.user);
           wx.showToast({ title: result.message || '微信已解绑', icon: 'success' });
         } catch (error) { wx.showToast({ title: error.message, icon: 'none' }); }
-        finally { this.setData({ wechatBusy: false }); }
+        finally { this.setData({ unbindingId: '' }); }
       }
     });
   },

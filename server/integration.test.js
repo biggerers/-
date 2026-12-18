@@ -914,7 +914,7 @@ test('线上旧库迁移补齐历史与道法题库且不重复', async t => {
   assert.equal(countQuestions(), 12);
 });
 
-test('小程序微信登录与账号绑定：自动登录、绑定校验与解绑', { timeout: 30000 }, async t => {
+test('小程序微信登录与账号绑定：同一账号最多绑定 3 个微信并支持逐个解绑', { timeout: 30000 }, async t => {
   const { base } = await startServer(t);
   const first = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-a' } });
   assert.equal(first.status, 200, JSON.stringify(first.body));
@@ -929,6 +929,10 @@ test('小程序微信登录与账号绑定：自动登录、绑定校验与解�
   assert.equal(bound.status, 200, JSON.stringify(bound.body));
   assert.equal(bound.body.data.token.length, 64);
   assert.equal(bound.body.data.user.wechatBound, true);
+  assert.equal(bound.body.data.user.wechatBindingCount, 1);
+  assert.equal(bound.body.data.user.wechatBindingLimit, 3);
+  assert.equal(bound.body.data.user.wechatBindings.length, 1);
+  assert.equal(bound.body.data.user.wechatBindings[0].openid, undefined);
   assert.equal(bound.body.data.user.wechatOpenId, undefined);
 
   const reused = await request(base, '/api/auth/wechat/bind', { method: 'POST', body: { ticket: first.body.data.bindTicket, account: 'wangsy', password: '1' } });
@@ -939,23 +943,94 @@ test('小程序微信登录与账号绑定：自动登录、绑定校验与解�
   assert.equal(auto.body.data.bound, true);
   const token = auto.body.data.token;
 
-  const otherCode = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-b' } });
-  assert.equal(otherCode.body.data.bound, false);
-  const conflict = await request(base, '/api/auth/wechat/bind', { method: 'POST', body: { ticket: otherCode.body.data.bindTicket, account: 'wangsy', password: '1' } });
-  assert.equal(conflict.status, 409);
+  const second = await request(base, '/api/me/wechat/bind', { method: 'POST', token, body: { code: 'dev:student-b' } });
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+  assert.equal(second.body.data.user.wechatBindingCount, 2);
+  assert.equal(second.body.data.user.wechatBound, true);
 
-  const unbind = await request(base, '/api/me/wechat', { method: 'DELETE', token });
-  assert.equal(unbind.status, 200, JSON.stringify(unbind.body));
-  assert.equal(unbind.body.data.user.wechatBound, false);
-  assert.equal(unbind.body.data.user.wechatOpenId, undefined);
+  const third = await request(base, '/api/me/wechat/bind', { method: 'POST', token, body: { code: 'dev:student-c' } });
+  assert.equal(third.status, 200, JSON.stringify(third.body));
+  assert.equal(third.body.data.user.wechatBindingCount, 3);
+
+  const fourth = await request(base, '/api/me/wechat/bind', { method: 'POST', token, body: { code: 'dev:student-d' } });
+  assert.equal(fourth.status, 409);
+  assert.equal(fourth.body.error.code, 'WECHAT_BINDING_LIMIT');
+
+  const peerToken = await login(base, 'zhangxy', '1');
+  const peerBind = await request(base, '/api/me/wechat/bind', { method: 'POST', token: peerToken, body: { code: 'dev:student-x' } });
+  assert.equal(peerBind.status, 200, JSON.stringify(peerBind.body));
+  const conflict = await request(base, '/api/me/wechat/bind', { method: 'POST', token, body: { code: 'dev:student-x' } });
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.error.code, 'WECHAT_ALREADY_BOUND');
+
+  const repeat = await request(base, '/api/me/wechat/bind', { method: 'POST', token, body: { code: 'dev:student-a' } });
+  assert.equal(repeat.status, 200, JSON.stringify(repeat.body));
+  assert.equal(repeat.body.data.user.wechatBindingCount, 3);
+
+  for (const code of ['dev:student-a', 'dev:student-b', 'dev:student-c']) {
+    const signIn = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code } });
+    assert.equal(signIn.status, 200, JSON.stringify(signIn.body));
+    assert.equal(signIn.body.data.bound, true);
+    assert.equal(signIn.body.data.user.id, 'user_wang');
+  }
+
+  const bindings = repeat.body.data.user.wechatBindings;
+  const unbindOne = await request(base, `/api/me/wechat?id=${encodeURIComponent(bindings[0].id)}`, { method: 'DELETE', token });
+  assert.equal(unbindOne.status, 200, JSON.stringify(unbindOne.body));
+  assert.equal(unbindOne.body.data.user.wechatBound, true);
+  assert.equal(unbindOne.body.data.user.wechatBindingCount, 2);
+  assert.equal(unbindOne.body.data.user.wechatBindings.length, 2);
+
+  const removedLogin = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-a' } });
+  assert.equal(removedLogin.status, 200);
+  assert.equal(removedLogin.body.data.bound, false);
+  assert.ok(removedLogin.body.data.bindTicket);
+  const stillLogin = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-b' } });
+  assert.equal(stillLogin.status, 200, JSON.stringify(stillLogin.body));
+  assert.equal(stillLogin.body.data.bound, true);
+
+  const missing = await request(base, '/api/me/wechat?id=wb_missing', { method: 'DELETE', token });
+  assert.equal(missing.status, 404);
+
+  const unbindAll = await request(base, '/api/me/wechat', { method: 'DELETE', token });
+  assert.equal(unbindAll.status, 200, JSON.stringify(unbindAll.body));
+  assert.equal(unbindAll.body.data.user.wechatBound, false);
+  assert.equal(unbindAll.body.data.user.wechatBindingCount, 0);
+  assert.equal(unbindAll.body.data.user.wechatBindings.length, 0);
+  assert.equal(unbindAll.body.data.user.wechatOpenId, undefined);
 
   const rebind = await request(base, '/api/me/wechat/bind', { method: 'POST', token, body: { code: 'dev:student-b' } });
   assert.equal(rebind.status, 200, JSON.stringify(rebind.body));
   assert.equal(rebind.body.data.user.wechatBound, true);
+  assert.equal(rebind.body.data.user.wechatBindingCount, 1);
 
   const loginAgain = await request(base, '/api/auth/wechat/login', { method: 'POST', body: { code: 'dev:student-b' } });
   assert.equal(loginAgain.status, 200, JSON.stringify(loginAgain.body));
   assert.equal(loginAgain.body.data.bound, true);
+});
+
+test('旧库单个微信绑定迁移为多绑定数组且不重复', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'tongchuang-wechat-migrate-'));
+  t.after(async () => { await fs.rm(directory, { recursive: true, force: true }); });
+  const legacy = createSeedData();
+  const target = legacy.users.find(item => item.id === 'user_wang');
+  target.wechatOpenId = 'wx_legacy_openid';
+  target.wechatUnionId = 'uni_legacy';
+  target.wechatBoundAt = '2026-12-01T08:00:00.000Z';
+  await fs.writeFile(path.join(directory, 'db.json'), JSON.stringify(legacy), 'utf8');
+
+  const store = await new Store(directory).init();
+  const migrated = store.data.users.find(item => item.id === 'user_wang');
+  assert.equal(migrated.wechatBindings.length, 1);
+  assert.equal(migrated.wechatBindings[0].openid, 'wx_legacy_openid');
+  assert.equal(migrated.wechatBindings[0].unionid, 'uni_legacy');
+  assert.equal(migrated.wechatBindings[0].boundAt, '2026-12-01T08:00:00.000Z');
+  assert.ok(migrated.wechatBindings[0].id);
+  assert.equal(migrated.wechatOpenId, 'wx_legacy_openid');
+  assert.equal(store.data.migrations.wechatMultiBindings, '2026-12-18');
+
+  const reopened = await new Store(directory).init();
+  assert.equal(reopened.data.users.find(item => item.id === 'user_wang').wechatBindings.length, 1);
 });
 
 test('任务二次编辑：学生可编辑本人个人任务，越权与管理员权限保持', async t => {

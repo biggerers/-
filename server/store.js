@@ -75,6 +75,22 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), notificationsCollections: '2026-12-18' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.wechatMultiBindings) {
+      (this.data.users || []).forEach(user => {
+        const existing = Array.isArray(user.wechatBindings) ? user.wechatBindings.filter(item => item && item.openid) : [];
+        if (!existing.length && user.wechatOpenId) {
+          user.wechatBindings = [{ id: uid('wb'), openid: user.wechatOpenId, unionid: user.wechatUnionId || null, boundAt: user.wechatBoundAt || now() }];
+        } else {
+          user.wechatBindings = existing.map(item => ({ id: item.id || uid('wb'), openid: item.openid, unionid: item.unionid || null, boundAt: item.boundAt || user.wechatBoundAt || now() }));
+        }
+        const latest = user.wechatBindings[user.wechatBindings.length - 1] || null;
+        user.wechatOpenId = latest ? latest.openid : null;
+        user.wechatUnionId = latest ? (latest.unionid || null) : null;
+        user.wechatBoundAt = latest ? (latest.boundAt || null) : null;
+      });
+      this.data.migrations = { ...(this.data.migrations || {}), wechatMultiBindings: '2026-12-18' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.projectsCollections) {
       this.data.projects ||= [];
       this.data.projectUpdates ||= [];

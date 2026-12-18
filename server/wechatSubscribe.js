@@ -1,4 +1,6 @@
 // 微信订阅消息发送封装。未配置模板 ID 或用户未授权时安全跳过，不影响主流程。
+import { wechatBindingsOf } from './wechatBindings.js';
+
 let tokenCache = { value: '', expiresAt: 0 };
 
 const appId = () => process.env.WECHAT_MINI_APPID || process.env.WECHAT_APPID || '';
@@ -35,31 +37,40 @@ const clip = (value, max) => {
 export async function sendSubscribeMessage(store, user, kind, payload = {}) {
   try {
     const templateId = templateIdOf(kind);
-    if (!templateId || !user?.wechatOpenId) return false;
+    const openids = wechatBindingsOf(user).map(binding => binding.openid).filter(Boolean);
+    if (!templateId || !openids.length) return false;
     const quota = Number(user.subscribeQuota?.[kind] || 0);
     if (quota <= 0) return false;
     const token = await accessToken();
     if (!token) return false;
     const time = new Date(Date.now() + 8 * 3600000).toISOString().replace('T', ' ').slice(0, 16);
-    const response = await fetch(`https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${encodeURIComponent(token)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        touser: user.wechatOpenId,
-        template_id: templateId,
-        page: payload.page || 'pages/dashboard/dashboard',
-        miniprogram_state: process.env.WECHAT_SUBSCRIBE_STATE || 'formal',
-        lang: 'zh_CN',
-        data: {
-          thing1: { value: clip(payload.title || '同窗进阶', 20) },
-          thing2: { value: clip(payload.content || '你有新的成长提醒', 20) },
-          time3: { value: time }
-        }
-      })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (result.errcode) return false;
+    let sent = false;
+    for (const openid of [...openids].reverse()) {
+      try {
+        const response = await fetch(`https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${encodeURIComponent(token)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({
+            touser: openid,
+            template_id: templateId,
+            page: payload.page || 'pages/dashboard/dashboard',
+            miniprogram_state: process.env.WECHAT_SUBSCRIBE_STATE || 'formal',
+            lang: 'zh_CN',
+            data: {
+              thing1: { value: clip(payload.title || '同窗进阶', 20) },
+              thing2: { value: clip(payload.content || '你有新的成长提醒', 20) },
+              time3: { value: time }
+            }
+          })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!result.errcode) { sent = true; break; }
+      } catch {
+        // 当前微信发送失败时继续尝试其他已绑定微信
+      }
+    }
+    if (!sent) return false;
     await store.transaction(data => {
       const target = data.users.find(item => item.id === user.id);
       if (!target) return;

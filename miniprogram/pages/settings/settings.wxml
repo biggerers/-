@@ -13,14 +13,23 @@
       </view>
     </view>
 
-    <view class="card setting-row">
-      <view class="icon-tile sm teal"><ui-icon name="comment" tone="teal" size="34" /></view>
-      <view class="flex-1">
-        <view class="strong">微信</view>
-        <view class="small muted">{{user.wechatBound ? '已绑定，可一键登录' : '未绑定'}}</view>
+    <view class="card">
+      <view class="row gap-sm">
+        <view class="icon-tile sm teal"><ui-icon name="comment" tone="teal" size="34" /></view>
+        <view class="flex-1">
+          <view class="h3">微信绑定</view>
+          <view class="small muted">已绑定 {{wechatBindings.length}}/{{wechatBindingLimit}} 个微信，可用于一键登录</view>
+        </view>
       </view>
-      <button wx:if="{{!user.wechatBound}}" class="btn btn-soft btn-sm" loading="{{wechatBusy}}" bindtap="bindWechat">绑定</button>
-      <button wx:if="{{user.wechatBound}}" class="btn btn-ghost btn-sm" loading="{{wechatBusy}}" bindtap="unbindWechat">解绑</button>
+      <view wx:if="{{!wechatBindings.length}}" class="small muted mt">尚未绑定微信</view>
+      <view wx:for="{{wechatBindings}}" wx:key="id" class="row between mt">
+        <view class="flex-1">
+          <view class="strong">{{item.label}}</view>
+          <view class="small muted">{{item.boundAtText}}</view>
+        </view>
+        <button class="btn btn-ghost btn-sm" loading="{{unbindingId === item.id}}" disabled="{{unbindingId !== ''}}" data-id="{{item.id}}" bindtap="unbindWechat">解绑</button>
+      </view>
+      <button wx:if="{{wechatBindings.length < wechatBindingLimit}}" class="btn btn-soft btn-sm mt" loading="{{wechatBusy}}" bindtap="bindWechat"><ui-icon name="plus" tone="teal" size="24" /><text>绑定微信</text></button>
     </view>
 
     <view class="card setting-row">
