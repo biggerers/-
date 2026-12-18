@@ -57,7 +57,7 @@ Page({
   },
   refresh() { this.setData({ loading: true, error: '' }); this.load(); },
   onShareAppMessage() {
-    return { title: '同窗进阶 · 好书共读', path: '/pages/reading/reading', imageUrl: '/assets/share-cover.png' };
+    return { title: '同窗进阶', path: '/pages/reading/reading', imageUrl: '/assets/share-cover.png' };
   },
   async load() {
     this.setData({ error: '' });
@@ -81,7 +81,7 @@ Page({
     const books = (rawBooks || []).map(book => ({
       ...book,
       mine: Boolean(book.owner && book.owner.id === me.id),
-      sourceLabel: book.source === 'ADMIN' ? '管理员推荐' : '学生分享',
+      sourceLabel: book.source === 'ADMIN' ? '管理员推荐' : '学生记录',
       sourceTone: book.source === 'ADMIN' ? 'success' : 'blue',
       dateText: fmt.date(book.createdAt),
       coverSrc: coverMap[book.id] || '',
@@ -93,8 +93,8 @@ Page({
     const partnerBooks = studentBooks.filter(book => !book.mine);
     const adminBooks = books.filter(book => book.source === 'ADMIN');
     const tabs = [
-      { key: 'mine', label: '我分享的书', count: myBooks.length },
-      { key: 'partners', label: '伙伴分享', count: partnerBooks.length },
+      { key: 'mine', label: '我记录的书', count: myBooks.length },
+      { key: 'partners', label: '伙伴记录', count: partnerBooks.length },
       { key: 'admin', label: '管理员推荐', count: adminBooks.length }
     ];
     let tab = this.data.tab;
@@ -244,7 +244,7 @@ Page({
         } else {
           await request('/api/books', { method: 'POST', data: form });
         }
-        wx.showToast({ title: `《${form.title}》已分享`, icon: 'success' });
+        wx.showToast({ title: `《${form.title}》已记录`, icon: 'success' });
       } else {
         const payload = { ...form, removeCover: removeCover ? 'true' : undefined };
         await request(`/api/books/${editingBookId}`, { method: 'PUT', data: payload });
@@ -261,7 +261,7 @@ Page({
     const book = this.data.books.find(item => item.id === id);
     if (!book) return;
     wx.showModal({
-      title: '删除分享',
+      title: '删除记录',
       content: `确定删除《${book.title}》吗？相关点赞和点评也会一起移除。`,
       success: async res => {
         if (!res.confirm) return;

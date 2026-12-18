@@ -6,7 +6,7 @@
     <view class="help-item"><view class="strong">登录与绑定</view><view class="small muted mt-sm">首次使用可微信一键登录并绑定学号账号；如微信未绑定，可按提示输入学号账号和密码完成绑定。</view></view>
     <view class="help-item"><view class="strong">学习总览</view><view class="small muted mt-sm">查看目标达成率、本周任务、学科进度和趋势。下拉页面可刷新最新数据。</view></view>
     <view class="help-item"><view class="strong">任务与互动</view><view class="small muted mt-sm">在任务页更新完成进度、发布个人任务，给同伴送出鼓励或私下提建议。</view></view>
-    <view class="help-item"><view class="strong">成绩、体育、阅读与项目</view><view class="small muted mt-sm">成绩提交后即时生效；体育记录支持刷新个人最佳；阅读可分享好书并回复点评；项目可记录过程与评论。</view></view>
+    <view class="help-item"><view class="strong">成绩、体育、阅读与项目</view><view class="small muted mt-sm">成绩提交后即时生效；体育记录支持刷新个人最佳；阅读可记录好书并回复点评；项目可记录过程与评论。</view></view>
   </view>
 
   <view class="card help-card">

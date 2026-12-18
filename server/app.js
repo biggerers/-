@@ -1736,7 +1736,7 @@ export async function createApp(options = {}) {
   app.put('/api/books/:id', auth, bookUpload.single('cover'), asyncRoute(async (req, res) => {
     const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
-    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能编辑自己分享的书', 'FORBIDDEN');
+    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能编辑自己记录的书', 'FORBIDDEN');
     const title = req.body.title !== undefined ? text(req.body.title, 80) : existing.title;
     const author = req.body.author !== undefined ? text(req.body.author, 60) : existing.author;
     const category = req.body.category !== undefined ? (text(req.body.category, 30) || '其他') : existing.category;
@@ -1750,7 +1750,7 @@ export async function createApp(options = {}) {
     await store.transaction(data => {
       const book = data.books.find(item => item.id === existing.id);
       Object.assign(book, { title, author, category, recommendation, coverFileName, updatedBy: req.user.id, updatedAt: now() });
-      addAudit(data, req.user.id, 'BOOK_UPDATED', 'BOOK', book.id, '编辑书籍分享', { coverFileName: previousCover }, { coverFileName });
+      addAudit(data, req.user.id, 'BOOK_UPDATED', 'BOOK', book.id, '编辑书籍记录', { coverFileName: previousCover }, { coverFileName });
     });
     if (previousCover && previousCover !== coverFileName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(previousCover))).catch(() => {});
     send(res, bookSummary(store.data.books.find(book => book.id === existing.id), req.user.id));
@@ -1758,7 +1758,7 @@ export async function createApp(options = {}) {
   app.post('/api/books/:id/cover', auth, bookUpload.single('cover'), asyncRoute(async (req, res) => {
     const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
-    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能编辑自己分享的书', 'FORBIDDEN');
+    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能编辑自己记录的书', 'FORBIDDEN');
     if (!req.file) fail(400, '请选择封面图片', 'MISSING_FILE');
     const previousCover = existing.coverFileName || null;
     const coverFileName = `${existing.id}_${crypto.randomUUID()}${bookCoverExtension(req.file)}`;
@@ -1776,12 +1776,12 @@ export async function createApp(options = {}) {
   app.delete('/api/books/:id', auth, asyncRoute(async (req, res) => {
     const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
-    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能删除自己分享的书', 'FORBIDDEN');
+    if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能删除自己记录的书', 'FORBIDDEN');
     await store.transaction(data => {
       data.books = (data.books || []).filter(item => item.id !== existing.id);
       data.bookLikes = (data.bookLikes || []).filter(item => item.bookId !== existing.id);
       data.bookComments = (data.bookComments || []).filter(item => item.bookId !== existing.id);
-      addAudit(data, req.user.id, 'BOOK_DELETED', 'BOOK', existing.id, '删除书籍分享', { title: existing.title }, null);
+      addAudit(data, req.user.id, 'BOOK_DELETED', 'BOOK', existing.id, '删除书籍记录', { title: existing.title }, null);
     });
     if (existing.coverFileName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(existing.coverFileName))).catch(() => {});
     send(res, { id: existing.id, deleted: true });

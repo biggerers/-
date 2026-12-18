@@ -2,7 +2,7 @@
   <network-banner />
   <view class="page-head">
     <view class="h1">阅读</view>
-    <button class="btn btn-sm" bindtap="openCreate"><ui-icon name="plus" tone="white" size="26" /><text>分享</text></button>
+    <button class="btn btn-sm" bindtap="openCreate"><ui-icon name="plus" tone="white" size="26" /><text>记录</text></button>
   </view>
 
   <view class="tabs">
@@ -17,8 +17,8 @@
   </view>
   <view wx:elif="{{!visibleBooks.length}}" class="card empty">
     <view class="empty-icon"><ui-icon name="book" tone="gray" size="64" /></view>
-    <view class="empty-title">{{tab === 'mine' ? '还没有分享过书' : '这里暂时没有书'}}</view>
-    <button wx:if="{{tab === 'mine'}}" class="btn btn-soft btn-sm empty-action" bindtap="openCreate"><ui-icon name="plus" tone="teal" size="24" /><text>分享第一本书</text></button>
+    <view class="empty-title">{{tab === 'mine' ? '还没有记录过书' : '这里暂时没有书'}}</view>
+    <button wx:if="{{tab === 'mine'}}" class="btn btn-soft btn-sm empty-action" bindtap="openCreate"><ui-icon name="plus" tone="teal" size="24" /><text>记录第一本书</text></button>
   </view>
   <view wx:for="{{visibleBooks}}" wx:key="id" class="card book-card">
     <view class="row gap book-head">
@@ -32,7 +32,7 @@
         <view class="small muted mt-sm">{{item.author}} · {{item.category}}</view>
         <view wx:if="{{item.owner}}" class="row gap-sm mt-sm">
           <avatar user="{{item.owner}}" size="sm" />
-          <view class="small muted">{{item.owner.displayName}} 分享</view>
+          <view class="small muted">{{item.owner.displayName}} 记录</view>
         </view>
       </view>
     </view>
@@ -75,7 +75,7 @@
   <view wx:if="{{editor}}" class="overlay" bindtap="closeEditor">
     <view class="modal" catchtap="noop">
       <view class="modal-head">
-        <view class="h2">{{editorMode === 'edit' ? '编辑分享' : '分享好书'}}</view>
+        <view class="h2">{{editorMode === 'edit' ? '编辑记录' : '记录好书'}}</view>
         <view class="modal-close" bindtap="closeEditor">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">

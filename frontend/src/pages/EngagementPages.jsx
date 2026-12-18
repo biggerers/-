@@ -86,7 +86,7 @@ export function ReadingPage({ bootstrap, notify }) {
       if (removeCover) body.append('removeCover', 'true');
       const result = await api(editor.mode === 'edit' ? `/api/books/${editor.book.id}` : '/api/books', { method: editor.mode === 'edit' ? 'PUT' : 'POST', body });
       closeEditor();
-      notify(editor.mode === 'edit' ? `《${result.title}》已更新` : `《${result.title}》已分享`);
+      notify(editor.mode === 'edit' ? `《${result.title}》已更新` : `《${result.title}》已记录`);
       await load();
     } catch (err) { notify(err.message, 'error'); }
     finally { setSaving(false); }
@@ -125,9 +125,9 @@ export function ReadingPage({ bootstrap, notify }) {
       <div className="book-head">
         <BookCover coverUrl={book.coverUrl} title={book.title} />
         <div className="book-head-main">
-          <div className="book-title-row"><h3>{book.title}</h3><Badge tone={book.source === 'ADMIN' ? 'success' : 'blue'}>{book.source === 'ADMIN' ? '管理员推荐' : '学生分享'}</Badge></div>
+          <div className="book-title-row"><h3>{book.title}</h3><Badge tone={book.source === 'ADMIN' ? 'success' : 'blue'}>{book.source === 'ADMIN' ? '管理员推荐' : '学生记录'}</Badge></div>
           <p>{book.author} · {book.category}</p>
-          {book.owner ? <div className="book-owner"><Avatar user={book.owner} size="sm" /><span>{book.owner.displayName} 读后分享</span></div> : <div className="book-owner"><Sparkles size={13} /><span>管理员精选</span></div>}
+          {book.owner ? <div className="book-owner"><Avatar user={book.owner} size="sm" /><span>{book.owner.displayName} 读后记录</span></div> : <div className="book-owner"><Sparkles size={13} /><span>管理员精选</span></div>}
         </div>
         {canManage && <div className="book-card-tools"><IconButton icon={Pencil} label={`编辑《${book.title}》`} onClick={() => openEdit(book)} /><IconButton icon={Trash2} label={`删除《${book.title}》`} onClick={() => removeBook(book)} /></div>}
       </div>
@@ -140,7 +140,7 @@ export function ReadingPage({ bootstrap, notify }) {
       {showComments && <div className="book-comments">
         {book.comments.length ? book.comments.map(item => <div className="book-comment" key={item.id}><Avatar user={item.user} size="sm" /><div><b>{item.user?.displayName || '同窗'}</b><small>{date(item.createdAt, true)}</small><p>{item.content}</p></div></div>) : <p className="book-comment-empty">还没有点评，来做第一个留言的伙伴。</p>}
         {!mine && <div className="book-comment-form"><textarea rows="2" value={drafts[book.id] || ''} onChange={event => setDrafts(current => ({ ...current, [book.id]: event.target.value }))} placeholder="写下你的想法或读后问题…" /><Button size="sm" icon={Send} onClick={() => comment(book)}>发表点评</Button></div>}
-        {mine && <div className="book-comment-tip">这是你分享的书，伙伴们可以在这里点赞和点评。</div>}
+        {mine && <div className="book-comment-tip">这是你记录的书，伙伴们可以在这里点赞和点评。</div>}
       </div>}
     </article>;
   };
@@ -150,29 +150,29 @@ export function ReadingPage({ bootstrap, notify }) {
   const studentBooks = books.filter(book => book.source === 'STUDENT');
   const partnerBooks = studentBooks.filter(book => book.owner?.id !== me.id);
   const tabs = me.role === 'ADMIN'
-    ? [{ key: 'admin', label: '管理员推荐', count: adminBooks.length }, { key: 'students', label: '学生分享', count: studentBooks.length }]
-    : [{ key: 'mine', label: '我分享的书', count: myBooks.length }, { key: 'partners', label: '伙伴分享', count: partnerBooks.length }, { key: 'admin', label: '管理员推荐', count: adminBooks.length }];
+    ? [{ key: 'admin', label: '管理员推荐', count: adminBooks.length }, { key: 'students', label: '学生记录', count: studentBooks.length }]
+    : [{ key: 'mine', label: '我记录的书', count: myBooks.length }, { key: 'partners', label: '伙伴记录', count: partnerBooks.length }, { key: 'admin', label: '管理员推荐', count: adminBooks.length }];
   const visibleBooks = tab === 'mine' ? myBooks : tab === 'partners' ? partnerBooks : tab === 'admin' ? adminBooks : studentBooks;
   const activeTab = tabs.find(item => item.key === tab) || tabs[0];
-  const sectionDescription = { mine: '你分享过的每一本书都在这里，可随时编辑或删除。', partners: '伙伴读后分享的真实推荐。', admin: '由管理员置顶的阅读建议。', students: '同学们读完后的真实推荐。' }[tab];
+  const sectionDescription = { mine: '你记录过的每一本书都在这里，可随时编辑或删除。', partners: '伙伴读后记录的真实推荐。', admin: '由管理员置顶的阅读建议。', students: '同学们读完后的真实推荐。' }[tab];
 
   return <div className="page-enter reading-page">
-    <div className="page-title-row"><div><h1>阅读 · 好书共读</h1><p>{me.role === 'ADMIN' ? '发布推荐新书，也看看同学们读完后的真实反馈。' : '先管理自己的分享，也去支持伙伴的书单。'}</p></div><Button icon={Plus} onClick={openCreate}>{me.role === 'ADMIN' ? '发布推荐' : '我要分享'}</Button></div>
+    <div className="page-title-row"><div><h1>阅读</h1><p>{me.role === 'ADMIN' ? '发布推荐新书，也看看同学们读完后的真实反馈。' : '先管理自己的记录，也去支持伙伴的书单。'}</p></div><Button icon={Plus} onClick={openCreate}>{me.role === 'ADMIN' ? '发布推荐' : '我要记录'}</Button></div>
     <div className="reading-toolbar card">
       <div className="segmented">{tabs.map(item => <button key={item.key} className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)}>{item.label} <b>{item.count}</b></button>)}</div>
       <Button variant="ghost" size="sm" icon={RefreshCw} onClick={load} loading={loading}>刷新书单</Button>
     </div>
     {loading ? <PageLoading label="正在加载小组书单…" /> : <section className="reading-section">
       <SectionHeader title={activeTab.label} description={sectionDescription} />
-      <div className="book-grid">{visibleBooks.length ? visibleBooks.map(bookCard) : <EmptyState icon={BookOpen} title={tab === 'mine' ? '还没有分享过书' : '这里暂时没有书'} description={tab === 'mine' ? '点击右上角“我要分享”，写下你的第一份推荐。' : '其他伙伴分享后会显示在这里。'} action={tab === 'mine' ? <Button icon={Plus} onClick={openCreate}>我要分享</Button> : null} />}</div>
+      <div className="book-grid">{visibleBooks.length ? visibleBooks.map(bookCard) : <EmptyState icon={BookOpen} title={tab === 'mine' ? '还没有记录过书' : '这里暂时没有书'} description={tab === 'mine' ? '点击右上角“我要记录”，写下你的第一份推荐。' : '其他伙伴记录后会显示在这里。'} action={tab === 'mine' ? <Button icon={Plus} onClick={openCreate}>我要记录</Button> : null} />}</div>
     </section>}
 
     {editor && <Modal
-      title={editor.mode === 'edit' ? `编辑分享 · ${editor.book.title}` : me.role === 'ADMIN' ? '发布推荐新书' : '我要分享'}
+      title={editor.mode === 'edit' ? `编辑记录 · ${editor.book.title}` : me.role === 'ADMIN' ? '发布推荐新书' : '我要记录'}
       description={editor.mode === 'edit' ? '修改后会同步更新书单；封面可以不改，也可以重新上传。' : '写下书名、作者和推荐理由，也可以上传一张封面照片。'}
       width="680px"
       onClose={closeEditor}
-      footer={<><Button variant="ghost" onClick={closeEditor}>取消</Button><Button type="submit" form="book-editor-form" loading={saving}>{editor.mode === 'edit' ? '保存修改' : me.role === 'ADMIN' ? '发布推荐' : '发布分享'}</Button></>}
+      footer={<><Button variant="ghost" onClick={closeEditor}>取消</Button><Button type="submit" form="book-editor-form" loading={saving}>{editor.mode === 'edit' ? '保存修改' : me.role === 'ADMIN' ? '发布推荐' : '发布记录'}</Button></>}
     >
       <form id="book-editor-form" className="form-grid" onSubmit={saveBook}>
         <div className="field"><span className="field-label">封面照片<small>可选 · JPG / PNG / WebP，不超过 5MB</small></span>
