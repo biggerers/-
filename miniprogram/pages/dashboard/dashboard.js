@@ -34,7 +34,6 @@ Page({
     taskError: '',
     scoreSubject: null,
     scoreModalShow: false,
-    changelog: null,
     togglingLike: false
   },
   onLoad() {
@@ -59,12 +58,6 @@ Page({
       const dashboard = await request('/api/dashboard');
       this.applyDashboard(dashboard);
       this.setData({ loading: false });
-      if (!this.changelogChecked) {
-        this.changelogChecked = true;
-        request('/api/changelog').then(data => {
-          if (data.unreadCount > 0) this.setData({ changelog: { ...data, countText: data.unreadCount } });
-        }).catch(() => {});
-      }
     } catch (error) {
       if (error.status !== 401) this.setData({ loading: false, error: error.message });
     }
@@ -359,11 +352,6 @@ Page({
     } finally {
       this.setData({ togglingLike: false });
     }
-  },
-  dismissChangelog() {
-    const changelog = this.data.changelog;
-    this.setData({ changelog: null });
-    if (changelog) request('/api/changelog/seen', { method: 'POST' }).catch(() => {});
   },
   goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
   goTasks() { wx.switchTab({ url: '/pages/tasks/tasks' }); },

@@ -185,23 +185,5 @@
     </view>
   </view>
 
-  <!-- 系统更新 -->
-  <view wx:if="{{changelog}}" class="overlay" bindtap="dismissChangelog">
-    <view class="modal" catchtap="noop">
-      <view class="modal-head">
-        <view class="row gap-sm"><text class="icon-tile sm teal">🔔</text><view class="h2">系统更新</view></view>
-        <view class="modal-close" bindtap="dismissChangelog">×</view>
-      </view>
-      <scroll-view scroll-y class="modal-body">
-        <view wx:for="{{changelog.unread}}" wx:key="id" class="changelog-item">
-          <view class="small muted">{{item.committedAt}}</view>
-          <view class="strong mt-sm">{{item.title || item.message}}</view>
-          <view wx:for="{{item.details}}" wx:for-item="detail" wx:key="*this" class="small muted">· {{detail}}</view>
-        </view>
-      </scroll-view>
-      <view class="modal-foot"><button class="btn" bindtap="dismissChangelog">知道了</button></view>
-    </view>
-  </view>
-
   <score-modal show="{{scoreModalShow}}" subject="{{scoreSubject}}" bind:close="closeScore" bind:success="onScoreSuccess" />
 </view>

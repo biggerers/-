@@ -7,8 +7,7 @@ App({
     group: null,
     subjects: [],
     students: [],
-    dashboard: null,
-    changelog: null
+    dashboard: null
   },
   onLaunch() {
     this.globalData.config = config;

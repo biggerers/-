@@ -57,5 +57,3 @@
 .task-progress-panel { margin-top: 24rpx; padding: 20rpx 22rpx 8rpx; background: #f7fafb; border-radius: 18rpx; }
 .progress-pct { font-size: 34rpx; font-weight: 700; color: #0b8f87; }
 .task-slider { margin: 6rpx 0 0; }
-.changelog-item { padding: 18rpx 0; border-bottom: 1rpx dashed #e7edf0; }
-.changelog-item:last-child { border-bottom: none; }
