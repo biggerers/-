@@ -9,20 +9,5 @@ quna.online:3000 {
 
 :80 {
 	encode zstd gzip
-
-	@api path /api/*
-	handle @api {
-		reverse_proxy app:3000
-	}
-
-	handle /icons/* {
-		root * /srv
-		file_server
-	}
-
-	handle {
-		root * /srv/migration
-		rewrite * /index.html
-		file_server
-	}
+	reverse_proxy app:3000
 }
