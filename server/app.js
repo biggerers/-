@@ -2156,6 +2156,7 @@ export async function createApp(options = {}) {
   const fileVersion = fileName => crypto.createHash('sha1').update(String(fileName || '')).digest('hex').slice(0, 10);
   const activitySummary = (activity, viewer, data = store.data) => {
     const canViewMemories = !isTestAccount(viewer);
+    const likes = (data.activityLikes || []).filter(item => item.activityId === activity.id);
     const posts = canViewMemories
       ? (data.activityPosts || [])
         .filter(item => item.activityId === activity.id)
@@ -2190,6 +2191,9 @@ export async function createApp(options = {}) {
       createdBy: activity.createdBy || null,
       canManage: viewer.role === 'ADMIN',
       canViewMemories,
+      canLike: !isTestAccount(viewer),
+      likeCount: likes.length,
+      likedByMe: likes.some(item => item.userId === viewer.id),
       createdAt: activity.createdAt,
       updatedAt: activity.updatedAt || null,
       postCount: posts.length,
@@ -2251,6 +2255,32 @@ export async function createApp(options = {}) {
     const data = viewOf(req);
     send(res, activityCollectionResponse(req.user, data));
   });
+  app.post('/api/activities/:id/like', auth, asyncRoute(async (req, res) => {
+    if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
+    const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
+    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+    let likedByMe = false;
+    await store.transaction(data => {
+      data.activityLikes ||= [];
+      const index = data.activityLikes.findIndex(item => item.activityId === activity.id && item.userId === req.user.id);
+      if (index >= 0) {
+        data.activityLikes.splice(index, 1);
+        addAudit(data, req.user.id, 'ACTIVITY_LIKE_REMOVED', 'ACTIVITY', activity.id, `撤回活动「${activity.title}」的点赞`);
+      } else {
+        data.activityLikes.push({ id: uid('activitylike'), activityId: activity.id, userId: req.user.id, createdAt: now() });
+        addAudit(data, req.user.id, 'ACTIVITY_LIKE_ADDED', 'ACTIVITY', activity.id, `给活动「${activity.title}」点赞`);
+        if (activity.createdBy && activity.createdBy !== req.user.id) {
+          addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的活动「${activity.title}」`, targetType: 'activity', targetId: activity.id });
+        }
+      }
+      likedByMe = index < 0;
+    });
+    if (likedByMe && activity.createdBy && activity.createdBy !== req.user.id) {
+      pushSubscribe(activity.createdBy, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的活动`, page: 'pages/activities/activities' }, req.user.id);
+    }
+    const likeCount = (viewOf(req).activityLikes || []).filter(item => item.activityId === activity.id).length;
+    send(res, { id: activity.id, likeCount, likedByMe });
+  }));
   app.post('/api/activities', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
     const input = readActivityInput(req.body, null);
     const posterFile = req.files?.poster?.[0] || null;
@@ -2388,6 +2418,7 @@ export async function createApp(options = {}) {
     await store.transaction(data => {
       data.activities = (data.activities || []).filter(item => item.id !== existing.id);
       data.activityPosts = (data.activityPosts || []).filter(item => item.activityId !== existing.id);
+      data.activityLikes = (data.activityLikes || []).filter(item => item.activityId !== existing.id);
       addAudit(data, req.user.id, 'ACTIVITY_DELETED', 'ACTIVITY', existing.id, `删除活动「${existing.title}」`, { title: existing.title, startsAt: existing.startsAt }, null);
     });
     await Promise.all(files.map(name => fsPromises.rm(path.join(uploadsDirectory, path.basename(name)), { force: true }).catch(() => {})));

@@ -232,6 +232,39 @@ Page({
       this._imageLoading = false;
     }
   },
+  patchActivityLike(id, patch) {
+    const collection = this._collection;
+    if (!collection) return;
+    ['thisWeek', 'upcoming', 'past'].forEach(key => {
+      collection[key] = (collection[key] || []).map(item => item.id === id ? { ...item, ...patch } : item);
+    });
+    this.applyCollection(collection);
+  },
+  async likeActivity(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id || this._likeBusy) return;
+    const target = this.findActivity(id);
+    if (!target) return;
+    this._likeBusy = true;
+    const wasLiked = Boolean(target.likedByMe);
+    const previousCount = Number(target.likeCount || 0);
+    const nextCount = Math.max(0, previousCount + (wasLiked ? -1 : 1));
+    haptic();
+    this.patchActivityLike(id, { likedByMe: !wasLiked, likeCount: nextCount });
+    try {
+      const result = await request(`/api/activities/${id}/like`, { method: 'POST' });
+      this.patchActivityLike(id, {
+        likedByMe: result && result.likedByMe != null ? Boolean(result.likedByMe) : !wasLiked,
+        likeCount: result && result.likeCount != null ? result.likeCount : nextCount
+      });
+      toast(result && result.likedByMe ? '已点赞' : '已撤回点赞');
+    } catch (error) {
+      this.patchActivityLike(id, { likedByMe: wasLiked, likeCount: previousCount });
+      toast(error.message);
+    } finally {
+      this._likeBusy = false;
+    }
+  },
   toggleHistoryType(event) {
     const type = event.currentTarget.dataset.type;
     if (!type) return;

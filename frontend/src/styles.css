@@ -660,6 +660,11 @@
 .activity-meta svg{flex:none;color:#0b8f87}
 .activity-map-link{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:99px;background:#eaf7f5;color:#087c73;font-size:11px;font-weight:600;text-decoration:none;transition:.18s}
 .activity-map-link:hover{background:#d9efeb;color:#065e58}
+.activity-like-row{display:flex;align-items:center;margin-top:2px}
+.activity-like{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid #dbe6e9;border-radius:999px;background:#fff;color:#7c8f9c;font-size:11px;font-weight:700;line-height:1.5;cursor:pointer;transition:border-color .18s ease,background .18s ease,color .18s ease}
+.activity-like:hover{border-color:#0b8f87;color:#0b8f87}
+.activity-like.liked{background:#fff0f4;border-color:#f6c9d6;color:#d84f6f}
+.activity-like svg{flex:none}
 .activity-card-tools{display:flex;gap:2px;flex:none}
 .activity-card-tools .icon-button{width:32px;height:32px}
 .activity-card-tools .icon-button:hover{background:#eef8f7;color:#0b8f87}

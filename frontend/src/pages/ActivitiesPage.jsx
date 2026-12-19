@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, ChevronDown, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, ChevronLeft, ChevronRight, Clock3, Heart, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Button, EmptyState, Field, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
@@ -695,6 +695,17 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       await load(true);
     } catch (err) { notify(err.message, 'error'); }
   };
+  const toggleActivityLike = async activity => {
+    try {
+      const result = await api(`/api/activities/${activity.id}/like`, { method: 'POST' });
+      setData(current => {
+        if (!current) return current;
+        const patch = list => (list || []).map(item => item.id === activity.id ? { ...item, likeCount: result.likeCount, likedByMe: result.likedByMe } : item);
+        return { ...current, thisWeek: patch(current.thisWeek), upcoming: patch(current.upcoming), past: patch(current.past) };
+      });
+      notify(result.likedByMe ? `已为活动「${activity.title}」点赞` : '已撤回点赞');
+    } catch (err) { notify(err.message, 'error'); }
+  };
 
   const openLightbox = (images, index, label) => setLightbox({
     images: images.map((image, idx) => ({ url: image.url, alt: image.alt || `${label || '活动照片'} ${idx + 1}` })),
@@ -738,6 +749,18 @@ export default function ActivitiesPage({ bootstrap, notify }) {
             <span><MapPin size={14} />{activity.locationName}{activity.address ? ` · ${activity.address}` : ''}</span>
             {mapUrl && <a className="activity-map-link" href={mapUrl} target="_blank" rel="noreferrer">地图查看</a>}
           </div>
+          {activity.canLike !== false && <div className="activity-like-row">
+            <button
+              type="button"
+              className={cn('activity-like', activity.likedByMe && 'liked')}
+              onClick={() => toggleActivityLike(activity)}
+              aria-label={activity.likedByMe ? `取消点赞活动「${activity.title}」` : `为活动「${activity.title}」点赞`}
+              aria-pressed={Boolean(activity.likedByMe)}
+            >
+              <Heart size={14} fill={activity.likedByMe ? 'currentColor' : 'none'} />
+              <span>{activity.likeCount || 0} 赞</span>
+            </button>
+          </div>}
         </div>
         {activity.canManage && <div className="activity-card-tools">
           <IconButton icon={Pencil} label={`编辑活动「${activity.title}」`} onClick={() => openEdit(activity)} />

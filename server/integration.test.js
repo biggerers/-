@@ -1453,6 +1453,36 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(pastView.body.data.thisWeek.some(item => item.id === activity.id), false);
   assert.ok(pastView.body.data.past.some(item => item.id === activity.id));
 
+  const missingLike = await request(base, '/api/activities/not_exists/like', { token: student, method: 'POST' });
+  assert.equal(missingLike.status, 404);
+  const firstLike = await request(base, `/api/activities/${activity.id}/like`, { token: student, method: 'POST' });
+  assert.equal(firstLike.status, 200, JSON.stringify(firstLike.body));
+  assert.equal(firstLike.body.data.id, activity.id);
+  assert.equal(firstLike.body.data.likeCount, 1);
+  assert.equal(firstLike.body.data.likedByMe, true);
+  const likedView = await request(base, '/api/activities', { token: student });
+  const likedItem = likedView.body.data.past.find(item => item.id === activity.id);
+  assert.equal(likedItem.likeCount, 1);
+  assert.equal(likedItem.likedByMe, true);
+  assert.equal(likedItem.canLike, true);
+
+  const creatorLike = await request(base, `/api/activities/${activity.id}/like`, { token: admin, method: 'POST' });
+  assert.equal(creatorLike.status, 200, JSON.stringify(creatorLike.body));
+  assert.equal(creatorLike.body.data.likeCount, 2);
+  assert.equal(creatorLike.body.data.likedByMe, true);
+  const peerLike = await request(base, `/api/activities/${activity.id}/like`, { token: peer, method: 'POST' });
+  assert.equal(peerLike.status, 200, JSON.stringify(peerLike.body));
+  assert.equal(peerLike.body.data.likeCount, 3);
+  assert.equal(peerLike.body.data.likedByMe, true);
+  const canceledLike = await request(base, `/api/activities/${activity.id}/like`, { token: student, method: 'POST' });
+  assert.equal(canceledLike.status, 200, JSON.stringify(canceledLike.body));
+  assert.equal(canceledLike.body.data.likeCount, 2);
+  assert.equal(canceledLike.body.data.likedByMe, false);
+  const peerLikedView = await request(base, '/api/activities', { token: peer });
+  const peerLikedItem = peerLikedView.body.data.past.find(item => item.id === activity.id);
+  assert.equal(peerLikedItem.likeCount, 2);
+  assert.equal(peerLikedItem.likedByMe, true);
+
   const createdTestUser = await request(base, '/api/users', { token: admin, method: 'POST', body: { account: 'test', displayName: '测试用户', role: 'STUDENT', initialPassword: 'Test@1234' } });
   assert.equal(createdTestUser.status, 201, JSON.stringify(createdTestUser.body));
   const testUser = createdTestUser.body.data.user;
@@ -1465,6 +1495,9 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const testTextPost = await request(base, `/api/activities/${activity.id}/posts`, { token: test, method: 'POST', body: { content: 'test 的文字回忆' } });
   assert.equal(testTextPost.status, 403);
   assert.equal(testTextPost.body.error.code, 'TEST_READ_ONLY');
+  const testLike = await request(base, `/api/activities/${activity.id}/like`, { token: test, method: 'POST' });
+  assert.equal(testLike.status, 403);
+  assert.equal(testLike.body.error.code, 'TEST_READ_ONLY');
   await app.locals.store.transaction(data => {
     data.activityPosts.push({ id: 'activitypost_test_visible', activityId: activity.id, userId: testUser.id, content: 'test 的隐藏回忆记录', images: [], createdAt: new Date().toISOString() });
   });
@@ -1472,6 +1505,9 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const studentActivity = studentCheck.body.data.past.find(item => item.id === activity.id);
   assert.ok(studentActivity);
   assert.equal(studentActivity.canViewMemories, true);
+  assert.equal(studentActivity.canLike, true);
+  assert.equal(studentActivity.likeCount, 2);
+  assert.equal(studentActivity.likedByMe, false);
   assert.ok(studentActivity.posts.some(item => item.id === post.id));
   assert.ok(studentActivity.posts.some(item => item.id === adminPostId));
   assert.equal(studentActivity.posts.some(item => item.id === 'activitypost_test_visible'), false);
@@ -1483,6 +1519,9 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(testActivity.title, '周末徒步 · 山顶看日落');
   assert.equal(testActivity.description, '一起爬山看风景，傍晚看日落');
   assert.equal(testActivity.canViewMemories, false);
+  assert.equal(testActivity.canLike, false);
+  assert.equal(testActivity.likeCount, 0);
+  assert.equal(testActivity.likedByMe, false);
   assert.equal(testActivity.postCount, 0);
   assert.deepEqual(testActivity.posts, []);
   assert.equal('comments' in testActivity, false);
@@ -1556,6 +1595,7 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.ok(uploadsBefore.some(name => name.startsWith(`${activity.id}_`)));
   const deleted = await request(base, `/api/activities/${activity.id}`, { token: admin, method: 'DELETE' });
   assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+  assert.equal((app.locals.store.data.activityLikes || []).filter(item => item.activityId === activity.id).length, 0);
   const afterDelete = await request(base, '/api/activities', { token: student });
   assert.equal(afterDelete.body.data.past.some(item => item.id === activity.id), false);
   assert.equal(afterDelete.body.data.thisWeek.some(item => item.id === activity.id), false);

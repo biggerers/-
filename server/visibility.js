@@ -27,6 +27,7 @@ export function scopeDataForViewer(data, viewer) {
     scoped.projectUpdates = (data.projectUpdates || []).filter(item => projectIds.has(item.projectId));
     scoped.projectComments = (data.projectComments || []).filter(item => projectIds.has(item.projectId));
     scoped.activityPosts = [];
+    scoped.activityLikes = (data.activityLikes || []).filter(item => item.userId === viewer.id);
     return scoped;
   }
 
@@ -108,6 +109,7 @@ export function scopeDataForViewer(data, viewer) {
 
   scoped.activities = (data.activities || []).filter(activity => activityIds.has(activity.id));
   scoped.activityPosts = (data.activityPosts || []).filter(item => activityIds.has(item.activityId) && !testIds.has(item.userId));
+  scoped.activityLikes = (data.activityLikes || []).filter(item => activityIds.has(item.activityId) && !testIds.has(item.userId));
 
   scoped.notifications = (data.notifications || []).filter(item => !testIds.has(item.actorId) && !testIds.has(item.userId));
   scoped.auditLogs = (data.auditLogs || []).filter(log => !testIds.has(log.actorId) && !testIds.has(log.entityId));

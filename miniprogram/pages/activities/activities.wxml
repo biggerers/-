@@ -109,6 +109,11 @@
         <view wx:if="{{item.hasCoord}}" class="act-map-link" data-id="{{item.id}}" bindtap="openLocation">地图导航 ›</view>
       </view>
     </view>
+    <view wx:if="{{item.canLike !== false}}" class="act-like-row">
+      <view class="react-btn act-like-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeActivity" aria-label="{{item.likedByMe ? '取消点赞' : '为活动点赞'}}">
+        <ui-icon name="heart" tone="red" size="26" /><text>{{item.likeCount || 0}}</text>
+      </view>
+    </view>
 
     <view wx:if="{{item.posterSrc}}" class="act-poster" data-id="{{item.id}}" data-type="poster" bindtap="previewActivityImage">
       <image src="{{item.posterSrc}}" mode="aspectFill" class="act-fill" />

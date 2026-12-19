@@ -34,6 +34,8 @@
 .act-meta-row { display: flex; align-items: center; gap: 8rpx; }
 .act-meta-row text { word-break: break-word; }
 .act-map-link { flex-shrink: 0; margin-left: 8rpx; padding: 6rpx 16rpx; border-radius: 999rpx; background: #eaf7f5; color: #087c73; font-size: 22rpx; font-weight: 600; }
+.act-like-row { display: flex; align-items: center; margin-top: 14rpx; }
+.act-like-btn { min-height: 52rpx; padding: 4rpx 18rpx; font-size: 23rpx; }
 .act-poster { position: relative; width: 100%; height: 372rpx; margin-top: 20rpx; border-radius: 22rpx; overflow: hidden; background: #e8f1f1; }
 .act-poster-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #e9f7f4 0%, #f2f8f7 52%, #fff5e9 100%); }
 .act-desc-block { margin-top: 20rpx; display: flex; flex-direction: column; align-items: flex-start; gap: 6rpx; }
