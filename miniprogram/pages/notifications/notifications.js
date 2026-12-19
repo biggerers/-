@@ -68,7 +68,7 @@ Page({
     if (item.unread) await this.markRead([item.id]);
     const type = item.targetType;
     if (type === 'task') wx.switchTab({ url: '/pages/tasks/tasks' });
-    else if (type === 'sport') wx.switchTab({ url: '/pages/sports/sports' });
+    else if (type === 'sport') wx.navigateTo({ url: '/pages/sports/sports' });
     else if (type === 'book') wx.switchTab({ url: '/pages/reading/reading' });
     else if (type === 'project') wx.navigateTo({ url: '/pages/projects/projects' });
     else if (type === 'score') wx.navigateTo({ url: '/pages/scores/scores' });

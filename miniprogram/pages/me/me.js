@@ -49,7 +49,7 @@ Page({
   goNotifications() { wx.navigateTo({ url: '/pages/notifications/notifications' }); },
   goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
   goProjects() { wx.navigateTo({ url: '/pages/projects/projects' }); },
-  goActivities() { wx.navigateTo({ url: '/pages/activities/activities' }); },
+  goSports() { wx.navigateTo({ url: '/pages/sports/sports' }); },
   goTopics() { wx.navigateTo({ url: '/pages/topics/topics' }); },
   goSettings() { wx.navigateTo({ url: '/pages/settings/settings' }); },
   goHelp() { wx.navigateTo({ url: '/pages/help/help' }); },

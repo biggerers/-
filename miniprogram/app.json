@@ -30,7 +30,7 @@
     "list": [
       { "pagePath": "pages/dashboard/dashboard", "text": "总览", "iconPath": "assets/tab/home-gray.png", "selectedIconPath": "assets/tab/home-teal.png" },
       { "pagePath": "pages/tasks/tasks", "text": "任务", "iconPath": "assets/tab/tasks-gray.png", "selectedIconPath": "assets/tab/tasks-teal.png" },
-      { "pagePath": "pages/sports/sports", "text": "体育", "iconPath": "assets/tab/sports-gray.png", "selectedIconPath": "assets/tab/sports-teal.png" },
+      { "pagePath": "pages/activities/activities", "text": "活动", "iconPath": "assets/tab/activities-gray.png", "selectedIconPath": "assets/tab/activities-teal.png" },
       { "pagePath": "pages/reading/reading", "text": "阅读", "iconPath": "assets/tab/reading-gray.png", "selectedIconPath": "assets/tab/reading-teal.png" },
       { "pagePath": "pages/me/me", "text": "我的", "iconPath": "assets/tab/me-gray.png", "selectedIconPath": "assets/tab/me-teal.png" }
     ]

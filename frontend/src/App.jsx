@@ -28,10 +28,10 @@ const studentNav = [
   // { id: 'upload', label: '试卷上传', icon: UploadCloud },
   // { id: 'growth', label: '错题与互助', icon: BookMarked, badge: 'P1' },
   { id: 'task', label: '任务', icon: ListChecks },
+  { id: 'activities', label: '活动', icon: CalendarHeart },
   { id: 'sports', label: '体育', icon: Trophy },
   { id: 'reading', label: '阅读', icon: BookOpen },
   { id: 'projects', label: '项目', icon: CalendarDays },
-  { id: 'activities', label: '活动', icon: CalendarHeart },
   { id: 'topics', label: '专题', icon: Layers },
   { id: 'settings', label: '个人设置', icon: Settings, mobileHidden: true }
 ];
