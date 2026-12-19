@@ -116,7 +116,6 @@ export class Store {
     if (!this.data.migrations?.activityCollections) {
       this.data.activities ||= [];
       this.data.activityPosts ||= [];
-      this.data.activityComments ||= [];
       this.data.migrations = { ...(this.data.migrations || {}), activityCollections: '2026-12-19' };
       await this.persist(this.data);
     }

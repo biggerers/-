@@ -2108,29 +2108,21 @@ export async function createApp(options = {}) {
 
   const activityImageExtension = file => file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
   const activitySummary = (activity, viewer, data = store.data) => {
-    const posts = (data.activityPosts || [])
-      .filter(item => item.activityId === activity.id)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(post => ({
-        id: post.id,
-        content: post.content || '',
-        createdAt: post.createdAt,
-        user: publicUser((data.users || []).find(user => user.id === post.userId)),
-        isMine: post.userId === viewer.id,
-        canDelete: viewer.role === 'ADMIN' || post.userId === viewer.id,
-        images: (post.images || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/posts/${post.id}/images/${index}` }))
-      }));
-    const comments = (data.activityComments || [])
-      .filter(item => item.activityId === activity.id)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(comment => ({
-        id: comment.id,
-        content: comment.content,
-        createdAt: comment.createdAt,
-        user: publicUser((data.users || []).find(user => user.id === comment.userId)),
-        isMine: comment.userId === viewer.id,
-        canDelete: viewer.role === 'ADMIN' || comment.userId === viewer.id
-      }));
+    const canViewMemories = !isTestAccount(viewer);
+    const posts = canViewMemories
+      ? (data.activityPosts || [])
+        .filter(item => item.activityId === activity.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(post => ({
+          id: post.id,
+          content: post.content || '',
+          createdAt: post.createdAt,
+          user: publicUser((data.users || []).find(user => user.id === post.userId)),
+          isMine: post.userId === viewer.id,
+          canDelete: viewer.role === 'ADMIN' || post.userId === viewer.id,
+          images: (post.images || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/posts/${post.id}/images/${index}` }))
+        }))
+      : [];
     return {
       id: activity.id,
       title: activity.title,
@@ -2144,12 +2136,11 @@ export async function createApp(options = {}) {
       images: (activity.attachments || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/images/${index}` })),
       createdBy: activity.createdBy || null,
       canManage: viewer.role === 'ADMIN',
+      canViewMemories,
       createdAt: activity.createdAt,
       updatedAt: activity.updatedAt || null,
       postCount: posts.length,
-      commentCount: comments.length,
-      posts,
-      comments
+      posts
     };
   };
   const sendStoredActivityImage = (res, fileName) => {
@@ -2277,7 +2268,6 @@ export async function createApp(options = {}) {
     await store.transaction(data => {
       data.activities = (data.activities || []).filter(item => item.id !== existing.id);
       data.activityPosts = (data.activityPosts || []).filter(item => item.activityId !== existing.id);
-      data.activityComments = (data.activityComments || []).filter(item => item.activityId !== existing.id);
       addAudit(data, req.user.id, 'ACTIVITY_DELETED', 'ACTIVITY', existing.id, `删除活动「${existing.title}」`, { title: existing.title, startsAt: existing.startsAt }, null);
     });
     await Promise.all(files.map(name => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(name)), { force: true }).catch(() => {})));
@@ -2296,67 +2286,70 @@ export async function createApp(options = {}) {
     sendStoredActivityImage(res, image.storedName);
   });
   app.post('/api/activities/:id/posts', auth, activityPhotoUpload.array('images', 9), asyncRoute(async (req, res) => {
+    if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const data = viewOf(req);
     const activity = (data.activities || []).find(item => item.id === req.params.id);
     if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
-    forbidTestPeerInteraction(req.user, activity.createdBy);
     const files = req.files || [];
-    if (!files.length) fail(400, '请至少选择一张活动照片', 'MISSING_FILE');
-    if (files.length > 9) fail(400, '每次最多分享 9 张照片', 'FILE_LIMIT');
+    if (files.length > 9) fail(400, '每次最多补充 9 张图片', 'FILE_LIMIT');
     const content = text(req.body.content, 1000);
+    if (!content && !files.length) fail(400, '请填写回忆内容或至少选择一张图片', 'MISSING_CONTENT');
     const id = uid('activitypost');
     const images = files.map((file, index) => ({ storedName: `${id}_${index}_${crypto.randomUUID()}${activityImageExtension(file)}`, mimeType: file.mimetype }));
     await Promise.all(files.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', images[index].storedName), file.buffer)));
     await store.transaction(data => {
       data.activityPosts ||= [];
       data.activityPosts.push({ id, activityId: activity.id, userId: req.user.id, content, images, createdAt: now() });
-      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_POSTED', 'ACTIVITY', activity.id, `在活动「${activity.title}」分享 ${images.length} 张照片`, null, { postId: id, images: images.length });
+      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_POSTED', 'ACTIVITY', activity.id, `在活动「${activity.title}」补充回忆记录${images.length ? `（${images.length} 张图片）` : ''}`, null, { postId: id, images: images.length });
       if (activity.createdBy && activity.createdBy !== req.user.id) {
-        addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 在活动「${activity.title}」分享了现场照片`, targetType: 'activity', targetId: activity.id, refId: id });
+        addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 在活动「${activity.title}」补充了回忆记录`, targetType: 'activity', targetId: activity.id, refId: id });
       }
     });
-    if (activity.createdBy && activity.createdBy !== req.user.id) pushSubscribe(activity.createdBy, 'interaction', { title: '收到新的活动照片', content: `${req.user.displayName} 在活动中分享了照片`, page: 'pages/activities/activities' }, req.user.id);
+    if (activity.createdBy && activity.createdBy !== req.user.id) pushSubscribe(activity.createdBy, 'interaction', { title: '收到新的活动回忆', content: `${req.user.displayName} 在活动中补充了回忆记录`, page: 'pages/activities/activities' }, req.user.id);
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
   }));
   app.post('/api/activities/:id/posts/:postId/images', auth, activityPhotoUpload.single('image'), asyncRoute(async (req, res) => {
+    if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const data = viewOf(req);
     const activity = (data.activities || []).find(item => item.id === req.params.id);
     if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
     const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === activity.id);
-    if (!post) fail(404, '照片分享不存在', 'NOT_FOUND');
-    if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能补充自己的活动照片', 'FORBIDDEN');
-    if (!req.file) fail(400, '请选择活动照片', 'MISSING_FILE');
-    if ((post.images || []).length >= 9) fail(400, '每条分享最多 9 张照片', 'FILE_LIMIT');
+    if (!post) fail(404, '回忆记录不存在', 'NOT_FOUND');
+    if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能补充自己的回忆记录', 'FORBIDDEN');
+    if (!req.file) fail(400, '请选择活动图片', 'MISSING_FILE');
+    if ((post.images || []).length >= 9) fail(400, '每条回忆最多 9 张图片', 'FILE_LIMIT');
     const storedName = `${post.id}_${(post.images || []).length}_${crypto.randomUUID()}${activityImageExtension(req.file)}`;
     await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), req.file.buffer);
     await store.transaction(data => {
       const target = (data.activityPosts || []).find(item => item.id === post.id);
-      if (!target) fail(404, '照片分享不存在', 'NOT_FOUND');
+      if (!target) fail(404, '回忆记录不存在', 'NOT_FOUND');
       target.images ||= [];
       target.images.push({ storedName, mimeType: req.file.mimetype });
-      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」的照片分享补充图片`, null, { postId: post.id });
+      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」的回忆记录补充图片`, null, { postId: post.id });
     });
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
   }));
   app.delete('/api/activities/:id/posts/:postId', auth, asyncRoute(async (req, res) => {
+    if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const data = viewOf(req);
     const activity = (data.activities || []).find(item => item.id === req.params.id);
     if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
     const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === activity.id);
-    if (!post) fail(404, '照片分享不存在', 'NOT_FOUND');
-    if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己分享的照片', 'FORBIDDEN');
+    if (!post) fail(404, '回忆记录不存在', 'NOT_FOUND');
+    if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己补充的回忆记录', 'FORBIDDEN');
     const files = (post.images || []).map(image => image.storedName);
     await store.transaction(data => {
       data.activityPosts = (data.activityPosts || []).filter(item => item.id !== post.id);
-      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的一条照片分享`, { postId: post.id, images: files.length }, null);
+      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的一条回忆记录`, { postId: post.id, images: files.length }, null);
     });
     await Promise.all(files.map(name => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(name)), { force: true }).catch(() => {})));
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh));
   }));
   app.get('/api/activities/:id/posts/:postId/images/:index', auth, (req, res) => {
+    if (isTestAccount(req.user)) fail(404, '活动照片不存在', 'NOT_FOUND');
     const data = viewOf(req);
     const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === req.params.id);
     const index = Number(req.params.index);
@@ -2364,38 +2357,6 @@ export async function createApp(options = {}) {
     if (!image) fail(404, '活动照片不存在', 'NOT_FOUND');
     sendStoredActivityImage(res, image.storedName);
   });
-  app.post('/api/activities/:id/comments', auth, asyncRoute(async (req, res) => {
-    const data = viewOf(req);
-    const activity = (data.activities || []).find(item => item.id === req.params.id);
-    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
-    forbidTestPeerInteraction(req.user, activity.createdBy);
-    const content = text(req.body.content, 500);
-    if (!content) fail(400, '请填写留言内容', 'MISSING_CONTENT');
-    const id = uid('activitycomment');
-    await store.transaction(data => {
-      data.activityComments ||= [];
-      data.activityComments.push({ id, activityId: activity.id, userId: req.user.id, content, createdAt: now() });
-      addAudit(data, req.user.id, 'ACTIVITY_COMMENTED', 'ACTIVITY', activity.id, `在活动「${activity.title}」留言`);
-      if (activity.createdBy && activity.createdBy !== req.user.id) addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 在活动「${activity.title}」留言`, targetType: 'activity', targetId: activity.id, refId: id });
-    });
-    if (activity.createdBy && activity.createdBy !== req.user.id) pushSubscribe(activity.createdBy, 'interaction', { title: '活动有新留言', content: `${req.user.displayName} 在活动中留言`, page: 'pages/activities/activities' }, req.user.id);
-    const fresh = viewOf(req);
-    send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
-  }));
-  app.delete('/api/activities/:id/comments/:commentId', auth, asyncRoute(async (req, res) => {
-    const data = viewOf(req);
-    const activity = (data.activities || []).find(item => item.id === req.params.id);
-    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
-    const comment = (data.activityComments || []).find(item => item.id === req.params.commentId && item.activityId === activity.id);
-    if (!comment) fail(404, '留言不存在', 'NOT_FOUND');
-    if (comment.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己的留言', 'FORBIDDEN');
-    await store.transaction(data => {
-      data.activityComments = (data.activityComments || []).filter(item => item.id !== comment.id);
-      addAudit(data, req.user.id, 'ACTIVITY_COMMENT_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的一条留言`, { commentId: comment.id }, null);
-    });
-    const fresh = viewOf(req);
-    send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh));
-  }));
 
   app.get('/api/audit-logs', auth, adminOnly, (req, res) => {
     const data = viewOf(req);

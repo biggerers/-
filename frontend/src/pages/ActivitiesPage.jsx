@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, MessageCircle, Pencil, Plus, RefreshCw, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Plus, RefreshCw, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, Field, IconButton, Modal, PageLoading } from '../components/UI.jsx';
@@ -92,8 +92,6 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const [existingImages, setExistingImages] = useState([]);
   const [newFiles, setNewFiles] = useState([]);
   const [saving, setSaving] = useState(false);
-  const [commentDrafts, setCommentDrafts] = useState({});
-  const [commentBusy, setCommentBusy] = useState('');
   const [postDrafts, setPostDrafts] = useState({});
   const [postBusy, setPostBusy] = useState('');
   const [lightbox, setLightbox] = useState(null);
@@ -218,7 +216,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     finally { setSaving(false); }
   };
   const removeActivity = async activity => {
-    if (!window.confirm(`确定删除活动「${activity.title}」吗？现场照片和留言也会一并移除。`)) return;
+    if (!window.confirm(`确定删除活动「${activity.title}」吗？回忆记录和图片也会一并移除。`)) return;
     try {
       await api(`/api/activities/${activity.id}`, { method: 'DELETE' });
       notify(`活动「${activity.title}」已删除`);
@@ -235,7 +233,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     if (!files.length) return;
     const draft = postDrafts[activityId] || emptyPostDraft();
     const accepted = files.slice(0, Math.max(0, 9 - draft.files.length));
-    if (accepted.length < files.length) notify('每个照片分享最多 9 张照片', 'error');
+    if (accepted.length < files.length) notify('每次最多添加 9 张图片', 'error');
     if (!accepted.length) return;
     updatePostDraft(activityId, current => ({ ...current, files: [...current.files, ...accepted.map(file => ({ file, preview: URL.createObjectURL(file) }))] }));
   };
@@ -246,47 +244,27 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   });
   const submitPost = async activity => {
     const draft = postDrafts[activity.id] || emptyPostDraft();
-    if (!draft.files.length) { notify('请至少选择一张活动照片再分享', 'error'); return; }
+    const content = draft.content.trim();
+    if (!content && !draft.files.length) { notify('请填写回忆内容或至少选择一张图片', 'error'); return; }
     if (postBusy) return;
     setPostBusy(activity.id);
     try {
       const body = new FormData();
-      body.append('content', draft.content.trim());
+      body.append('content', content);
       draft.files.forEach(item => body.append('images', item.file, item.file.name || 'activity-photo.jpg'));
       await api(`/api/activities/${activity.id}/posts`, { method: 'POST', body });
       draft.files.forEach(item => URL.revokeObjectURL(item.preview));
       setPostDrafts(current => ({ ...current, [activity.id]: emptyPostDraft() }));
-      notify('照片已分享，这份回忆又多了一页');
+      notify('回忆记录已补充');
       await load(true);
     } catch (err) { notify(err.message, 'error'); }
     finally { setPostBusy(''); }
   };
   const removePost = async (activity, post) => {
-    if (!window.confirm('确定删除这条照片分享吗？')) return;
+    if (!window.confirm('确定删除这条回忆记录吗？')) return;
     try {
       await api(`/api/activities/${activity.id}/posts/${post.id}`, { method: 'DELETE' });
-      notify('照片分享已删除');
-      await load(true);
-    } catch (err) { notify(err.message, 'error'); }
-  };
-  const submitComment = async activity => {
-    const content = (commentDrafts[activity.id] || '').trim();
-    if (!content) { notify('请先写下留言内容', 'error'); return; }
-    if (commentBusy) return;
-    setCommentBusy(activity.id);
-    try {
-      await api(`/api/activities/${activity.id}/comments`, { method: 'POST', body: { content } });
-      setCommentDrafts(current => ({ ...current, [activity.id]: '' }));
-      notify('留言已送达');
-      await load(true);
-    } catch (err) { notify(err.message, 'error'); }
-    finally { setCommentBusy(''); }
-  };
-  const removeComment = async (activity, comment) => {
-    if (!window.confirm('确定删除这条留言吗？')) return;
-    try {
-      await api(`/api/activities/${activity.id}/comments/${comment.id}`, { method: 'DELETE' });
-      notify('留言已删除');
+      notify('回忆记录已删除');
       await load(true);
     } catch (err) { notify(err.message, 'error'); }
   };
@@ -310,11 +288,11 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     ];
     const posterOffset = activity.posterUrl ? 1 : 0;
     const draft = postDrafts[activity.id] || emptyPostDraft();
-    const commentValue = commentDrafts[activity.id] || '';
+    const canViewMemories = activity.canViewMemories !== false;
     return <article className="activity-card" key={activity.id}>
       <div className="activity-card-head">
         <div className="activity-card-title">
-          <div className="activity-badges"><Badge tone={badge.tone}>{badge.label}</Badge><Badge tone="soft">{activity.postCount} 条照片分享</Badge><Badge tone="muted">{activity.commentCount} 条留言</Badge></div>
+          <div className="activity-badges"><Badge tone={badge.tone}>{badge.label}</Badge>{canViewMemories && <Badge tone="soft">{activity.postCount} 条回忆</Badge>}</div>
           <h2>{activity.title}</h2>
           <div className="activity-meta">
             <span><Clock3 size={14} />{formatActivityTime(activity.startsAt)}</span>
@@ -346,30 +324,30 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         </button>)}
       </div>}
 
-      <section className="activity-moments">
+      {canViewMemories && <section className="activity-moments">
         <div className="activity-section-head">
-          <div><h3>现场回忆</h3><p>把今天的笑声和风景留在这里</p></div>
-          <Badge tone="soft">{activity.posts.length} 条分享</Badge>
+          <div><h3>回忆</h3><p>写下这一刻，留下文字和照片</p></div>
+          <Badge tone="soft">{activity.posts.length} 条记录</Badge>
         </div>
         <div className="activity-composer">
-          <textarea rows="2" value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻的心情…（选填）" maxLength={1000} />
+          <textarea rows="2" value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻的心情或故事…（选填）" maxLength={1000} />
           {draft.files.length > 0 && <div className="activity-draft-photos">
             {draft.files.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
-              <img src={item.preview} alt={`待发布照片 ${index + 1}`} />
-              <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除照片"><X size={13} /></button>
+              <img src={item.preview} alt={`待补充图片 ${index + 1}`} />
+              <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
             </div>)}
           </div>}
           <div className="activity-composer-foot">
             <label className="activity-file-button">
               <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { selectPostFiles(activity.id, event.target.files); event.target.value = ''; }} />
-              <ImagePlus size={15} /><span>选择照片（{draft.files.length}/9）</span>
+              <ImagePlus size={15} /><span>添加图片（{draft.files.length}/9）</span>
             </label>
-            <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>发布照片</Button>
+            <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>补充记录</Button>
           </div>
         </div>
         {activity.posts.length > 0 ? <div className="activity-moment-list">
           {activity.posts.map(post => {
-            const postImages = post.images.map((image, index) => ({ url: image.url, alt: `${post.user?.displayName || '同窗'} 分享的活动照片 ${index + 1}` }));
+            const postImages = post.images.map((image, index) => ({ url: image.url, alt: `${post.user?.displayName || '同窗'} 补充的活动图片 ${index + 1}` }));
             return <div className="activity-moment" key={post.id}>
               <Avatar user={post.user} size="md" />
               <div className="activity-moment-body">
@@ -379,38 +357,15 @@ export default function ActivitiesPage({ bootstrap, notify }) {
                 </div>
                 {post.content && <p className="activity-moment-text">{post.content}</p>}
                 {postImages.length > 0 && <div className={cn('activity-moment-photos', `count-${postImages.length}`)}>
-                  {postImages.map((image, index) => <button type="button" key={image.url} onClick={() => openLightbox(postImages, index, `${post.user?.displayName || '同窗'} 的活动照片`)}>
+                  {postImages.map((image, index) => <button type="button" key={image.url} onClick={() => openLightbox(postImages, index, `${post.user?.displayName || '同窗'} 的活动回忆`)}>
                     <AuthImage url={image.url} alt={image.alt} />
                   </button>)}
                 </div>}
               </div>
             </div>;
           })}
-        </div> : <p className="activity-empty-note">还没有伙伴分享现场照片，来留下第一张回忆吧。</p>}
-      </section>
-
-      <section className="activity-guestbook">
-        <div className="activity-section-head">
-          <div><h3>留言板</h3><p>写下一句话，给这次活动加一点温度</p></div>
-          <Badge tone="soft"><MessageCircle size={12} />{activity.comments.length} 条留言</Badge>
-        </div>
-        <div className="activity-comment-form">
-          <input value={commentValue} onChange={event => setCommentDrafts(current => ({ ...current, [activity.id]: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submitComment(activity); } }} placeholder="说点什么吧…" maxLength={500} />
-          <Button size="sm" icon={Send} loading={commentBusy === activity.id} onClick={() => submitComment(activity)}>留言</Button>
-        </div>
-        {activity.comments.length > 0 ? <div className="activity-comments">
-          {activity.comments.map(comment => <div className="activity-comment" key={comment.id}>
-            <Avatar user={comment.user} size="sm" />
-            <div className="activity-comment-body">
-              <div className="activity-comment-head">
-                <div><b>{comment.user?.displayName || '同窗'}</b><small>{date(comment.createdAt, true)}</small></div>
-                {comment.canDelete && <button type="button" className="text-button muted" onClick={() => removeComment(activity, comment)}>删除</button>}
-              </div>
-              <p>{comment.content}</p>
-            </div>
-          </div>)}
-        </div> : <p className="activity-empty-note">还没有留言，来做第一个留言的人吧。</p>}
-      </section>
+        </div> : <p className="activity-empty-note">还没有回忆记录，来补充第一段回忆吧。</p>}
+      </section>}
     </article>;
   };
 
@@ -418,7 +373,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     <div className="page-title-row">
       <div>
         <h1>活动</h1>
-        <p>{me.role === 'ADMIN' ? '发布线下活动，收集大家的现场照片和留言，把共同的回忆好好留存。' : '一起走过的路、看过的风景，都在这里慢慢攒成我们的回忆。'}</p>
+        <p>{me.role === 'ADMIN' ? '发布线下活动，收集大家的文字和照片回忆，把共同的经历好好留存。' : '一起走过的路、看过的风景，都在这里慢慢攒成我们的回忆。'}</p>
       </div>
       {me.role === 'ADMIN' && <Button icon={Plus} onClick={openCreate}>发布活动</Button>}
     </div>
@@ -438,7 +393,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         </>}
         {weekList.length === 0 && <EmptyState icon={CalendarHeart} title="本周还没有活动安排" description={me.role === 'ADMIN' ? '点击右上角「发布活动」，把下一次相聚写进大家的期待里。' : '等管理员发布活动后，这里会出现本周的相聚安排；往期回忆也可以先翻一翻。'} action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
       </>}
-      {tab === 'past' && (pastList.length > 0 ? pastList.map(renderActivity) : <EmptyState icon={Camera} title="还没有往期回忆" description="每一次活动结束后，照片和留言都会慢慢攒成我们的回忆册。" />)}
+      {tab === 'past' && (pastList.length > 0 ? pastList.map(renderActivity) : <EmptyState icon={Camera} title="还没有往期回忆" description="每一次活动结束后，文字和照片都会慢慢攒成我们的回忆册。" />)}
     </div>}
 
     {editor && <Modal

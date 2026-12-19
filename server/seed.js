@@ -260,9 +260,6 @@ export function createSeedData() {
     activityPosts: [
       { id: 'activitypost_demo_1', activityId: 'activity_demo_2', userId: 'user_wang', content: '蛋糕上的蜡烛被我们一起吹灭了，希望下一个阶段大家都顺顺利利。', images: [], createdAt: '2026-11-28T11:30:00.000Z' }
     ],
-    activityComments: [
-      { id: 'activitycomment_demo_1', activityId: 'activity_demo_1', userId: 'user_zhang', content: '期待周六一起出发！', createdAt: '2026-12-16T09:00:00.000Z' }
-    ],
     scoreLines: {
       note: '2026 年深圳中考单科等级线；物理 = 物化合卷(140)等级线 × 50% 换算',
       sub_chinese: { aPlus: 102, a: 95, bPlus: 88, b: 76 },

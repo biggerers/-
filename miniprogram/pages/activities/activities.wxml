@@ -21,12 +21,12 @@
   <block wx:else>
     <block wx:if="{{tab === 'week'}}">
       <block wx:for="{{thisWeek}}" wx:key="id">
-        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, commentDrafts: commentDrafts, postBusyId: postBusyId, commentBusyId: commentBusyId}}" />
+        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postBusyId: postBusyId}}" />
       </block>
       <block wx:if="{{upcoming.length}}">
         <view class="act-subhead"><text class="strong">即将开始</text><text class="small muted">提前留出时间，一起出发</text></view>
         <block wx:for="{{upcoming}}" wx:key="id">
-          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, commentDrafts: commentDrafts, postBusyId: postBusyId, commentBusyId: commentBusyId}}" />
+          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postBusyId: postBusyId}}" />
         </block>
       </block>
       <view wx:if="{{!thisWeek.length && !upcoming.length}}" class="card empty act-empty-card">
@@ -37,12 +37,12 @@
     </block>
     <block wx:else>
       <block wx:for="{{past}}" wx:key="id">
-        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, commentDrafts: commentDrafts, postBusyId: postBusyId, commentBusyId: commentBusyId}}" />
+        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postBusyId: postBusyId}}" />
       </block>
       <view wx:if="{{!past.length}}" class="card empty act-empty-card">
         <view class="empty-icon"><ui-icon name="calendar" tone="gray" size="64" /></view>
         <view class="empty-title">还没有往期回忆</view>
-        <view class="small muted">每一次活动结束后，照片和留言都会慢慢攒成我们的回忆册。</view>
+        <view class="small muted">每一次活动结束后，文字和照片都会慢慢攒成我们的回忆册。</view>
       </view>
     </block>
   </block>
@@ -52,8 +52,7 @@
   <view class="card act-card">
     <view class="row gap-sm wrap act-badges">
       <view class="badge badge-{{item.bucketTone}}">{{item.bucketLabel}}</view>
-      <view class="badge badge-soft">{{item.posts.length}} 条照片分享</view>
-      <view class="badge badge-muted">{{item.comments.length}} 条留言</view>
+      <view wx:if="{{item.canViewMemories}}" class="badge badge-soft">{{item.posts.length}} 条回忆</view>
     </view>
     <view class="act-title">{{item.title}}</view>
     <view class="act-meta">
@@ -86,16 +85,16 @@
       </view>
     </view>
 
-    <view class="act-section">
+    <view wx:if="{{item.canViewMemories}}" class="act-section">
       <view class="between act-section-head">
         <view class="flex-1">
-          <view class="h3">现场回忆</view>
-          <view class="small muted act-section-sub">把今天的笑声和风景留在这里</view>
+          <view class="h3">回忆</view>
+          <view class="small muted act-section-sub">写下这一刻，留下文字和照片</view>
         </view>
-        <view class="badge badge-soft">{{item.posts.length}} 条分享</view>
+        <view class="badge badge-soft">{{item.posts.length}} 条记录</view>
       </view>
       <view class="act-composer">
-        <textarea class="textarea act-post-input" value="{{postContents[item.id] || ''}}" data-id="{{item.id}}" bindinput="onPostInput" maxlength="1000" placeholder="写下这一刻的心情…（选填）" />
+        <textarea class="textarea act-post-input" value="{{postContents[item.id] || ''}}" data-id="{{item.id}}" bindinput="onPostInput" maxlength="1000" placeholder="写下这一刻的心情或故事…（选填）" />
         <view wx:if="{{postPreviews[item.id] && postPreviews[item.id].length}}" class="act-draft-photos">
           <view wx:for="{{postPreviews[item.id]}}" wx:for-item="preview" wx:key="*this" class="act-draft-photo">
             <image src="{{preview}}" mode="aspectFill" class="act-fill" />
@@ -104,9 +103,9 @@
         </view>
         <view class="between act-composer-foot">
           <button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="choosePostPhotos">
-            <ui-icon name="plus" tone="teal" size="24" /><text>选择照片（{{postPreviews[item.id] ? postPreviews[item.id].length : 0}}/9）</text>
+            <ui-icon name="plus" tone="teal" size="24" /><text>添加图片（{{postPreviews[item.id] ? postPreviews[item.id].length : 0}}/9）</text>
           </button>
-          <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">发布照片</button>
+          <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">补充记录</button>
         </view>
       </view>
 
@@ -131,37 +130,7 @@
           </view>
         </view>
       </view>
-      <view wx:else class="act-empty-note">还没有伙伴分享现场照片，来留下第一张回忆吧。</view>
-    </view>
-
-    <view class="act-section">
-      <view class="between act-section-head">
-        <view class="flex-1">
-          <view class="h3">留言板</view>
-          <view class="small muted act-section-sub">写下一句话，给这次活动加一点温度</view>
-        </view>
-        <view class="badge badge-soft">{{item.comments.length}} 条留言</view>
-      </view>
-      <view class="row gap-sm act-comment-form">
-        <input class="input act-comment-input flex-1" value="{{commentDrafts[item.id] || ''}}" data-id="{{item.id}}" bindinput="onCommentInput" bindconfirm="submitComment" confirm-type="send" maxlength="500" placeholder="说点什么吧…" />
-        <button class="btn btn-sm" loading="{{commentBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitComment">留言</button>
-      </view>
-      <view wx:if="{{item.comments.length}}" class="act-comments">
-        <view wx:for="{{item.comments}}" wx:for-item="comment" wx:key="id" class="act-comment">
-          <avatar user="{{comment.user}}" size="sm" />
-          <view class="flex-1">
-            <view class="between">
-              <view class="row gap-sm act-moment-name">
-                <text class="strong small">{{comment.user.displayName || '同窗'}}</text>
-                <text class="act-comment-date">{{comment.dateText}}</text>
-              </view>
-              <view wx:if="{{comment.canDelete}}" class="act-link-danger" data-activity-id="{{item.id}}" data-comment-id="{{comment.id}}" bindtap="removeComment">删除</view>
-            </view>
-            <view class="act-comment-text">{{comment.content}}</view>
-          </view>
-        </view>
-      </view>
-      <view wx:else class="act-empty-note">还没有留言，来做第一个留言的人吧。</view>
+      <view wx:else class="act-empty-note">还没有回忆记录，来补充第一段回忆吧。</view>
     </view>
   </view>
 </template>

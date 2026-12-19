@@ -11,25 +11,22 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap) => {
     const url = `${image.url}?v=${version}`;
     return { ...image, url, src: imageMap[url] || '' };
   });
-  const posts = (activity.posts || []).map(post => ({
+  const canViewMemories = activity.canViewMemories !== false;
+  const posts = canViewMemories ? (activity.posts || []).map(post => ({
     ...post,
     dateText: fmt.date(post.createdAt, true),
     images: (post.images || []).map(image => ({ ...image, src: imageMap[image.url] || '' }))
-  }));
-  const comments = (activity.comments || []).map(comment => ({
-    ...comment,
-    dateText: fmt.date(comment.createdAt, true)
-  }));
+  })) : [];
   return {
     ...activity,
     bucketLabel,
     bucketTone,
+    canViewMemories,
     dateText: fmt.date(activity.startsAt, true),
     posterUrl,
     posterSrc: posterUrl ? (imageMap[posterUrl] || '') : '',
     images,
     posts,
-    comments,
     hasCoord: activity.latitude != null && activity.longitude != null
   };
 };
@@ -64,9 +61,7 @@ Page({
     postContents: {},
     postFiles: {},
     postPreviews: {},
-    commentDrafts: {},
-    postBusyId: '',
-    commentBusyId: ''
+    postBusyId: ''
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
@@ -187,7 +182,7 @@ Page({
     const id = event.currentTarget.dataset.id;
     const existing = this.data.postFiles[id] || [];
     const remain = MAX_POST_PHOTOS - existing.length;
-    if (remain <= 0) { toast('每个照片分享最多 9 张照片'); return; }
+    if (remain <= 0) { toast('每次最多可添加 9 张图片'); return; }
     wx.chooseMedia({
       count: remain,
       mediaType: ['image'],
@@ -227,35 +222,39 @@ Page({
     const id = event.currentTarget.dataset.id;
     if (this.data.postBusyId) return;
     const files = this.data.postFiles[id] || [];
-    if (!files.length) { toast('请至少选择一张活动照片再分享'); return; }
     const content = (this.data.postContents[id] || '').trim();
+    if (!content && !files.length) { toast('请填写回忆内容或至少选择一张图片'); return; }
     const previousIds = new Set(((this.findActivity(id) || {}).posts || []).map(post => post.id));
     this.setData({ postBusyId: id });
     let createdPostId = '';
     try {
-      let activity = await uploadFile(`/api/activities/${id}/posts`, {
-        filePath: files[0],
-        name: 'images',
-        formData: { content }
-      });
-      const created = (activity.posts || []).find(post => !previousIds.has(post.id) && post.isMine) || (activity.posts || [])[0];
-      createdPostId = created ? created.id : '';
-      if (!createdPostId) throw new Error('照片分享已提交，请刷新查看');
-      for (let index = 1; index < files.length; index += 1) {
-        await uploadFile(`/api/activities/${id}/posts/${createdPostId}/images`, {
-          filePath: files[index],
-          name: 'image'
+      if (!files.length) {
+        await request(`/api/activities/${id}/posts`, { method: 'POST', data: { content } });
+      } else {
+        let activity = await uploadFile(`/api/activities/${id}/posts`, {
+          filePath: files[0],
+          name: 'images',
+          formData: { content }
         });
+        const created = (activity.posts || []).find(post => !previousIds.has(post.id) && post.isMine) || (activity.posts || [])[0];
+        createdPostId = created ? created.id : '';
+        if (!createdPostId) throw new Error('回忆记录已提交，请刷新查看');
+        for (let index = 1; index < files.length; index += 1) {
+          await uploadFile(`/api/activities/${id}/posts/${createdPostId}/images`, {
+            filePath: files[index],
+            name: 'image'
+          });
+        }
       }
       this.clearPostDraft(id);
       haptic();
-      toast('照片已分享，这份回忆又添了一页', 'success');
+      toast('回忆记录已补充', 'success');
       await this.load();
     } catch (error) {
       if (createdPostId) {
         this.clearPostDraft(id);
         haptic();
-        toast('照片已发布，部分照片未上传成功');
+        toast('回忆记录已发布，部分图片未上传成功');
         await this.load();
       } else {
         toast(error.message);
@@ -267,51 +266,14 @@ Page({
   removePost(event) {
     const { activityId, postId } = event.currentTarget.dataset;
     wx.showModal({
-      title: '删除照片分享',
-      content: '确定删除这条照片分享吗？',
+      title: '删除回忆记录',
+      content: '确定删除这条回忆记录吗？',
       success: async res => {
         if (!res.confirm) return;
         try {
           await request(`/api/activities/${activityId}/posts/${postId}`, { method: 'DELETE' });
           haptic();
-          toast('照片分享已删除', 'success');
-          await this.load();
-        } catch (error) { toast(error.message); }
-      }
-    });
-  },
-  onCommentInput(event) {
-    const id = event.currentTarget.dataset.id;
-    this.setData({ commentDrafts: { ...this.data.commentDrafts, [id]: event.detail.value } });
-  },
-  async submitComment(event) {
-    const id = event.currentTarget.dataset.id;
-    if (this.data.commentBusyId) return;
-    const content = (this.data.commentDrafts[id] || '').trim();
-    if (!content) { toast('请先写下留言内容'); return; }
-    this.setData({ commentBusyId: id });
-    try {
-      await request(`/api/activities/${id}/comments`, { method: 'POST', data: { content } });
-      const commentDrafts = { ...this.data.commentDrafts };
-      delete commentDrafts[id];
-      this.setData({ commentDrafts });
-      haptic();
-      toast('留言已送达', 'success');
-      await this.load();
-    } catch (error) { toast(error.message); }
-    finally { this.setData({ commentBusyId: '' }); }
-  },
-  removeComment(event) {
-    const { activityId, commentId } = event.currentTarget.dataset;
-    wx.showModal({
-      title: '删除留言',
-      content: '确定删除这条留言吗？',
-      success: async res => {
-        if (!res.confirm) return;
-        try {
-          await request(`/api/activities/${activityId}/comments/${commentId}`, { method: 'DELETE' });
-          haptic();
-          toast('留言已删除', 'success');
+          toast('回忆记录已删除', 'success');
           await this.load();
         } catch (error) { toast(error.message); }
       }
