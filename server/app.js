@@ -16,6 +16,7 @@ import { createPracticePdf } from './pdf.js';
 import { parsePaperPdf } from './paperParser.js';
 import { sendSubscribeMessage } from './wechatSubscribe.js';
 import { MAX_WECHAT_BINDINGS, wechatBindingsOf } from './wechatBindings.js';
+import { isTestAccount, scopeDataForViewer } from './visibility.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const asyncRoute = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -73,6 +74,9 @@ function addAudit(data, actorId, action, entityType, entityId, reason = '', befo
 
 function addNotification(data, { userId, actorId = null, type, content, targetType = '', targetId = '', refId = null }) {
   if (!userId || userId === actorId) return;
+  const actor = actorId ? (data.users || []).find(user => user.id === actorId) : null;
+  const target = (data.users || []).find(user => user.id === userId);
+  if (isTestAccount(actor) && !isTestAccount(target)) return;
   data.notifications ||= [];
   data.notifications.push({ id: uid('notif'), userId, actorId, type, content: text(content, 300), targetType, targetId, refId, createdAt: now(), readAt: null });
   if (data.notifications.length > 4000) data.notifications.splice(0, data.notifications.length - 4000);
@@ -93,14 +97,18 @@ function publicExam(exam, privileged = false) {
 export async function createApp(options = {}) {
   const store = await new Store(options.dataDirectory).init();
   const app = express();
-  const pushSubscribe = (userId, kind, payload) => {
+  const viewOf = req => scopeDataForViewer(store.data, req.user);
+  const pushSubscribe = (userId, kind, payload, actorId = null) => {
     const target = store.data.users.find(item => item.id === userId);
-    if (target) sendSubscribeMessage(store, target, kind, payload).catch(() => {});
+    if (!target) return;
+    const actor = actorId ? store.data.users.find(item => item.id === actorId) : null;
+    if (isTestAccount(actor) && !isTestAccount(target)) return;
+    sendSubscribeMessage(store, target, kind, payload).catch(() => {});
   };
-  const unreadNotifications = userId => (store.data.notifications || []).filter(item => item.userId === userId && !item.readAt).length;
-  const serializeNotification = item => ({
+  const unreadNotifications = (userId, data = store.data) => ((data.notifications || []).filter(item => item.userId === userId && !item.readAt && !isTestAccount((data.users || []).find(user => user.id === item.actorId))).length);
+  const serializeNotification = (item, data = store.data) => ({
     ...item,
-    actor: item.actorId ? publicUser(store.data.users.find(user => user.id === item.actorId)) : null
+    actor: item.actorId ? publicUser((data.users || []).find(user => user.id === item.actorId)) : null
   });
   const sessions = new Map();
   const attempts = new Map();
@@ -338,18 +346,22 @@ export async function createApp(options = {}) {
   }));
 
   app.get('/api/bootstrap', auth, (req, res) => {
-    const students = store.data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE').map(publicUser);
-    send(res, { user: publicUser(req.user), group: store.data.group, subjects: store.data.subjects.filter(item => item.status === 'ENABLED').sort((a, b) => a.sort - b.sort), students, notificationsUnread: unreadNotifications(req.user.id), dashboard: req.user.role === 'STUDENT' ? buildDashboard(store.data, req.user.id) : null });
+    const data = viewOf(req);
+    const students = data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE').map(publicUser);
+    send(res, { user: publicUser(req.user), group: data.group, subjects: data.subjects.filter(item => item.status === 'ENABLED').sort((a, b) => a.sort - b.sort), students, notificationsUnread: unreadNotifications(req.user.id, data), dashboard: req.user.role === 'STUDENT' ? buildDashboard(data, req.user.id) : null });
   });
   app.get('/api/dashboard', auth, (req, res) => {
-    const userId = req.user.role === 'ADMIN' ? text(req.query.userId || store.data.users.find(user => user.role === 'STUDENT')?.id) : req.user.id;
+    const data = viewOf(req);
+    const requestedUserId = req.user.role === 'ADMIN' ? text(req.query.userId || data.users.find(user => user.role === 'STUDENT' && user.status === 'ACTIVE')?.id) : req.user.id;
+    if (req.user.role === 'ADMIN' && req.query.userId && !data.users.some(user => user.id === requestedUserId && user.role === 'STUDENT')) fail(404, '学生不存在或无权查看', 'NOT_FOUND');
+    const userId = requestedUserId;
     if (!ownsOrAdmin(req, userId)) fail(403, '不可查看其他学生的详细成绩', 'FORBIDDEN');
-    send(res, buildDashboard(store.data, userId));
+    send(res, buildDashboard(data, userId));
   });
-  app.get('/api/admin/overview', auth, adminOnly, (req, res) => send(res, adminOverview(store.data)));
+  app.get('/api/admin/overview', auth, adminOnly, (req, res) => send(res, adminOverview(viewOf(req))));
   app.get('/api/peer-comparison', auth, (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '请使用学生账号查看个人同伴视图', 'FORBIDDEN');
-    const comparison = buildPeerComparison(store.data, req.user, text(req.query.subjectId));
+    const comparison = buildPeerComparison(viewOf(req), req.user, text(req.query.subjectId));
     if (!comparison) fail(404, '科目不存在', 'NOT_FOUND');
     send(res, comparison);
   });
@@ -363,10 +375,11 @@ export async function createApp(options = {}) {
   }));
 
   app.get('/api/notifications', auth, (req, res) => {
-    const records = (store.data.notifications || [])
+    const data = viewOf(req);
+    const records = (data.notifications || [])
       .filter(item => item.userId === req.user.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    send(res, { items: records.slice(0, 100).map(serializeNotification), unreadCount: records.filter(item => !item.readAt).length });
+    send(res, { items: records.slice(0, 100).map(item => serializeNotification(item, data)), unreadCount: records.filter(item => !item.readAt).length });
   });
   app.post('/api/notifications/read', auth, asyncRoute(async (req, res) => {
     const ids = Array.isArray(req.body.ids) ? req.body.ids.map(String) : null;
@@ -376,7 +389,7 @@ export async function createApp(options = {}) {
         if (!ids || ids.includes(item.id)) item.readAt = now();
       });
     });
-    send(res, { success: true, unreadCount: unreadNotifications(req.user.id) });
+    send(res, { success: true, unreadCount: unreadNotifications(req.user.id, viewOf(req)) });
   }));
   app.post('/api/subscriptions', auth, asyncRoute(async (req, res) => {
     const allowed = new Set(['interaction', 'score', 'task']);
@@ -391,7 +404,7 @@ export async function createApp(options = {}) {
     send(res, { success: true, quota: store.data.users.find(item => item.id === req.user.id)?.subscribeQuota || {} });
   }));
 
-  app.get('/api/users', auth, adminOnly, (req, res) => send(res, store.data.users.map(publicUser)));
+  app.get('/api/users', auth, adminOnly, (req, res) => send(res, viewOf(req).users.map(publicUser)));
   app.post('/api/users', auth, adminOnly, asyncRoute(async (req, res) => {
     const account = text(req.body.account, 32).toLowerCase();
     const displayName = text(req.body.displayName, 30);
@@ -410,7 +423,7 @@ export async function createApp(options = {}) {
   }));
   app.patch('/api/users/:id', auth, adminOnly, asyncRoute(async (req, res) => {
     const id = req.params.id;
-    if (!store.data.users.some(user => user.id === id)) fail(404, '用户不存在', 'NOT_FOUND');
+    if (!viewOf(req).users.some(user => user.id === id)) fail(404, '用户不存在', 'NOT_FOUND');
     if (id === req.user.id && req.body.status === 'DISABLED') fail(400, '不能停用当前登录的管理员账号', 'INVALID_OPERATION');
     await store.transaction(data => {
       const user = data.users.find(item => item.id === id);
@@ -428,7 +441,7 @@ export async function createApp(options = {}) {
   }));
   app.post('/api/users/:id/reset-password', auth, adminOnly, asyncRoute(async (req, res) => {
     const id = req.params.id;
-    if (!store.data.users.some(user => user.id === id)) fail(404, '用户不存在', 'NOT_FOUND');
+    if (!viewOf(req).users.some(user => user.id === id)) fail(404, '用户不存在', 'NOT_FOUND');
     const initialPassword = `Tc${crypto.randomBytes(6).toString('hex')}26`;
     await store.transaction(data => {
       data.users.find(user => user.id === id).passwordHash = bcrypt.hashSync(initialPassword, 10);
@@ -479,12 +492,12 @@ export async function createApp(options = {}) {
   app.get('/api/scores', auth, (req, res) => {
     const userId = req.user.role === 'ADMIN' ? text(req.query.userId) : req.user.id;
     if (userId && !ownsOrAdmin(req, userId)) fail(403, '不可查看其他学生成绩', 'FORBIDDEN');
-    const records = store.data.assessments.filter(item => !userId || item.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const records = viewOf(req).assessments.filter(item => !userId || item.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     send(res, records);
   });
   app.post('/api/scores', auth, adminOnly, asyncRoute(async (req, res) => {
     const userId = text(req.body.userId); const subjectId = text(req.body.subjectId);
-    const user = store.data.users.find(item => item.id === userId && item.role === 'STUDENT');
+    const user = viewOf(req).users.find(item => item.id === userId && item.role === 'STUDENT');
     const subject = store.data.subjects.find(item => item.id === subjectId);
     if (!user || !subject) fail(404, '学生或科目不存在', 'NOT_FOUND');
     const error = validateScore(req.body.score, subject.fullScore); if (error) fail(400, error, 'INVALID_SCORE');
@@ -500,12 +513,12 @@ export async function createApp(options = {}) {
   app.get('/api/targets', auth, (req, res) => {
     const userId = req.user.role === 'ADMIN' ? text(req.query.userId) : req.user.id;
     if (userId && !ownsOrAdmin(req, userId)) fail(403, '不可查看其他学生目标', 'FORBIDDEN');
-    send(res, store.data.targets.filter(item => !userId || item.userId === userId).sort((a, b) => b.version - a.version));
+    send(res, viewOf(req).targets.filter(item => !userId || item.userId === userId).sort((a, b) => b.version - a.version));
   });
   app.post('/api/targets', auth, adminOnly, asyncRoute(async (req, res) => {
     const { userId, subjectId } = req.body;
     const subject = store.data.subjects.find(item => item.id === subjectId);
-    const user = store.data.users.find(item => item.id === userId && item.role === 'STUDENT');
+    const user = viewOf(req).users.find(item => item.id === userId && item.role === 'STUDENT');
     if (!subject || !user) fail(404, '学生或科目不存在', 'NOT_FOUND');
     const error = validateScore(req.body.targetScore, subject.fullScore); if (error) fail(400, error, 'INVALID_SCORE');
     if (!text(req.body.reason)) fail(400, '目标调整必须填写原因', 'MISSING_REASON');
@@ -535,8 +548,9 @@ export async function createApp(options = {}) {
   }));
 
   app.get('/api/score-requests', auth, (req, res) => {
-    const records = store.data.scoreRequests.filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    send(res, records.map(item => ({ ...item, user: publicUser(store.data.users.find(user => user.id === item.userId)), subject: store.data.subjects.find(subject => subject.id === item.subjectId) })));
+    const data = viewOf(req);
+    const records = data.scoreRequests.filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    send(res, records.map(item => ({ ...item, user: publicUser(data.users.find(user => user.id === item.userId)), subject: data.subjects.find(subject => subject.id === item.subjectId) })));
   });
   app.post('/api/score-requests', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '管理员请使用直接录入接口', 'FORBIDDEN');
@@ -554,12 +568,13 @@ export async function createApp(options = {}) {
       data.assessments.push({ id: assessmentId, userId: req.user.id, subjectId: subject.id, subjectVersion: subject.version, score: Number(req.body.score), fullScore: subject.fullScore, subItemScores, source: text(req.body.source, 40) || 'STAGE_EXAM', kind: 'CURRENT', status: 'EFFECTIVE', occurredAt: new Date(occurredAt).toISOString(), createdAt: now(), comparisonGroup: text(req.body.comparisonGroup || req.body.source, 80) || 'STAGE_EXAM', note: text(req.body.note, 500), scoreRequestId: id });
       addAudit(data, req.user.id, 'SCORE_POSTED', 'SCORE_REQUEST', id, `学生提交成绩，直接生效${previous ? `（此前有效分 ${previous.score}）` : '（首条成绩）'}`, previous ? { score: previous.score, occurredAt: previous.occurredAt, source: previous.source } : null, { subjectId: subject.id, score: Number(req.body.score), occurredAt, assessmentId });
     });
-    send(res, { ...store.data.scoreRequests.find(item => item.id === id), assessmentId }, 201);
+    send(res, { ...viewOf(req).scoreRequests.find(item => item.id === id), assessmentId }, 201);
   }));
   app.delete('/api/score-requests/:id', auth, adminOnly, asyncRoute(async (req, res) => {
-    const existing = store.data.scoreRequests.find(item => item.id === req.params.id);
+    const data = viewOf(req);
+    const existing = data.scoreRequests.find(item => item.id === req.params.id);
     if (!existing) fail(404, '成绩记录不存在', 'NOT_FOUND');
-    const linkedAssessments = (store.data.assessments || []).filter(item => item.scoreRequestId === existing.id);
+    const linkedAssessments = (data.assessments || []).filter(item => item.scoreRequestId === existing.id);
     await store.transaction(data => {
       data.scoreRequests = data.scoreRequests.filter(item => item.id !== existing.id);
       const assessmentIds = new Set(linkedAssessments.map(item => item.id));
@@ -569,7 +584,7 @@ export async function createApp(options = {}) {
     send(res, { id: existing.id, deleted: true, linkedAssessments: linkedAssessments.length });
   }));
   app.post('/api/score-requests/:id/withdraw', auth, asyncRoute(async (req, res) => {
-    const request = store.data.scoreRequests.find(item => item.id === req.params.id);
+    const request = (viewOf(req).scoreRequests || []).find(item => item.id === req.params.id);
     if (!request || !ownsOrAdmin(req, request.userId)) fail(404, '申请不存在', 'NOT_FOUND');
     if (request.status !== 'PENDING') fail(409, '申请已处理，不能撤回', 'INVALID_STATE');
     await store.transaction(data => {
@@ -581,7 +596,7 @@ export async function createApp(options = {}) {
     send(res, { success: true });
   }));
   app.post('/api/score-requests/:id/review', auth, adminOnly, asyncRoute(async (req, res) => {
-    const existing = store.data.scoreRequests.find(item => item.id === req.params.id);
+    const existing = (viewOf(req).scoreRequests || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '申请不存在', 'NOT_FOUND');
     if (existing.status !== 'PENDING') fail(409, '该申请已被处理，请刷新查看最新结果', 'CONCURRENT_MODIFICATION');
     const decision = req.body.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
@@ -600,8 +615,8 @@ export async function createApp(options = {}) {
       const subjectName = data.subjects.find(item => item.id === request.subjectId)?.name || '成绩';
       addNotification(data, { userId: request.userId, actorId: req.user.id, type: 'score', content: `你的${subjectName}更新申请已${decision === 'APPROVED' ? '通过' : `被驳回：${text(req.body.reason, 40)}`}`, targetType: 'score', targetId: request.id });
     });
-    pushSubscribe(existing.userId, 'score', { title: '成绩申请有结果了', content: decision === 'APPROVED' ? '你的成绩更新申请已通过' : '你的成绩更新申请被驳回', page: 'pages/scores/scores' });
-    send(res, { request: store.data.scoreRequests.find(item => item.id === existing.id), assessmentId });
+    pushSubscribe(existing.userId, 'score', { title: '成绩申请有结果了', content: decision === 'APPROVED' ? '你的成绩更新申请已通过' : '你的成绩更新申请被驳回', page: 'pages/scores/scores' }, req.user.id);
+    send(res, { request: (viewOf(req).scoreRequests || []).find(item => item.id === existing.id), assessmentId });
   }));
 
   const pdfUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 }, fileFilter: (req, file, callback) => callback(file.mimetype === 'application/pdf' ? null : new HttpError(400, '请上传 PDF 格式的试卷文件', 'INVALID_FILE_TYPE'), file.mimetype === 'application/pdf') });
@@ -664,13 +679,13 @@ export async function createApp(options = {}) {
 
   app.post('/api/practice/available', auth, (req, res) => {
     const userId = req.user.role === 'ADMIN' ? text(req.body.userId || req.user.id) : req.user.id;
-    const questions = availableQuestions(store.data, userId, req.body);
+    const questions = availableQuestions(viewOf(req), userId, req.body);
     send(res, { count: questions.length, totalScore: questions.reduce((sum, question) => sum + Number(question.fullScore), 0), questions: questions.map(question => publicQuestion(question, req.user.role === 'ADMIN')) });
   });
   app.post('/api/practice/generate', auth, asyncRoute(async (req, res) => {
     const userId = req.user.role === 'ADMIN' ? text(req.body.userId) : req.user.id;
     if (req.user.role === 'ADMIN' && !userId) fail(400, '请选择练习所属学生', 'MISSING_USER');
-    const student = store.data.users.find(user => user.id === userId && user.role === 'STUDENT');
+    const student = viewOf(req).users.find(user => user.id === userId && user.role === 'STUDENT');
     const subject = store.data.subjects.find(item => item.id === req.body.subjectId && item.status === 'ENABLED');
     if (!student || !subject) fail(404, '学生或科目不存在', 'NOT_FOUND');
     const count = Math.min(50, Math.max(1, Number(req.body.count) || 10));
@@ -710,11 +725,12 @@ export async function createApp(options = {}) {
     send(res, { ...store.data.exports.find(item => item.id === batch.id), downloadUrl: `/api/practice/exports/${batch.id}/download` }, 201);
   }));
   app.get('/api/practice/exports', auth, (req, res) => {
-    const records = store.data.exports.filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(item => ({ ...item, user: publicUser(store.data.users.find(user => user.id === item.userId)), subject: store.data.subjects.find(subject => subject.id === item.subjectId) }));
+    const data = viewOf(req);
+    const records = data.exports.filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(item => ({ ...item, user: publicUser(data.users.find(user => user.id === item.userId)), subject: data.subjects.find(subject => subject.id === item.subjectId) }));
     send(res, records);
   });
   app.get('/api/practice/exports/:id/download', auth, asyncRoute(async (req, res) => {
-    const record = store.data.exports.find(item => item.id === req.params.id);
+    const record = (viewOf(req).exports || []).find(item => item.id === req.params.id);
     if (!record || !ownsOrAdmin(req, record.userId)) fail(404, '导出记录不存在', 'NOT_FOUND');
     if (record.status !== 'SUCCESS') fail(409, '文件尚未生成成功', 'INVALID_STATE');
     const filePath = path.join(store.directory, 'exports', `${record.id}.pdf`);
@@ -757,7 +773,7 @@ export async function createApp(options = {}) {
     send(res, { ...saved, user: publicUser(req.user) }, 201);
   }));
   app.delete('/api/weekly-plans/:id', auth, asyncRoute(async (req, res) => {
-    const plan = store.data.weeklyPlans.find(item => item.id === req.params.id);
+    const plan = (viewOf(req).weeklyPlans || []).find(item => item.id === req.params.id);
     if (!plan) fail(404, '每周计划不存在', 'NOT_FOUND');
     if (plan.userId !== req.user.id) fail(403, '只能删除自己的每周计划', 'FORBIDDEN');
     await store.transaction(data => {
@@ -768,27 +784,30 @@ export async function createApp(options = {}) {
     send(res, { id: plan.id, deleted: true });
   }));
   app.get('/api/weekly-plans', auth, (req, res) => {
+    const data = viewOf(req);
     const weekStart = text(req.query.week, 10) || weekStartOf();
-    const records = store.data.weeklyPlans
+    const records = data.weeklyPlans
       .filter(item => item.weekStart === weekStart)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map(plan => ({ ...plan, user: publicUser(store.data.users.find(user => user.id === plan.userId)) }));
+      .map(plan => ({ ...plan, user: publicUser(data.users.find(user => user.id === plan.userId)) }));
     send(res, { weekStart, plans: records });
   });
   app.get('/api/weekly-plans/history/:userId', auth, (req, res) => {
     if (!ownsOrAdmin(req, req.params.userId)) fail(404, '每周计划不存在或无权查看', 'NOT_FOUND');
-    const user = store.data.users.find(item => item.id === req.params.userId);
+    const data = viewOf(req);
+    const user = data.users.find(item => item.id === req.params.userId);
     if (!user) fail(404, '用户不存在', 'NOT_FOUND');
-    const records = store.data.weeklyPlans
+    const records = data.weeklyPlans
       .filter(item => item.userId === req.params.userId)
       .sort((a, b) => b.weekStart.localeCompare(a.weekStart));
     send(res, { user: publicUser(user), plans: records });
   });
   app.get('/api/weekly-plans/archive', auth, (req, res) => {
-    const records = store.data.weeklyPlans
-      .filter(item => store.data.users.find(user => user.id === item.userId)?.role === 'STUDENT')
+    const data = viewOf(req);
+    const records = data.weeklyPlans
+      .filter(item => data.users.find(user => user.id === item.userId)?.role === 'STUDENT')
       .sort((a, b) => b.weekStart.localeCompare(a.weekStart) || b.updatedAt.localeCompare(a.updatedAt))
-      .map(plan => ({ ...plan, user: publicUser(store.data.users.find(user => user.id === plan.userId)) }));
+      .map(plan => ({ ...plan, user: publicUser(data.users.find(user => user.id === plan.userId)) }));
     send(res, { plans: records });
   });
 
@@ -849,7 +868,7 @@ export async function createApp(options = {}) {
   app.delete('/api/topics/:id', auth, adminOnly, asyncRoute(async (req, res) => {
     const topic = (store.data.topics || []).find(item => item.id === req.params.id);
     if (!topic) fail(404, '专题不存在', 'NOT_FOUND');
-    const bound = (store.data.tasks || []).filter(item => item.topicId === topic.id).length;
+    const bound = (viewOf(req).tasks || []).filter(item => item.topicId === topic.id).length;
     if (bound) fail(409, `该专题下还有 ${bound} 个任务，请先处理后再删除专题`, 'TOPIC_IN_USE');
     await store.transaction(data => {
       data.topics = data.topics.filter(item => item.id !== topic.id);
@@ -861,10 +880,10 @@ export async function createApp(options = {}) {
   app.get('/api/sports/overview', auth, (req, res) => {
     const projectId = text(req.query.projectId || '', 40);
     const userId = req.user.role === 'ADMIN' ? text(req.query.userId || '', 40) : null;
-    send(res, buildSportsOverview(store.data, req.user, projectId, userId));
+    send(res, buildSportsOverview(viewOf(req), req.user, projectId, userId));
   });
   app.get('/api/sports/monthly-refreshes/:userId', auth, (req, res) => {
-    const result = buildSportRefreshRecords(store.data, req.user, req.params.userId, text(req.query.month || '', 7));
+    const result = buildSportRefreshRecords(viewOf(req), req.user, req.params.userId, text(req.query.month || '', 7));
     if (!result) fail(404, '成员不存在或无权查看', 'NOT_FOUND');
     send(res, result);
   });
@@ -883,7 +902,7 @@ export async function createApp(options = {}) {
     send(res, store.data.sportProjects.find(item => item.id === id), 201);
   }));
   app.put('/api/sports/projects/:id', auth, asyncRoute(async (req, res) => {
-    const existing = (store.data.sportProjects || []).find(item => item.id === req.params.id);
+    const existing = (viewOf(req).sportProjects || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '体育项目不存在', 'NOT_FOUND');
     const allowed = req.user.role === 'ADMIN' || (req.user.role === 'STUDENT' && existing.ownerId === req.user.id);
     if (!allowed) fail(403, '只能编辑自己创建的体育项目', 'FORBIDDEN');
@@ -905,7 +924,7 @@ export async function createApp(options = {}) {
     send(res, updated);
   }));
   app.delete('/api/sports/projects/:id', auth, asyncRoute(async (req, res) => {
-    const existing = (store.data.sportProjects || []).find(item => item.id === req.params.id);
+    const existing = (viewOf(req).sportProjects || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '体育项目不存在', 'NOT_FOUND');
     const allowed = req.user.role === 'ADMIN' || (req.user.role === 'STUDENT' && existing.ownerId === req.user.id);
     if (!allowed) fail(403, '只能删除自己创建的体育项目', 'FORBIDDEN');
@@ -927,8 +946,8 @@ export async function createApp(options = {}) {
     send(res, { id: existing.id, deleted: true, ...removed });
   }));
   app.post('/api/sports/records', auth, asyncRoute(async (req, res) => {
-    const project = (store.data.sportProjects || []).find(item => item.id === req.body.projectId);
-    if (!sportProjectVisibleTo(project, req.user)) fail(404, '体育项目不存在或无权记录', 'NOT_FOUND');
+    const project = (viewOf(req).sportProjects || []).find(item => item.id === req.body.projectId);
+    if (!project || !sportProjectVisibleTo(project, req.user)) fail(404, '体育项目不存在或无权记录', 'NOT_FOUND');
     const value = Number(req.body.value);
     if (!Number.isFinite(value) || value <= 0 || value > 100000) fail(400, '成绩需为大于 0 的数字', 'INVALID_VALUE');
     const occurredAt = text(req.body.occurredAt, 10) || now().slice(0, 10);
@@ -942,12 +961,12 @@ export async function createApp(options = {}) {
     send(res, store.data.sportRecords.find(item => item.id === id), 201);
   }));
   app.put('/api/sports/records/:id', auth, asyncRoute(async (req, res) => {
-    const existing = (store.data.sportRecords || []).find(item => item.id === req.params.id);
+    const existing = (viewOf(req).sportRecords || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '成绩记录不存在', 'NOT_FOUND');
     if (existing.userId !== req.user.id) fail(403, '只能编辑自己提交的体育成绩', 'FORBIDDEN');
     if (existing.source !== 'SELF' || existing.competitionId) fail(403, '比赛成绩由管理员录入，不能自行修改', 'FORBIDDEN');
     const projectId = text(req.body.projectId, 40) || existing.projectId;
-    const project = (store.data.sportProjects || []).find(item => item.id === projectId);
+    const project = (viewOf(req).sportProjects || []).find(item => item.id === projectId);
     if (!project || !sportProjectVisibleTo(project, req.user)) fail(404, '体育项目不存在或无权记录', 'NOT_FOUND');
     const value = Number(req.body.value);
     if (!Number.isFinite(value) || value <= 0 || value > 100000) fail(400, '成绩需为大于 0 的数字', 'INVALID_VALUE');
@@ -970,8 +989,8 @@ export async function createApp(options = {}) {
   }));
   app.post('/api/sports/records/:id/like', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴成绩点赞', 'FORBIDDEN');
-    const record = (store.data.sportRecords || []).find(item => item.id === req.params.id);
-    const project = record && (store.data.sportProjects || []).find(item => item.id === record.projectId);
+    const record = (viewOf(req).sportRecords || []).find(item => item.id === req.params.id);
+    const project = record && (viewOf(req).sportProjects || []).find(item => item.id === record.projectId);
     if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
     if (record.userId === req.user.id) fail(400, '不能给自己的成绩点赞', 'INVALID_TARGET');
     await store.transaction(data => {
@@ -980,15 +999,16 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'SPORT_RECORD_LIKE_ADDED', 'SPORT_PROJECT', record.projectId, '给同伴体育成绩点赞', null, { recordId: record.id });
       addNotification(data, { userId: record.userId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的体育记录「${project?.name || '体育项目'}」`, targetType: 'sport', targetId: record.id });
     });
-    pushSubscribe(record.userId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的体育记录`, page: 'pages/sports/sports' });
-    const likes = (store.data.sportRecordLikes || []).filter(item => item.recordId === record.id);
-    const dislikes = (store.data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
+    pushSubscribe(record.userId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的体育记录`, page: 'pages/sports/sports' }, req.user.id);
+    const data = viewOf(req);
+    const likes = (data.sportRecordLikes || []).filter(item => item.recordId === record.id);
+    const dislikes = (data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
     send(res, { id: record.id, likeCount: likes.length, likedByMe: true, dislikeCount: dislikes.length, dislikedByMe: dislikes.some(item => item.userId === req.user.id) });
   }));
   app.post('/api/sports/records/:id/dislike', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴成绩点踩', 'FORBIDDEN');
-    const record = (store.data.sportRecords || []).find(item => item.id === req.params.id);
-    const project = record && (store.data.sportProjects || []).find(item => item.id === record.projectId);
+    const record = (viewOf(req).sportRecords || []).find(item => item.id === req.params.id);
+    const project = record && (viewOf(req).sportProjects || []).find(item => item.id === record.projectId);
     if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
     if (record.userId === req.user.id) fail(400, '不能给自己的成绩点踩', 'INVALID_TARGET');
     await store.transaction(data => {
@@ -996,14 +1016,15 @@ export async function createApp(options = {}) {
       data.sportRecordDislikes.push({ recordId: record.id, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'SPORT_RECORD_DISLIKE_ADDED', 'SPORT_PROJECT', record.projectId, '给同伴体育成绩点踩', null, { recordId: record.id });
     });
-    const likes = (store.data.sportRecordLikes || []).filter(item => item.recordId === record.id);
-    const dislikes = (store.data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
+    const data = viewOf(req);
+    const likes = (data.sportRecordLikes || []).filter(item => item.recordId === record.id);
+    const dislikes = (data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
     send(res, { id: record.id, likeCount: likes.length, likedByMe: likes.some(item => item.userId === req.user.id), dislikeCount: dislikes.length, dislikedByMe: true });
   }));
   app.post('/api/sports/records/:id/feedback', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴成绩提建议', 'FORBIDDEN');
-    const record = (store.data.sportRecords || []).find(item => item.id === req.params.id);
-    const project = record && (store.data.sportProjects || []).find(item => item.id === record.projectId);
+    const record = (viewOf(req).sportRecords || []).find(item => item.id === req.params.id);
+    const project = record && (viewOf(req).sportProjects || []).find(item => item.id === record.projectId);
     if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
     if (record.userId === req.user.id) fail(400, '不能给自己的成绩提建议', 'INVALID_TARGET');
     const content = text(req.body.content, 200);
@@ -1015,13 +1036,13 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'SPORT_RECORD_FEEDBACK_ADDED', 'SPORT_PROJECT', record.projectId, '给同伴体育成绩提出私下建议', null, { recordId: record.id });
       addNotification(data, { userId: record.userId, actorId: req.user.id, type: 'feedback', content: `${req.user.displayName} 给你的体育记录「${project?.name || '体育项目'}」提了一条私下建议`, targetType: 'sport', targetId: record.id, refId: id });
     });
-    pushSubscribe(record.userId, 'interaction', { title: '收到一条私下建议', content: `${req.user.displayName} 给你的体育记录提了建议`, page: 'pages/sports/sports' });
+    pushSubscribe(record.userId, 'interaction', { title: '收到一条私下建议', content: `${req.user.displayName} 给你的体育记录提了建议`, page: 'pages/sports/sports' }, req.user.id);
     send(res, { id, success: true }, 201);
   }));
   app.post('/api/sports/competitions', auth, adminOnly, asyncRoute(async (req, res) => {
     const name = text(req.body.name, 60);
     if (!name) fail(400, '请填写比赛名称', 'MISSING_NAME');
-    const project = (store.data.sportProjects || []).find(item => item.id === req.body.projectId);
+    const project = (viewOf(req).sportProjects || []).find(item => item.id === req.body.projectId);
     if (!project) fail(400, '请选择有效比赛项目', 'INVALID_PROJECT');
     const occurredAt = text(req.body.occurredAt, 10) || now().slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredAt)) fail(400, '比赛日期格式无效', 'INVALID_DATE');
@@ -1031,17 +1052,17 @@ export async function createApp(options = {}) {
       data.sportCompetitions.push({ id, name, projectId: project.id, occurredAt, note: text(req.body.note, 300), status: 'ACTIVE', createdBy: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'SPORT_COMPETITION_CREATED', 'SPORT_COMPETITION', id, '发起体育比赛', null, { name, projectId: project.id, occurredAt });
     });
-    send(res, store.data.sportCompetitions.find(item => item.id === id), 201);
+    send(res, (viewOf(req).sportCompetitions || []).find(item => item.id === id), 201);
   }));
   app.post('/api/sports/competitions/:id/results', auth, adminOnly, asyncRoute(async (req, res) => {
-    const competition = (store.data.sportCompetitions || []).find(item => item.id === req.params.id);
+    const competition = (viewOf(req).sportCompetitions || []).find(item => item.id === req.params.id);
     if (!competition) fail(404, '比赛活动不存在', 'NOT_FOUND');
     const rows = Array.isArray(req.body.results) ? req.body.results : [];
     const prepared = [];
     for (const row of rows) {
       const userId = text(row.userId, 40);
       const value = Number(row.value);
-      if (!store.data.users.some(item => item.id === userId && item.role === 'STUDENT' && item.status === 'ACTIVE')) fail(400, '比赛成员无效', 'INVALID_STUDENT');
+      if (!viewOf(req).users.some(item => item.id === userId && item.role === 'STUDENT' && item.status === 'ACTIVE')) fail(400, '比赛成员无效', 'INVALID_STUDENT');
       if (row.value === '' || row.value == null || !Number.isFinite(value) || value <= 0 || value > 100000) fail(400, '比赛成绩需为大于 0 的数字', 'INVALID_VALUE');
       prepared.push({ userId, value: round1(value) });
     }
@@ -1082,12 +1103,12 @@ export async function createApp(options = {}) {
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
     callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '仅支持 JPG、PNG、WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
   } });
-  const taskStudentsOf = task => store.data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE' && (task.kind === 'PERSONAL' ? user.id === task.ownerId : (!task.recipients?.length || task.recipients.includes(user.id))));
-  const taskSummary = (task, viewerId = null) => {
-    const subject = store.data.subjects.find(item => item.id === task.subjectId);
-    const progress = (store.data.taskStatuses || []).filter(item => item.taskId === task.id).map(item => ({ userId: item.userId, percent: progressPercentOf(item), note: item.note || '', updatedAt: item.updatedAt, completedAt: item.completedAt || (progressPercentOf(item) >= 100 ? item.updatedAt : null) }));
-    const likes = (store.data.taskLikes || []).filter(item => item.taskId === task.id);
-    const dislikes = (store.data.taskDislikes || []).filter(item => item.taskId === task.id);
+  const taskStudentsOf = (task, data = store.data) => data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE' && (task.kind === 'PERSONAL' ? user.id === task.ownerId : (!task.recipients?.length || task.recipients.includes(user.id))));
+  const taskSummary = (task, viewerId = null, data = store.data) => {
+    const subject = data.subjects.find(item => item.id === task.subjectId);
+    const progress = (data.taskStatuses || []).filter(item => item.taskId === task.id).map(item => ({ userId: item.userId, percent: progressPercentOf(item), note: item.note || '', updatedAt: item.updatedAt, completedAt: item.completedAt || (progressPercentOf(item) >= 100 ? item.updatedAt : null) }));
+    const likes = (data.taskLikes || []).filter(item => item.taskId === task.id);
+    const dislikes = (data.taskDislikes || []).filter(item => item.taskId === task.id);
     return {
       ...task,
       subject: subject ? { id: subject.id, name: subject.name, color: subject.color } : null,
@@ -1096,13 +1117,13 @@ export async function createApp(options = {}) {
         return subItem ? { id: subItem.id, name: subItem.name } : null;
       }).filter(Boolean),
       kind: task.kind || 'PUBLIC',
-      owner: task.ownerId ? publicUser(store.data.users.find(user => user.id === task.ownerId)) : null,
+      owner: task.ownerId ? publicUser(data.users.find(user => user.id === task.ownerId)) : null,
       progress,
       likeCount: likes.length,
       likedByMe: viewerId ? likes.some(item => item.userId === viewerId) : false,
       dislikeCount: dislikes.length,
       dislikedByMe: viewerId ? dislikes.some(item => item.userId === viewerId) : false,
-      students: taskStudentsOf(task).map(user => publicUser(user))
+      students: taskStudentsOf(task, data).map(user => publicUser(user))
     };
   };
   app.post('/api/tasks', auth, taskUpload.array('files', 4), asyncRoute(async (req, res) => {
@@ -1132,7 +1153,7 @@ export async function createApp(options = {}) {
     if (!isPersonal && !deadline && !topic) fail(400, '请设置有效的截止时间（专题任务可不设）', 'INVALID_DEADLINE');
     let recipients = [];
     try { recipients = JSON.parse(req.body.recipients || '[]'); } catch { recipients = []; }
-    recipients = Array.isArray(recipients) ? recipients.filter(id => store.data.users.some(user => user.id === id && user.role === 'STUDENT')) : [];
+    recipients = Array.isArray(recipients) ? recipients.filter(id => viewOf(req).users.some(user => user.id === id && user.role === 'STUDENT')) : [];
     if (isPersonal) recipients = [req.user.id];
     const id = uid('task');
     const savedFiles = [];
@@ -1148,10 +1169,10 @@ export async function createApp(options = {}) {
       data.tasks.push(record);
       addAudit(data, req.user.id, 'TASK_PUBLISHED', 'TASK', id, topic ? '发布专题任务' : isPersonal ? '发布个人任务' : '发布公共任务', isPersonal ? req.user.id : null, { kind: record.kind, topicId: record.topicId, subjectId: record.subjectId, subItems: validSubItems.length, recipients: recipients.length || '全部学生', deadline: record.deadline });
     });
-    send(res, taskSummary(store.data.tasks.find(item => item.id === id), req.user.id), 201);
+    send(res, taskSummary(store.data.tasks.find(item => item.id === id), req.user.id, viewOf(req)), 201);
   }));
   app.put('/api/tasks/:id', auth, asyncRoute(async (req, res) => {
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task) fail(404, '任务不存在', 'NOT_FOUND');
     const isAdmin = req.user.role === 'ADMIN';
     const isOwnerPersonal = task.kind === 'PERSONAL' && task.ownerId === req.user.id;
@@ -1167,7 +1188,7 @@ export async function createApp(options = {}) {
       if (!isOwnerPersonal && !deadline && !task.topicId) fail(400, '公共任务需要截止时间（专题任务可不设）', 'INVALID_DEADLINE');
     }
     let recipients = task.recipients || [];
-    if (isAdmin && Array.isArray(req.body.recipients)) recipients = req.body.recipients.filter(id => store.data.users.some(user => user.id === id && user.role === 'STUDENT'));
+    if (isAdmin && Array.isArray(req.body.recipients)) recipients = req.body.recipients.filter(id => viewOf(req).users.some(user => user.id === id && user.role === 'STUDENT'));
     let subjectId = task.subjectId || null;
     let subject = subjectId ? store.data.subjects.find(item => item.id === subjectId) : null;
     if ('subjectId' in req.body) {
@@ -1204,17 +1225,18 @@ export async function createApp(options = {}) {
       if ('subjectId' in req.body || 'subItemIds' in req.body) target.subItemIds = subItemIds;
       addAudit(data, req.user.id, 'TASK_UPDATED', 'TASK', task.id, isOwnerPersonal && !isAdmin ? '学生编辑本人个人任务' : '编辑任务', before, { deadline: target.deadline, note: target.note, recipients: target.recipients, subjectId: target.subjectId || null, subItemIds: target.subItemIds || [] });
     });
-    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id));
+    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id, viewOf(req)));
   }));
   app.get('/api/tasks', auth, (req, res) => {
-    const records = store.data.tasks.filter(task => taskVisibleTo(task, req.user))
+    const data = viewOf(req);
+    const records = data.tasks.filter(task => taskVisibleTo(task, req.user))
       .sort((a, b) => new Date(a.deadline) - new Date(b.deadline))
-      .map(task => taskSummary(task, req.user.id));
+      .map(task => taskSummary(task, req.user.id, data));
     send(res, records);
   });
   app.post('/api/tasks/:id/like', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务点赞', 'FORBIDDEN');
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
     if (task.ownerId === req.user.id) fail(400, '不能给自己的任务点赞', 'INVALID_TARGET');
     await store.transaction(data => {
@@ -1223,14 +1245,15 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'TASK_LIKE_ADDED', 'TASK', task.id, '给同伴任务点赞');
       addNotification(data, { userId: task.ownerId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的任务「${text(task.note, 24)}」`, targetType: 'task', targetId: task.id });
     });
-    pushSubscribe(task.ownerId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的任务`, page: 'pages/tasks/tasks' });
-    const likeCount = (store.data.taskLikes || []).filter(item => item.taskId === task.id).length;
-    const dislikes = (store.data.taskDislikes || []).filter(item => item.taskId === task.id);
+    pushSubscribe(task.ownerId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的任务`, page: 'pages/tasks/tasks' }, req.user.id);
+    const data = viewOf(req);
+    const likeCount = (data.taskLikes || []).filter(item => item.taskId === task.id).length;
+    const dislikes = (data.taskDislikes || []).filter(item => item.taskId === task.id);
     send(res, { id: task.id, likeCount, likedByMe: true, dislikeCount: dislikes.length, dislikedByMe: dislikes.some(item => item.userId === req.user.id) });
   }));
   app.post('/api/tasks/:id/dislike', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务点踩', 'FORBIDDEN');
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
     if (task.ownerId === req.user.id) fail(400, '不能给自己的任务点踩', 'INVALID_TARGET');
     await store.transaction(data => {
@@ -1238,13 +1261,14 @@ export async function createApp(options = {}) {
       data.taskDislikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'TASK_DISLIKE_ADDED', 'TASK', task.id, '给同伴任务点踩');
     });
-    const likes = (store.data.taskLikes || []).filter(item => item.taskId === task.id);
-    const dislikeCount = (store.data.taskDislikes || []).filter(item => item.taskId === task.id).length;
+    const data = viewOf(req);
+    const likes = (data.taskLikes || []).filter(item => item.taskId === task.id);
+    const dislikeCount = (data.taskDislikes || []).filter(item => item.taskId === task.id).length;
     send(res, { id: task.id, likeCount: likes.length, likedByMe: likes.some(item => item.userId === req.user.id), dislikeCount, dislikedByMe: true });
   }));
   app.post('/api/tasks/:id/feedback', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务提建议', 'FORBIDDEN');
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
     if (task.ownerId === req.user.id) fail(400, '不能给自己的任务提建议', 'INVALID_TARGET');
     const content = text(req.body.content, 200);
@@ -1256,18 +1280,18 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'TASK_FEEDBACK_ADDED', 'TASK', task.id, '给同伴任务提出私下建议');
       addNotification(data, { userId: task.ownerId, actorId: req.user.id, type: 'feedback', content: `${req.user.displayName} 给你的任务提了一条私下建议`, targetType: 'task', targetId: task.id, refId: id });
     });
-    pushSubscribe(task.ownerId, 'interaction', { title: '收到一条私下建议', content: `${req.user.displayName} 给你的任务提了建议`, page: 'pages/tasks/tasks' });
+    pushSubscribe(task.ownerId, 'interaction', { title: '收到一条私下建议', content: `${req.user.displayName} 给你的任务提了建议`, page: 'pages/tasks/tasks' }, req.user.id);
     send(res, { id, success: true }, 201);
   }));
   app.post('/api/tasks/:id/completion-like', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴完成情况点赞', 'FORBIDDEN');
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
     const targetUserId = text(req.body.targetUserId, 40);
-    const target = store.data.users.find(user => user.id === targetUserId && user.role === 'STUDENT');
+    const target = viewOf(req).users.find(user => user.id === targetUserId && user.role === 'STUDENT');
     if (!target) fail(400, '请选择有效的点赞对象', 'INVALID_TARGET');
     if (targetUserId === req.user.id) fail(400, '不能给自己的完成情况点赞', 'INVALID_TARGET');
-    const status = (store.data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
+    const status = (viewOf(req).taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
     if (!status || progressPercentOf(status) < 100) fail(400, '只能给已完成的任务点赞', 'TASK_NOT_COMPLETED');
     await store.transaction(data => {
       data.taskCompletionLikes ||= [];
@@ -1275,30 +1299,30 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'TASK_COMPLETION_LIKE_ADDED', 'TASK', task.id, '给同伴完成情况点赞', targetUserId, null);
       addNotification(data, { userId: targetUserId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的任务完成情况「${text(task.note, 24)}」`, targetType: 'task', targetId: task.id });
     });
-    pushSubscribe(targetUserId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的任务完成`, page: 'pages/tasks/tasks' });
-    const likeCount = (store.data.taskCompletionLikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
+    pushSubscribe(targetUserId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的任务完成`, page: 'pages/tasks/tasks' }, req.user.id);
+    const likeCount = (viewOf(req).taskCompletionLikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
     send(res, { id: task.id, targetUserId, likeCount, likedByMe: true });
   }));
   app.post('/api/tasks/:id/completion-dislike', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴完成情况点踩', 'FORBIDDEN');
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
     const targetUserId = text(req.body.targetUserId, 40);
-    const target = store.data.users.find(user => user.id === targetUserId && user.role === 'STUDENT');
+    const target = viewOf(req).users.find(user => user.id === targetUserId && user.role === 'STUDENT');
     if (!target) fail(400, '请选择有效的点踩对象', 'INVALID_TARGET');
     if (targetUserId === req.user.id) fail(400, '不能给自己的完成情况点踩', 'INVALID_TARGET');
-    const status = (store.data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
+    const status = (viewOf(req).taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
     if (!status || progressPercentOf(status) < 100) fail(400, '只能给已完成的任务点踩', 'TASK_NOT_COMPLETED');
     await store.transaction(data => {
       data.taskCompletionDislikes ||= [];
       data.taskCompletionDislikes.push({ taskId: task.id, targetUserId, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'TASK_COMPLETION_DISLIKE_ADDED', 'TASK', task.id, '给同伴完成情况点踩', targetUserId, null);
     });
-    const dislikeCount = (store.data.taskCompletionDislikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
+    const dislikeCount = (viewOf(req).taskCompletionDislikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
     send(res, { id: task.id, targetUserId, dislikeCount, dislikedByMe: true });
   }));
   app.get('/api/tasks/:id/files/:fileIndex', auth, (req, res) => {
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
     const file = task.files?.[Number(req.params.fileIndex)];
     if (!file) fail(404, '任务图片不存在', 'NOT_FOUND');
@@ -1306,7 +1330,7 @@ export async function createApp(options = {}) {
     res.sendFile(path.join(store.directory, 'uploads', file.storedName));
   });
   app.post('/api/tasks/:id/files', auth, taskUpload.single('file'), asyncRoute(async (req, res) => {
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task) fail(404, '任务不存在', 'NOT_FOUND');
     const isOwnerPersonal = task.kind === 'PERSONAL' && task.ownerId === req.user.id;
     if (!isOwnerPersonal && req.user.role !== 'ADMIN') fail(403, '无权为该任务添加图片', 'FORBIDDEN');
@@ -1321,10 +1345,10 @@ export async function createApp(options = {}) {
       target.files.push({ storedName, originalName: req.file.originalname, size: req.file.size, mimeType: req.file.mimetype, sort: target.files.length + 1 });
       addAudit(data, req.user.id, 'TASK_FILE_ADDED', 'TASK', task.id, '为任务追加图片');
     });
-    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id), 201);
+    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id, viewOf(req)), 201);
   }));
   app.delete('/api/tasks/:id/files/:fileIndex', auth, asyncRoute(async (req, res) => {
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task) fail(404, '任务不存在', 'NOT_FOUND');
     const isOwnerPersonal = task.kind === 'PERSONAL' && task.ownerId === req.user.id;
     if (!isOwnerPersonal && req.user.role !== 'ADMIN') fail(403, '无权移除该任务图片', 'FORBIDDEN');
@@ -1339,10 +1363,10 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'TASK_FILE_REMOVED', 'TASK', task.id, '移除任务图片', null, { originalName: removed?.originalName || '', remaining: target.files.length });
     });
     if (removed?.storedName) await fsPromises.rm(path.join(store.directory, 'uploads', removed.storedName), { force: true });
-    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id));
+    send(res, taskSummary(store.data.tasks.find(item => item.id === task.id), req.user.id, viewOf(req)));
   }));
   app.post('/api/tasks/:id/progress', auth, asyncRoute(async (req, res) => {
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权操作', 'NOT_FOUND');
     if (task.kind === 'PERSONAL' && task.ownerId !== req.user.id) fail(403, '只能更新自己的个人任务进度', 'FORBIDDEN');
     if (task.kind !== 'PERSONAL' && !(req.user.role === 'ADMIN' || !task.recipients?.length || task.recipients.includes(req.user.id))) fail(403, '不在任务接收范围内', 'FORBIDDEN');
@@ -1366,7 +1390,7 @@ export async function createApp(options = {}) {
     send(res, { taskId: task.id, userId: req.user.id, percent, status, updatedAt: now() });
   }));
   app.delete('/api/tasks/:id', auth, asyncRoute(async (req, res) => {
-    const task = store.data.tasks.find(item => item.id === req.params.id);
+    const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task) fail(404, '任务不存在', 'NOT_FOUND');
     const allowed = req.user.role === 'ADMIN' || (task.kind === 'PERSONAL' && task.ownerId === req.user.id);
     if (!allowed) fail(403, '无权删除该任务', 'FORBIDDEN');
@@ -1379,7 +1403,7 @@ export async function createApp(options = {}) {
     send(res, { id: task.id, deleted: true });
   }));
   app.get('/api/weekly-plans/:id/files/:fileIndex', auth, (req, res) => {
-    const plan = store.data.weeklyPlans.find(item => item.id === req.params.id);
+    const plan = (viewOf(req).weeklyPlans || []).find(item => item.id === req.params.id);
     if (!plan) fail(404, '每周计划不存在', 'NOT_FOUND');
     const file = plan.files?.[Number(req.params.fileIndex)];
     if (!file) fail(404, '计划图片不存在', 'NOT_FOUND');
@@ -1403,17 +1427,18 @@ export async function createApp(options = {}) {
       data.pointRequests.push({ id, userId: req.user.id, weekStart, points, reason, status: 'PENDING', reviewerId: null, reviewReason: '', reviewedAt: null, createdAt: now() });
       addAudit(data, req.user.id, 'POINT_REQUEST_SUBMITTED', 'POINT_REQUEST', id, reason, null, { weekStart, points });
     });
-    send(res, store.data.pointRequests.find(item => item.id === id), 201);
+    send(res, viewOf(req).pointRequests.find(item => item.id === id), 201);
   }));
   app.get('/api/point-requests', auth, (req, res) => {
-    const records = store.data.pointRequests
+    const data = viewOf(req);
+    const records = data.pointRequests
       .filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(item => ({ ...item, user: publicUser(store.data.users.find(user => user.id === item.userId)) }));
+      .map(item => ({ ...item, user: publicUser(data.users.find(user => user.id === item.userId)) }));
     send(res, records);
   });
   app.delete('/api/point-requests/:id', auth, adminOnly, asyncRoute(async (req, res) => {
-    const existing = store.data.pointRequests.find(item => item.id === req.params.id);
+    const existing = viewOf(req).pointRequests.find(item => item.id === req.params.id);
     if (!existing) fail(404, '积分申请不存在', 'NOT_FOUND');
     await store.transaction(data => {
       data.pointRequests = data.pointRequests.filter(item => item.id !== existing.id);
@@ -1422,7 +1447,7 @@ export async function createApp(options = {}) {
     send(res, { id: existing.id, deleted: true });
   }));
   app.post('/api/point-requests/:id/review', auth, adminOnly, asyncRoute(async (req, res) => {
-    const existing = store.data.pointRequests.find(item => item.id === req.params.id);
+    const existing = viewOf(req).pointRequests.find(item => item.id === req.params.id);
     if (!existing) fail(404, '积分申请不存在', 'NOT_FOUND');
     if (existing.status !== 'PENDING') fail(409, '该申请已处理', 'INVALID_STATE');
     const decision = req.body.decision === 'APPROVE' ? 'APPROVED' : req.body.decision === 'REJECT' ? 'REJECTED' : null;
@@ -1436,14 +1461,16 @@ export async function createApp(options = {}) {
       request.reviewedAt = now();
       addAudit(data, req.user.id, decision === 'APPROVED' ? 'POINT_REQUEST_APPROVED' : 'POINT_REQUEST_REJECTED', 'POINT_REQUEST', request.id, request.reviewReason || request.reason, null, { userId: request.userId, points: request.points, weekStart: request.weekStart });
     });
-    send(res, { ...store.data.pointRequests.find(item => item.id === existing.id), user: publicUser(store.data.users.find(user => user.id === existing.userId)) });
+    const data = viewOf(req);
+    send(res, { ...data.pointRequests.find(item => item.id === existing.id), user: publicUser(data.users.find(user => user.id === existing.userId)) });
   }));
   app.get('/api/points/leaderboard', auth, (req, res) => {
     const weekStart = weekStartOf();
-    const rows = store.data.users
+    const data = viewOf(req);
+    const rows = data.users
       .filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE')
       .map(user => {
-        const approved = store.data.pointRequests.filter(item => item.userId === user.id && item.status === 'APPROVED');
+        const approved = data.pointRequests.filter(item => item.userId === user.id && item.status === 'APPROVED');
         return {
           userId: user.id,
           displayName: user.displayName,
@@ -1462,7 +1489,7 @@ export async function createApp(options = {}) {
   } });
   app.post('/api/exams', auth, upload.array('files', 12), asyncRoute(async (req, res) => {
     const userId = req.user.role === 'ADMIN' ? text(req.body.userId) : req.user.id;
-    const student = store.data.users.find(user => user.id === userId && user.role === 'STUDENT');
+    const student = viewOf(req).users.find(user => user.id === userId && user.role === 'STUDENT');
     const subject = store.data.subjects.find(item => item.id === req.body.subjectId && item.status === 'ENABLED');
     if (!student || !subject) fail(404, '学生或科目不存在', 'NOT_FOUND');
     if (!req.files?.length) fail(400, '请至少上传一页试卷', 'MISSING_FILE');
@@ -1487,19 +1514,21 @@ export async function createApp(options = {}) {
       data.exams.push({ id, userId, subjectId: subject.id, source: text(req.body.source, 40), occurredAt: text(req.body.occurredAt, 30), originalName: savedFiles[0].originalName, files: savedFiles, status: 'AWAITING_CONFIRMATION', version: 1, ocrText: '演示 OCR 已完成：请确认科目与页序。当前为本地模拟识别，不调用第三方模型。', aiModel: 'MOCK-OCR-1.0', promptVersion: 'demo-v1', aiSuggestedTotal: null, reviewedTotal: null, items: [], createdAt: now() });
       addAudit(data, req.user.id, 'PAPER_UPLOADED', 'EXAM', id, '上传试卷并完成模拟 OCR', null, { userId, subjectId: subject.id, fileCount: savedFiles.length });
     });
-    send(res, publicExam(store.data.exams.find(item => item.id === id), req.user.role === 'ADMIN'), 201);
+    send(res, publicExam(viewOf(req).exams.find(item => item.id === id), req.user.role === 'ADMIN'), 201);
   }));
   app.get('/api/exams', auth, (req, res) => {
-    const records = store.data.exams.filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(exam => ({ ...publicExam(exam), user: publicUser(store.data.users.find(user => user.id === exam.userId)), subject: store.data.subjects.find(subject => subject.id === exam.subjectId) }));
+    const data = viewOf(req);
+    const records = data.exams.filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(exam => ({ ...publicExam(exam), user: publicUser(data.users.find(user => user.id === exam.userId)), subject: data.subjects.find(subject => subject.id === exam.subjectId) }));
     send(res, records);
   });
   app.get('/api/exams/:id', auth, (req, res) => {
-    const exam = store.data.exams.find(item => item.id === req.params.id);
+    const data = viewOf(req);
+    const exam = data.exams.find(item => item.id === req.params.id);
     if (!exam || !ownsOrAdmin(req, exam.userId)) fail(404, '试卷不存在或无权查看', 'NOT_FOUND');
-    send(res, { ...publicExam(exam, req.user.role === 'ADMIN'), user: publicUser(store.data.users.find(user => user.id === exam.userId)), subject: store.data.subjects.find(subject => subject.id === exam.subjectId) });
+    send(res, { ...publicExam(exam, req.user.role === 'ADMIN'), user: publicUser(data.users.find(user => user.id === exam.userId)), subject: data.subjects.find(subject => subject.id === exam.subjectId) });
   });
   app.get('/api/exams/:id/files/:fileIndex', auth, (req, res) => {
-    const exam = store.data.exams.find(item => item.id === req.params.id);
+    const exam = (viewOf(req).exams || []).find(item => item.id === req.params.id);
     if (!exam || !ownsOrAdmin(req, exam.userId)) fail(404, '试卷文件不存在或无权查看', 'NOT_FOUND');
     const file = exam.files?.[Number(req.params.fileIndex)];
     if (!file) fail(404, '试卷页不存在', 'NOT_FOUND');
@@ -1507,7 +1536,7 @@ export async function createApp(options = {}) {
     res.sendFile(path.join(store.directory, 'uploads', file.storedName));
   });
   app.post('/api/exams/:id/confirm', auth, asyncRoute(async (req, res) => {
-    const existing = store.data.exams.find(item => item.id === req.params.id);
+    const existing = viewOf(req).exams.find(item => item.id === req.params.id);
     if (!existing || !ownsOrAdmin(req, existing.userId)) fail(404, '试卷不存在', 'NOT_FOUND');
     if (existing.status !== 'AWAITING_CONFIRMATION') fail(409, '当前状态不可重复确认', 'INVALID_STATE');
     await store.transaction(data => {
@@ -1521,10 +1550,10 @@ export async function createApp(options = {}) {
       exam.status = 'REVIEW_PENDING'; exam.aiModel = 'MOCK-GRADER-1.0'; exam.aiCompletedAt = now(); exam.version += 1;
       addAudit(data, req.user.id, 'OCR_CONFIRMED_AND_AI_GRADED', 'EXAM', exam.id, '学生确认页序，模拟 AI 初判完成');
     });
-    send(res, publicExam(store.data.exams.find(item => item.id === existing.id), req.user.role === 'ADMIN'));
+    send(res, publicExam(viewOf(req).exams.find(item => item.id === existing.id), req.user.role === 'ADMIN'));
   }));
   app.post('/api/exams/:id/review', auth, adminOnly, asyncRoute(async (req, res) => {
-    const existing = store.data.exams.find(item => item.id === req.params.id);
+    const existing = viewOf(req).exams.find(item => item.id === req.params.id);
     if (!existing) fail(404, '试卷不存在', 'NOT_FOUND');
     if (existing.status !== 'REVIEW_PENDING') fail(409, '试卷已入账或状态已变化，请刷新', 'CONCURRENT_MODIFICATION');
     if (!Array.isArray(req.body.items) || !req.body.items.length) fail(400, '请逐题确认评分', 'MISSING_REVIEW');
@@ -1553,10 +1582,10 @@ export async function createApp(options = {}) {
       });
       addAudit(data, req.user.id, 'AI_REVIEW_COMPLETED', 'EXAM', exam.id, exam.reviewReason || '逐题复核并原子入账', { aiSuggestedTotal: exam.aiSuggestedTotal }, { reviewedTotal, assessmentId });
     });
-    send(res, { exam: publicExam(store.data.exams.find(item => item.id === existing.id), true), assessmentId });
+    send(res, { exam: publicExam(viewOf(req).exams.find(item => item.id === existing.id), true), assessmentId });
   }));
   app.post('/api/exams/:id/reject', auth, adminOnly, asyncRoute(async (req, res) => {
-    const existing = store.data.exams.find(item => item.id === req.params.id);
+    const existing = viewOf(req).exams.find(item => item.id === req.params.id);
     if (!existing) fail(404, '试卷不存在', 'NOT_FOUND');
     if (!['REVIEW_PENDING', 'AWAITING_CONFIRMATION'].includes(existing.status)) fail(409, '当前状态不可驳回', 'INVALID_STATE');
     if (!text(req.body.reason)) fail(400, '请填写驳回原因与补图建议', 'MISSING_REASON');
@@ -1565,48 +1594,51 @@ export async function createApp(options = {}) {
       exam.status = 'REJECTED'; exam.rejectReason = text(req.body.reason, 500); exam.reviewerId = req.user.id; exam.reviewedAt = now(); exam.version += 1;
       addAudit(data, req.user.id, 'EXAM_REJECTED', 'EXAM', exam.id, exam.rejectReason);
     });
-    send(res, publicExam(store.data.exams.find(item => item.id === existing.id), true));
+    send(res, publicExam(viewOf(req).exams.find(item => item.id === existing.id), true));
   }));
 
   app.get('/api/wrong-questions', auth, (req, res) => {
-    const records = store.data.wrongQuestions.filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id).map(item => ({ ...item, question: publicQuestion(store.data.questions.find(question => question.id === item.questionId), req.user.role === 'ADMIN'), subject: store.data.subjects.find(subject => subject.id === item.subjectId) }));
+    const data = viewOf(req);
+    const records = data.wrongQuestions.filter(item => req.user.role === 'ADMIN' || item.userId === req.user.id).map(item => ({ ...item, question: publicQuestion(data.questions.find(question => question.id === item.questionId), req.user.role === 'ADMIN'), subject: data.subjects.find(subject => subject.id === item.subjectId) }));
     send(res, records);
   });
   app.get('/api/peer-wrong-questions', auth, (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '请使用学生账号查看同伴错题', 'FORBIDDEN');
-    const students = store.data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE' && user.id !== req.user.id);
-    const records = store.data.wrongQuestions
+    const data = viewOf(req);
+    const students = data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE' && user.id !== req.user.id);
+    const records = data.wrongQuestions
       .filter(item => students.some(student => student.id === item.userId))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(item => {
-        const helps = store.data.wrongHelps?.filter(help => help.wrongQuestionId === item.id) || [];
+        const helps = data.wrongHelps?.filter(help => help.wrongQuestionId === item.id) || [];
         return {
           id: item.id,
           ownerId: item.userId,
-          owner: publicUser(store.data.users.find(user => user.id === item.userId)),
-          subject: store.data.subjects.find(subject => subject.id === item.subjectId),
-          question: publicQuestion(store.data.questions.find(question => question.id === item.questionId)),
+          owner: publicUser(data.users.find(user => user.id === item.userId)),
+          subject: data.subjects.find(subject => subject.id === item.subjectId),
+          question: publicQuestion(data.questions.find(question => question.id === item.questionId)),
           lostScore: item.lostScore,
           reason: item.reason,
           masteryStatus: item.masteryStatus,
           createdAt: item.createdAt,
           helpCount: helps.length,
           myHelpCount: helps.filter(help => help.helperId === req.user.id).length,
-          recentHelps: helps.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3).map(help => ({ id: help.id, helper: publicUser(store.data.users.find(user => user.id === help.helperId)), content: help.content, inputMode: help.inputMode, flowerCount: help.flowers?.length || 0 }))
+          recentHelps: helps.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3).map(help => ({ id: help.id, helper: publicUser(data.users.find(user => user.id === help.helperId)), content: help.content, inputMode: help.inputMode, flowerCount: help.flowers?.length || 0 }))
         };
       });
     send(res, records);
   });
   app.get('/api/wrong-helps', auth, (req, res) => {
-    const records = (store.data.wrongHelps || [])
-      .filter(help => req.user.role === 'ADMIN' || help.helperId === req.user.id || store.data.wrongQuestions.find(wrong => wrong.id === help.wrongQuestionId)?.userId === req.user.id)
+    const data = viewOf(req);
+    const records = (data.wrongHelps || [])
+      .filter(help => req.user.role === 'ADMIN' || help.helperId === req.user.id || data.wrongQuestions.find(wrong => wrong.id === help.wrongQuestionId)?.userId === req.user.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(help => {
-        const wrong = store.data.wrongQuestions.find(item => item.id === help.wrongQuestionId);
+        const wrong = data.wrongQuestions.find(item => item.id === help.wrongQuestionId);
         return {
           ...help,
-          helper: publicUser(store.data.users.find(user => user.id === help.helperId)),
-          wrong: wrong ? { id: wrong.id, ownerId: wrong.userId, owner: publicUser(store.data.users.find(user => user.id === wrong.userId)), subjectId: wrong.subjectId, lostScore: wrong.lostScore, reason: wrong.reason, question: publicQuestion(store.data.questions.find(question => question.id === wrong.questionId)), subject: store.data.subjects.find(subject => subject.id === wrong.subjectId) } : null,
+          helper: publicUser(data.users.find(user => user.id === help.helperId)),
+          wrong: wrong ? { id: wrong.id, ownerId: wrong.userId, owner: publicUser(data.users.find(user => user.id === wrong.userId)), subjectId: wrong.subjectId, lostScore: wrong.lostScore, reason: wrong.reason, question: publicQuestion(data.questions.find(question => question.id === wrong.questionId)), subject: data.subjects.find(subject => subject.id === wrong.subjectId) } : null,
           flowerCount: help.flowers?.length || 0,
           likedByMe: help.flowers?.some(flower => flower.userId === req.user.id) || false
         };
@@ -1615,7 +1647,7 @@ export async function createApp(options = {}) {
   });
   app.post('/api/wrong-questions/:id/helps', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可帮助同伴', 'FORBIDDEN');
-    const wrong = store.data.wrongQuestions.find(item => item.id === req.params.id);
+    const wrong = (viewOf(req).wrongQuestions || []).find(item => item.id === req.params.id);
     if (!wrong) fail(404, '错题不存在', 'NOT_FOUND');
     if (wrong.userId === req.user.id) fail(400, '不能给自己的错题提供帮助', 'INVALID_TARGET');
     const content = text(req.body.content, 1200);
@@ -1627,11 +1659,11 @@ export async function createApp(options = {}) {
       data.wrongHelps.push({ id, wrongQuestionId: wrong.id, helperId: req.user.id, content, inputMode, flowers: [], createdAt: now() });
       addAudit(data, req.user.id, 'WRONG_HELP_SENT', 'WRONG_QUESTION', wrong.id, '同伴为错题提供思路', null, { inputMode });
     });
-    send(res, store.data.wrongHelps.find(item => item.id === id), 201);
+    send(res, (viewOf(req).wrongHelps || []).find(item => item.id === id), 201);
   }));
   app.post('/api/wrong-helps/:id/flowers', auth, asyncRoute(async (req, res) => {
-    const help = store.data.wrongHelps?.find(item => item.id === req.params.id);
-    const wrong = help && store.data.wrongQuestions.find(item => item.id === help.wrongQuestionId);
+    const help = (viewOf(req).wrongHelps || []).find(item => item.id === req.params.id);
+    const wrong = help && (viewOf(req).wrongQuestions || []).find(item => item.id === help.wrongQuestionId);
     if (!help || !wrong) fail(404, '帮助记录不存在', 'NOT_FOUND');
     if (wrong.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只有错题主人可以送小红花', 'FORBIDDEN');
     await store.transaction(data => {
@@ -1642,11 +1674,11 @@ export async function createApp(options = {}) {
       else target.flowers.push({ userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, index >= 0 ? 'WRONG_HELP_FLOWER_REMOVED' : 'WRONG_HELP_FLOWER_SENT', 'WRONG_HELP', target.id, index >= 0 ? '撤回小红花' : '向帮助自己的同伴送小红花');
     });
-    const target = store.data.wrongHelps.find(item => item.id === help.id);
-    send(res, { id: target.id, flowerCount: target.flowers.length, likedByMe: target.flowers.some(flower => flower.userId === req.user.id) });
+    const target = (viewOf(req).wrongHelps || []).find(item => item.id === help.id);
+    send(res, { id: target.id, flowerCount: target.flowers?.length || 0, likedByMe: target.flowers?.some(flower => flower.userId === req.user.id) || false });
   }));
   app.patch('/api/wrong-questions/:id', auth, asyncRoute(async (req, res) => {
-    const existing = store.data.wrongQuestions.find(item => item.id === req.params.id);
+    const existing = (viewOf(req).wrongQuestions || []).find(item => item.id === req.params.id);
     if (!existing || !ownsOrAdmin(req, existing.userId)) fail(404, '错题不存在', 'NOT_FOUND');
     await store.transaction(data => {
       const wrong = data.wrongQuestions.find(item => item.id === existing.id);
@@ -1655,10 +1687,11 @@ export async function createApp(options = {}) {
       wrong.confirmedAt = now();
       addAudit(data, req.user.id, 'WRONG_QUESTION_CONFIRMED', 'WRONG_QUESTION', wrong.id, '学生确认错因与掌握状态');
     });
-    send(res, store.data.wrongQuestions.find(item => item.id === existing.id));
+    send(res, (viewOf(req).wrongQuestions || []).find(item => item.id === existing.id));
   }));
   app.get('/api/help-requests', auth, (req, res) => {
-    const records = store.data.helpRequests.filter(item => req.user.role === 'ADMIN' || item.fromUserId === req.user.id || item.toUserId === req.user.id).map(item => ({ ...item, fromUser: publicUser(store.data.users.find(user => user.id === item.fromUserId)), toUser: publicUser(store.data.users.find(user => user.id === item.toUserId)), subject: store.data.subjects.find(subject => subject.id === item.subjectId) }));
+    const data = viewOf(req);
+    const records = data.helpRequests.filter(item => req.user.role === 'ADMIN' || item.fromUserId === req.user.id || item.toUserId === req.user.id).map(item => ({ ...item, fromUser: publicUser(data.users.find(user => user.id === item.fromUserId)), toUser: publicUser(data.users.find(user => user.id === item.toUserId)), subject: data.subjects.find(subject => subject.id === item.subjectId) }));
     send(res, records);
   });
   app.post('/api/help-requests', auth, asyncRoute(async (req, res) => {
@@ -1669,10 +1702,10 @@ export async function createApp(options = {}) {
       data.helpRequests.push({ id, fromUserId: req.user.id, toUserId: text(req.body.toUserId), subjectId: text(req.body.subjectId), question: text(req.body.question, 1000), attempted: text(req.body.attempted, 1000), hintWanted: text(req.body.hintWanted, 1000), showQuestion: Boolean(req.body.showQuestion), status: 'OPEN', createdAt: now() });
       addAudit(data, req.user.id, 'HELP_REQUESTED', 'HELP_REQUEST', id, '发起结构化同伴互助');
     });
-    send(res, store.data.helpRequests.find(item => item.id === id), 201);
+    send(res, (viewOf(req).helpRequests || []).find(item => item.id === id), 201);
   }));
   app.patch('/api/help-requests/:id', auth, asyncRoute(async (req, res) => {
-    const existing = store.data.helpRequests.find(item => item.id === req.params.id);
+    const existing = (viewOf(req).helpRequests || []).find(item => item.id === req.params.id);
     if (!existing || (existing.toUserId !== req.user.id && req.user.role !== 'ADMIN')) fail(404, '互助任务不存在或不可处理', 'NOT_FOUND');
     await store.transaction(data => {
       const help = data.helpRequests.find(item => item.id === existing.id);
@@ -1680,21 +1713,21 @@ export async function createApp(options = {}) {
       help.responseHint = text(req.body.responseHint, 1000); help.respondedAt = now();
       addAudit(data, req.user.id, 'HELP_RESPONDED', 'HELP_REQUEST', help.id, '同伴回应互助请求');
     });
-    send(res, store.data.helpRequests.find(item => item.id === existing.id));
+    send(res, (viewOf(req).helpRequests || []).find(item => item.id === existing.id));
   }));
 
-  const bookSummary = (book, viewerId) => {
-    const likes = (store.data.bookLikes || []).filter(item => item.bookId === book.id);
-    const comments = (store.data.bookComments || [])
+  const bookSummary = (book, viewerId, data = store.data) => {
+    const likes = (data.bookLikes || []).filter(item => item.bookId === book.id);
+    const comments = (data.bookComments || [])
       .filter(item => item.bookId === book.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(item => {
-        const replyUser = item.replyToUserId ? store.data.users.find(user => user.id === item.replyToUserId) : null;
-        return { id: item.id, content: item.content, createdAt: item.createdAt, replyToCommentId: item.replyToCommentId || null, replyToName: replyUser?.displayName || '', user: publicUser(store.data.users.find(user => user.id === item.userId)) };
+        const replyUser = item.replyToUserId ? data.users.find(user => user.id === item.replyToUserId) : null;
+        return { id: item.id, content: item.content, createdAt: item.createdAt, replyToCommentId: item.replyToCommentId || null, replyToName: replyUser?.displayName || '', user: publicUser(data.users.find(user => user.id === item.userId)) };
       });
     return {
       ...book,
-      owner: book.ownerId ? publicUser(store.data.users.find(user => user.id === book.ownerId)) : null,
+      owner: book.ownerId ? publicUser(data.users.find(user => user.id === book.ownerId)) : null,
       coverUrl: book.coverFileName ? `/api/books/${book.id}/cover` : null,
       likeCount: likes.length,
       likedByMe: likes.some(item => item.userId === viewerId),
@@ -1703,16 +1736,17 @@ export async function createApp(options = {}) {
   };
   const bookCoverExtension = file => file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
   app.get('/api/books/:id/cover', auth, (req, res) => {
-    const book = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE' && item.coverFileName);
+    const book = (viewOf(req).books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE' && item.coverFileName);
     if (!book) fail(404, '封面不存在', 'NOT_FOUND');
     res.setHeader('Cache-Control', 'private, no-store');
     res.sendFile(path.join(store.directory, 'uploads', path.basename(book.coverFileName)));
   });
   app.get('/api/books', auth, (req, res) => {
-    const books = (store.data.books || [])
+    const data = viewOf(req);
+    const books = (data.books || [])
       .filter(book => book.status === 'ACTIVE')
       .sort((a, b) => (a.source === 'ADMIN' ? -1 : 1) - (b.source === 'ADMIN' ? -1 : 1) || b.createdAt.localeCompare(a.createdAt))
-      .map(book => bookSummary(book, req.user.id));
+      .map(book => bookSummary(book, req.user.id, data));
     send(res, books);
   });
   app.post('/api/books', auth, bookUpload.single('cover'), asyncRoute(async (req, res) => {
@@ -1731,10 +1765,10 @@ export async function createApp(options = {}) {
       data.books.push({ id, title, author, category, source: isAdmin ? 'ADMIN' : 'STUDENT', ownerId: isAdmin ? null : req.user.id, recommendation, coverFileName, status: 'ACTIVE', createdBy: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'BOOK_PUBLISHED', 'BOOK', id, isAdmin ? '管理员发布推荐新书' : '学生发布读完的书与推荐', null, { cover: Boolean(coverFileName) });
     });
-    send(res, bookSummary(store.data.books.find(book => book.id === id), req.user.id), 201);
+    send(res, bookSummary(store.data.books.find(book => book.id === id), req.user.id, viewOf(req)), 201);
   }));
   app.put('/api/books/:id', auth, bookUpload.single('cover'), asyncRoute(async (req, res) => {
-    const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
+    const existing = (viewOf(req).books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
     if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能编辑自己记录的书', 'FORBIDDEN');
     const title = req.body.title !== undefined ? text(req.body.title, 80) : existing.title;
@@ -1753,10 +1787,10 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'BOOK_UPDATED', 'BOOK', book.id, '编辑书籍记录', { coverFileName: previousCover }, { coverFileName });
     });
     if (previousCover && previousCover !== coverFileName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(previousCover))).catch(() => {});
-    send(res, bookSummary(store.data.books.find(book => book.id === existing.id), req.user.id));
+    send(res, bookSummary(store.data.books.find(book => book.id === existing.id), req.user.id, viewOf(req)));
   }));
   app.post('/api/books/:id/cover', auth, bookUpload.single('cover'), asyncRoute(async (req, res) => {
-    const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
+    const existing = (viewOf(req).books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
     if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能编辑自己记录的书', 'FORBIDDEN');
     if (!req.file) fail(400, '请选择封面图片', 'MISSING_FILE');
@@ -1771,10 +1805,10 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'BOOK_COVER_UPDATED', 'BOOK', book.id, '更新书籍封面', { coverFileName: previousCover }, { coverFileName });
     });
     if (previousCover && previousCover !== coverFileName) await fsPromises.unlink(path.join(store.directory, 'uploads', path.basename(previousCover))).catch(() => {});
-    send(res, bookSummary(store.data.books.find(book => book.id === existing.id), req.user.id));
+    send(res, bookSummary(store.data.books.find(book => book.id === existing.id), req.user.id, viewOf(req)));
   }));
   app.delete('/api/books/:id', auth, asyncRoute(async (req, res) => {
-    const existing = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
+    const existing = (viewOf(req).books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!existing) fail(404, '书籍不存在', 'NOT_FOUND');
     if (req.user.role !== 'ADMIN' && existing.ownerId !== req.user.id) fail(403, '只能删除自己记录的书', 'FORBIDDEN');
     await store.transaction(data => {
@@ -1787,7 +1821,7 @@ export async function createApp(options = {}) {
     send(res, { id: existing.id, deleted: true });
   }));
   app.post('/api/books/:id/like', auth, asyncRoute(async (req, res) => {
-    const book = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
+    const book = (viewOf(req).books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!book) fail(404, '书籍不存在', 'NOT_FOUND');
     if (book.ownerId === req.user.id) fail(400, '不能给自己的书点赞', 'INVALID_TARGET');
     let likedByMe = false;
@@ -1804,22 +1838,23 @@ export async function createApp(options = {}) {
       }
       likedByMe = index < 0;
     });
-    if (likedByMe) pushSubscribe(book.ownerId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的书籍推荐`, page: 'pages/reading/reading' });
-    const likeCount = (store.data.bookLikes || []).filter(item => item.bookId === book.id).length;
+    if (likedByMe) pushSubscribe(book.ownerId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的书籍推荐`, page: 'pages/reading/reading' }, req.user.id);
+    const likeCount = (viewOf(req).bookLikes || []).filter(item => item.bookId === book.id).length;
     send(res, { id: book.id, likeCount, likedByMe });
   }));
   app.post('/api/books/:id/comments', auth, asyncRoute(async (req, res) => {
-    const book = (store.data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
+    const data = viewOf(req);
+    const book = (data.books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!book) fail(404, '书籍不存在', 'NOT_FOUND');
     const replyToId = text(req.body.replyToCommentId, 60);
-    const parent = replyToId ? (store.data.bookComments || []).find(item => item.id === replyToId && item.bookId === book.id) : null;
+    const parent = replyToId ? (data.bookComments || []).find(item => item.id === replyToId && item.bookId === book.id) : null;
     if (replyToId && !parent) fail(400, '回复的点评不存在或已删除', 'INVALID_REPLY_TARGET');
     if (!parent && book.ownerId === req.user.id) fail(400, '不能点评自己的书', 'INVALID_TARGET');
     if (parent && parent.userId === req.user.id) fail(400, '不能回复自己的点评', 'INVALID_TARGET');
     const content = text(req.body.content, 1000);
     if (!content) fail(400, '请填写点评内容', 'MISSING_CONTENT');
     const id = uid('bookcomment');
-    const parentAuthor = parent ? store.data.users.find(user => user.id === parent.userId) : null;
+    const parentAuthor = parent ? data.users.find(user => user.id === parent.userId) : null;
     await store.transaction(data => {
       data.bookComments ||= [];
       data.bookComments.push({ id, bookId: book.id, userId: req.user.id, content, replyToCommentId: parent?.id || null, replyToUserId: parent?.userId || null, createdAt: now() });
@@ -1827,9 +1862,9 @@ export async function createApp(options = {}) {
       if (parent) addNotification(data, { userId: parent.userId, actorId: req.user.id, type: 'reply', content: `${req.user.displayName} 回复了你在《${book.title}》下的点评`, targetType: 'book', targetId: book.id, refId: parent.id });
       else addNotification(data, { userId: book.ownerId, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 点评了你的书籍推荐《${book.title}》`, targetType: 'book', targetId: book.id, refId: id });
     });
-    if (parent) pushSubscribe(parent.userId, 'interaction', { title: '收到新回复', content: `${req.user.displayName} 回复了你的点评`, page: 'pages/reading/reading' });
-    else pushSubscribe(book.ownerId, 'interaction', { title: '收到新点评', content: `${req.user.displayName} 点评了你的书籍推荐`, page: 'pages/reading/reading' });
-    const saved = store.data.bookComments.find(item => item.id === id);
+    if (parent) pushSubscribe(parent.userId, 'interaction', { title: '收到新回复', content: `${req.user.displayName} 回复了你的点评`, page: 'pages/reading/reading' }, req.user.id);
+    else pushSubscribe(book.ownerId, 'interaction', { title: '收到新点评', content: `${req.user.displayName} 点评了你的书籍推荐`, page: 'pages/reading/reading' }, req.user.id);
+    const saved = (viewOf(req).bookComments || []).find(item => item.id === id);
     send(res, { ...saved, replyToName: parentAuthor ? parentAuthor.displayName : '' }, 201);
   }));
 
@@ -1843,8 +1878,8 @@ export async function createApp(options = {}) {
     return { name, description, plannedAt, closed };
   };
   const projectImageExtension = file => file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
-  const projectSummary = (project, viewerId) => {
-    const updates = (store.data.projectUpdates || [])
+  const projectSummary = (project, viewerId, data = store.data) => {
+    const updates = (data.projectUpdates || [])
       .filter(item => item.projectId === project.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(item => ({
@@ -1853,12 +1888,12 @@ export async function createApp(options = {}) {
         createdAt: item.createdAt,
         images: (item.images || []).map((image, index) => ({ index, url: `/api/projects/${project.id}/updates/${item.id}/images/${index}` }))
       }));
-    const comments = (store.data.projectComments || [])
+    const comments = (data.projectComments || [])
       .filter(item => item.projectId === project.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(item => {
-        const replyUser = item.replyToUserId ? store.data.users.find(user => user.id === item.replyToUserId) : null;
-        return { id: item.id, content: item.content, createdAt: item.createdAt, replyToCommentId: item.replyToCommentId || null, replyToName: replyUser?.displayName || '', user: publicUser(store.data.users.find(user => user.id === item.userId)) };
+        const replyUser = item.replyToUserId ? data.users.find(user => user.id === item.replyToUserId) : null;
+        return { id: item.id, content: item.content, createdAt: item.createdAt, replyToCommentId: item.replyToCommentId || null, replyToName: replyUser?.displayName || '', user: publicUser(data.users.find(user => user.id === item.userId)) };
       });
     return {
       id: project.id,
@@ -1870,7 +1905,7 @@ export async function createApp(options = {}) {
       createdAt: project.createdAt,
       updatedAt: project.updatedAt || null,
       ownerId: project.ownerId,
-      owner: publicUser(store.data.users.find(user => user.id === project.ownerId)),
+      owner: publicUser(data.users.find(user => user.id === project.ownerId)),
       isMine: project.ownerId === viewerId,
       updateCount: updates.length,
       commentCount: comments.length,
@@ -1883,10 +1918,11 @@ export async function createApp(options = {}) {
     .flatMap(item => (item.images || []).map(image => path.join(store.directory, 'uploads', path.basename(image.storedName))));
   app.get('/api/projects', auth, (req, res) => {
     requireStudent(req.user);
-    const projects = (store.data.projects || [])
-      .filter(item => store.data.users.some(user => user.id === item.ownerId))
+    const data = viewOf(req);
+    const projects = (data.projects || [])
+      .filter(item => data.users.some(user => user.id === item.ownerId))
       .sort((a, b) => (a.closed ? 1 : 0) - (b.closed ? 1 : 0) || a.plannedAt.localeCompare(b.plannedAt) || b.createdAt.localeCompare(a.createdAt))
-      .map(item => projectSummary(item, req.user.id));
+      .map(item => projectSummary(item, req.user.id, data));
     send(res, projects);
   });
   app.post('/api/projects', auth, asyncRoute(async (req, res) => {
@@ -1898,11 +1934,11 @@ export async function createApp(options = {}) {
       data.projects.push({ id, ownerId: req.user.id, ...input, closedAt: input.closed ? now() : null, createdAt: now(), updatedAt: null });
       addAudit(data, req.user.id, 'PROJECT_CREATED', 'PROJECT', id, '创建项目', null, input);
     });
-    send(res, projectSummary(store.data.projects.find(item => item.id === id), req.user.id), 201);
+    send(res, projectSummary(store.data.projects.find(item => item.id === id), req.user.id, viewOf(req)), 201);
   }));
   app.patch('/api/projects/:id', auth, asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    const existing = (viewOf(req).projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
     if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
     const input = projectInput(req.body, existing);
     await store.transaction(data => {
@@ -1913,11 +1949,11 @@ export async function createApp(options = {}) {
       project.updatedAt = now();
       addAudit(data, req.user.id, 'PROJECT_UPDATED', 'PROJECT', project.id, input.closed ? '项目结项' : '更新项目信息', before, { ...project });
     });
-    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id));
+    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id, viewOf(req)));
   }));
   app.delete('/api/projects/:id', auth, asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    const existing = (viewOf(req).projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
     if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
     const files = projectImagePaths(existing.id);
     await store.transaction(data => {
@@ -1931,7 +1967,7 @@ export async function createApp(options = {}) {
   }));
   app.post('/api/projects/:id/updates', auth, projectUpload.array('images', 6), asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    const existing = (viewOf(req).projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
     if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
     if (existing.closed) fail(400, '项目已结项，重新打开后才能继续更新', 'PROJECT_CLOSED');
     const content = text(req.body.content, 2000);
@@ -1947,13 +1983,13 @@ export async function createApp(options = {}) {
       project.updatedAt = now();
       addAudit(data, req.user.id, 'PROJECT_UPDATE_ADDED', 'PROJECT', existing.id, '添加项目过程更新', null, { updateId: id, images: images.length });
     });
-    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id), 201);
+    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id, viewOf(req)), 201);
   }));
   app.delete('/api/projects/:id/updates/:updateId', auth, asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    const existing = (viewOf(req).projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
     if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
-    const update = (store.data.projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === existing.id);
+    const update = (viewOf(req).projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === existing.id);
     if (!update) fail(404, '更新记录不存在', 'NOT_FOUND');
     const files = (update.images || []).map(image => path.join(store.directory, 'uploads', path.basename(image.storedName)));
     await store.transaction(data => {
@@ -1961,10 +1997,10 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'PROJECT_UPDATE_DELETED', 'PROJECT', existing.id, '删除项目过程更新', { updateId: update.id }, null);
     });
     await Promise.all(files.map(file => fsPromises.rm(file, { force: true })));
-    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id));
+    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id, viewOf(req)));
   }));
   app.get('/api/projects/:id/updates/:updateId/images/:index', auth, (req, res) => {
-    const update = (store.data.projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === req.params.id);
+    const update = (viewOf(req).projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === req.params.id);
     const image = update?.images?.[Number(req.params.index)];
     if (!image) fail(404, '图片不存在', 'NOT_FOUND');
     res.setHeader('Cache-Control', 'private, no-store');
@@ -1972,10 +2008,10 @@ export async function createApp(options = {}) {
   });
   app.post('/api/projects/:id/updates/:updateId/images', auth, projectUpload.single('image'), asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const existing = (store.data.projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
+    const existing = (viewOf(req).projects || []).find(item => item.id === req.params.id && item.ownerId === req.user.id);
     if (!existing) fail(404, '项目不存在或无权操作', 'NOT_FOUND');
     if (existing.closed) fail(400, '项目已结项，重新打开后才能继续更新', 'PROJECT_CLOSED');
-    const update = (store.data.projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === existing.id);
+    const update = (viewOf(req).projectUpdates || []).find(item => item.id === req.params.updateId && item.projectId === existing.id);
     if (!update) fail(404, '更新记录不存在', 'NOT_FOUND');
     if (!req.file) fail(400, '请选择图片', 'MISSING_FILE');
     if ((update.images || []).length >= 6) fail(400, '每次更新最多 6 张图片', 'FILE_LIMIT');
@@ -1988,14 +2024,15 @@ export async function createApp(options = {}) {
       data.projects.find(item => item.id === existing.id).updatedAt = now();
       addAudit(data, req.user.id, 'PROJECT_UPDATE_IMAGE_ADDED', 'PROJECT', existing.id, '为过程更新追加图片', { updateId: update.id }, null);
     });
-    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id), 201);
+    send(res, projectSummary(store.data.projects.find(item => item.id === existing.id), req.user.id, viewOf(req)), 201);
   }));
   app.post('/api/projects/:id/comments', auth, asyncRoute(async (req, res) => {
     requireStudent(req.user);
-    const project = (store.data.projects || []).find(item => item.id === req.params.id);
+    const data = viewOf(req);
+    const project = (data.projects || []).find(item => item.id === req.params.id);
     if (!project) fail(404, '项目不存在', 'NOT_FOUND');
     const replyToId = text(req.body.replyToCommentId, 60);
-    const parent = replyToId ? (store.data.projectComments || []).find(item => item.id === replyToId && item.projectId === project.id) : null;
+    const parent = replyToId ? (data.projectComments || []).find(item => item.id === replyToId && item.projectId === project.id) : null;
     if (replyToId && !parent) fail(400, '回复的评论不存在或已删除', 'INVALID_REPLY_TARGET');
     if (!parent && project.ownerId === req.user.id) fail(400, '不能评论自己的项目', 'INVALID_TARGET');
     if (parent && parent.userId === req.user.id) fail(400, '不能回复自己的评论', 'INVALID_TARGET');
@@ -2009,13 +2046,14 @@ export async function createApp(options = {}) {
       if (parent) addNotification(data, { userId: parent.userId, actorId: req.user.id, type: 'reply', content: `${req.user.displayName} 回复了你在项目「${project.name}」下的评论`, targetType: 'project', targetId: project.id, refId: parent.id });
       else addNotification(data, { userId: project.ownerId, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 评论了你的项目「${project.name}」`, targetType: 'project', targetId: project.id, refId: id });
     });
-    if (parent) pushSubscribe(parent.userId, 'interaction', { title: '收到新回复', content: `${req.user.displayName} 回复了你的项目评论`, page: 'pages/projects/projects' });
-    else pushSubscribe(project.ownerId, 'interaction', { title: '收到新评论', content: `${req.user.displayName} 评论了你的项目`, page: 'pages/projects/projects' });
-    send(res, projectSummary(store.data.projects.find(item => item.id === project.id), req.user.id), 201);
+    if (parent) pushSubscribe(parent.userId, 'interaction', { title: '收到新回复', content: `${req.user.displayName} 回复了你的项目评论`, page: 'pages/projects/projects' }, req.user.id);
+    else pushSubscribe(project.ownerId, 'interaction', { title: '收到新评论', content: `${req.user.displayName} 评论了你的项目`, page: 'pages/projects/projects' }, req.user.id);
+    send(res, projectSummary(store.data.projects.find(item => item.id === project.id), req.user.id, viewOf(req)), 201);
   }));
 
   app.get('/api/audit-logs', auth, adminOnly, (req, res) => {
-    const logs = [...store.data.auditLogs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 300).map(log => ({ ...log, actor: publicUser(store.data.users.find(user => user.id === log.actorId)) }));
+    const data = viewOf(req);
+    const logs = [...data.auditLogs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 300).map(log => ({ ...log, actor: publicUser(data.users.find(user => user.id === log.actorId)) }));
     send(res, logs);
   });
 

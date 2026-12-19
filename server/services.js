@@ -1,5 +1,6 @@
 import { calculateProgress, totalProgress, weeklyShrink, comparisonMode, scoreRate, gapBurnDownPlan, round1 } from './domain.js';
 import { MAX_WECHAT_BINDINGS, wechatBindingsOf } from './wechatBindings.js';
+import { isTestAccount } from './visibility.js';
 
 export function publicUser(user) {
   if (!user) return null;
@@ -24,7 +25,7 @@ export function weekStartTime(date = new Date()) {
 
 export function taskVisibleToUser(task, user) {
   if (!user) return false;
-  if (user.role === 'ADMIN') return true;
+  if (user.role === 'ADMIN' || isTestAccount(user)) return true;
   if (user.role !== 'STUDENT') return false;
   if ((task.kind || 'PUBLIC') === 'PERSONAL') return task.ownerId === user.id || !task.deadline || new Date(task.deadline).getTime() >= weekStartTime();
   return !task.recipients?.length || task.recipients.includes(user.id);
@@ -331,7 +332,7 @@ export function buildDashboard(data, userId) {
     return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
   };
   const mustTasks = (data.tasks || [])
-    .filter(task => taskVisibleToUser(task, { id: userId, role: 'STUDENT' }))
+    .filter(task => taskVisibleToUser(task, user || { id: userId, role: 'STUDENT' }))
     .map(task => {
       const subject = data.subjects.find(item => item.id === task.subjectId);
       const myPercent = (data.taskStatuses || []).find(item => item.taskId === task.id && item.userId === userId);
@@ -578,7 +579,7 @@ export function adminOverview(data) {
 
 export function sportProjectVisibleTo(project, user) {
   if (!project || project.status !== 'ACTIVE') return false;
-  if (user.role === 'ADMIN') return true;
+  if (user.role === 'ADMIN' || isTestAccount(user)) return true;
   return !project.ownerId || project.ownerId === user.id;
 }
 

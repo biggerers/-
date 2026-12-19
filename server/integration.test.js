@@ -1247,3 +1247,169 @@ test('体育成绩记录：同伴赞踩不限次数累加', async t => {
   assert.equal(feedRecord.dislikeCount, 2);
   assert.equal(feedRecord.dislikedByMe, true);
 });
+
+test('特殊测试账号 test：内容隔离与跨用户查看规则', { timeout: 60000 }, async t => {
+  const { base } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const peerTaskForm = new FormData();
+  peerTaskForm.append('note', '张轩翊的公开个人任务');
+  peerTaskForm.append('deadline', new Date(Date.now() + 3 * 86400000).toISOString());
+  const peerTaskRes = await request(base, '/api/tasks', { token: peer, method: 'POST', body: peerTaskForm });
+  assert.equal(peerTaskRes.status, 201, JSON.stringify(peerTaskRes.body));
+  const peerTaskId = peerTaskRes.body.data.id;
+
+  const createdUser = await request(base, '/api/users', { token: admin, method: 'POST', body: { account: 'test', displayName: '测试用户', role: 'STUDENT', initialPassword: 'Test@1234' } });
+  assert.equal(createdUser.status, 201, JSON.stringify(createdUser.body));
+  const testUser = createdUser.body.data.user;
+  assert.equal(testUser.account, 'test');
+  const test = await login(base, 'test', 'Test@1234');
+
+  const testTaskForm = new FormData();
+  testTaskForm.append('note', 'test 的隔离任务');
+  testTaskForm.append('deadline', new Date(Date.now() + 3 * 86400000).toISOString());
+  const testTaskRes = await request(base, '/api/tasks', { token: test, method: 'POST', body: testTaskForm });
+  assert.equal(testTaskRes.status, 201, JSON.stringify(testTaskRes.body));
+  const testTaskId = testTaskRes.body.data.id;
+
+  const testBookRes = await request(base, '/api/books', { token: test, method: 'POST', body: { title: 'test 的阅读记录', author: '测试', category: '其他', recommendation: '只有 test 自己可以看到这本书。' } });
+  assert.equal(testBookRes.status, 201, JSON.stringify(testBookRes.body));
+  const testBookId = testBookRes.body.data.id;
+  assert.equal(testBookRes.body.data.ownerId, testUser.id);
+
+  const testProjectRes = await request(base, '/api/projects', { token: test, method: 'POST', body: { name: 'test 的项目', description: '只有 test 自己可以看到这个项目。', plannedAt: '2026-12-25' } });
+  assert.equal(testProjectRes.status, 201, JSON.stringify(testProjectRes.body));
+  const testProjectId = testProjectRes.body.data.id;
+
+  const testSportProjectRes = await request(base, '/api/sports/projects', { token: test, method: 'POST', body: { name: 'test 专属体育项目', unit: '次', higherIsBetter: true } });
+  assert.equal(testSportProjectRes.status, 201, JSON.stringify(testSportProjectRes.body));
+  const testSportProjectId = testSportProjectRes.body.data.id;
+  assert.equal(testSportProjectRes.body.data.ownerId, testUser.id);
+
+  const testSportRecordRes = await request(base, '/api/sports/records', { token: test, method: 'POST', body: { projectId: 'sport_running', value: 188, occurredAt: '2026-12-12', note: 'test 记录' } });
+  assert.equal(testSportRecordRes.status, 201, JSON.stringify(testSportRecordRes.body));
+
+  const testScoreRes = await request(base, '/api/score-requests', { token: test, method: 'POST', body: { subjectId: 'sub_math', score: 80, source: 'PRACTICE', occurredAt: '2026-12-12', note: 'test 成绩' } });
+  assert.equal(testScoreRes.status, 201, JSON.stringify(testScoreRes.body));
+
+  const testLike = await request(base, `/api/tasks/${peerTaskId}/like`, { token: test, method: 'POST' });
+  assert.equal(testLike.status, 200, JSON.stringify(testLike.body));
+  assert.equal(testLike.body.data.likeCount, 1);
+  const testFeedback = await request(base, `/api/tasks/${peerTaskId}/feedback`, { token: test, method: 'POST', body: { content: 'test 的私下建议' } });
+  assert.equal(testFeedback.status, 201, JSON.stringify(testFeedback.body));
+
+  // 其他用户（学生与管理员）看不到任何 test 相关内容
+  const adminUsers = await request(base, '/api/users', { token: admin });
+  assert.equal(adminUsers.status, 200);
+  assert.equal(adminUsers.body.data.some(user => user.account === 'test' || user.id === testUser.id), false);
+
+  for (const token of [admin, student]) {
+    const boot = await request(base, '/api/bootstrap', { token });
+    assert.equal(boot.status, 200);
+    assert.equal(boot.body.data.students.some(user => user.id === testUser.id || user.account === 'test'), false);
+
+    const tasks = await request(base, '/api/tasks', { token });
+    assert.equal(tasks.status, 200);
+    assert.equal(tasks.body.data.some(task => task.id === testTaskId || task.owner?.id === testUser.id), false);
+    const peerTask = tasks.body.data.find(task => task.id === peerTaskId);
+    assert.equal(peerTask.likeCount, 0);
+
+    const books = await request(base, '/api/books', { token });
+    assert.equal(books.status, 200);
+    assert.equal(books.body.data.some(book => book.id === testBookId), false);
+
+    const sports = await request(base, '/api/sports/overview', { token });
+    assert.equal(sports.status, 200);
+    assert.equal(sports.body.data.projects.some(project => project.id === testSportProjectId), false);
+    assert.equal(JSON.stringify(sports.body.data).includes(testUser.id), false);
+
+    const scoreRequests = await request(base, '/api/score-requests', { token });
+    assert.equal(scoreRequests.status, 200);
+    assert.equal(scoreRequests.body.data.some(item => item.userId === testUser.id || item.user?.account === 'test'), false);
+  }
+
+  const adminAudit = await request(base, '/api/audit-logs', { token: admin });
+  assert.equal(adminAudit.status, 200);
+  assert.equal(adminAudit.body.data.some(log => log.actorId === testUser.id || log.actor?.account === 'test'), false);
+
+  const studentProjects = await request(base, '/api/projects', { token: student });
+  assert.equal(studentProjects.status, 200);
+  assert.equal(studentProjects.body.data.some(project => project.id === testProjectId), false);
+
+  const studentNotifications = await request(base, '/api/notifications', { token: student });
+  assert.equal(studentNotifications.status, 200);
+  assert.equal(studentNotifications.body.data.items.some(item => item.actor?.account === 'test'), false);
+
+  const peerNotifications = await request(base, '/api/notifications', { token: peer });
+  assert.equal(peerNotifications.status, 200);
+  assert.equal(peerNotifications.body.data.items.some(item => item.actor?.account === 'test'), false);
+  assert.equal(peerNotifications.body.data.items.some(item => item.targetId === peerTaskId), false);
+
+  const adminOverview = await request(base, '/api/admin/overview', { token: admin });
+  assert.equal(adminOverview.status, 200);
+  assert.equal(adminOverview.body.data.students.some(item => item.user.id === testUser.id || item.user.account === 'test'), false);
+  assert.equal(JSON.stringify(adminOverview.body.data).includes(testUser.id), false);
+
+  const adminTestDashboard = await request(base, `/api/dashboard?userId=${testUser.id}`, { token: admin });
+  assert.equal(adminTestDashboard.status, 404);
+  const adminTestScores = await request(base, `/api/scores?userId=${testUser.id}`, { token: admin });
+  assert.equal(adminTestScores.status, 200);
+  assert.deepEqual(adminTestScores.body.data, []);
+  const adminPatchTest = await request(base, `/api/users/${testUser.id}`, { token: admin, method: 'PATCH', body: { status: 'DISABLED' } });
+  assert.equal(adminPatchTest.status, 404);
+  const adminResetTest = await request(base, `/api/users/${testUser.id}/reset-password`, { token: admin, method: 'POST' });
+  assert.equal(adminResetTest.status, 404);
+  const adminDeleteTestTask = await request(base, `/api/tasks/${testTaskId}`, { token: admin, method: 'DELETE' });
+  assert.equal(adminDeleteTestTask.status, 404);
+
+  const studentLikeTestTask = await request(base, `/api/tasks/${testTaskId}/like`, { token: student, method: 'POST' });
+  assert.equal(studentLikeTestTask.status, 404);
+  const studentAccessTestProject = await request(base, `/api/projects/${testProjectId}/comments`, { token: student, method: 'POST', body: { content: '越权评论' } });
+  assert.equal(studentAccessTestProject.status, 404);
+  const studentEditTestBook = await request(base, `/api/books/${testBookId}`, { token: student, method: 'PUT', body: { title: '越权编辑' } });
+  assert.equal(studentEditTestBook.status, 404);
+
+  const studentPeer = await request(base, '/api/peer-comparison?subjectId=sub_math', { token: student });
+  assert.equal(studentPeer.status, 200);
+  assert.equal(studentPeer.body.data.rows.some(row => row.userId === testUser.id), false);
+
+  // test 可以看到其他人的任务、成绩、体育
+  const testTasks = await request(base, '/api/tasks', { token: test });
+  assert.equal(testTasks.status, 200);
+  assert.ok(testTasks.body.data.some(task => task.id === testTaskId));
+  assert.ok(testTasks.body.data.some(task => task.id === peerTaskId));
+  const likedPeerTaskForTest = testTasks.body.data.find(task => task.id === peerTaskId);
+  assert.equal(likedPeerTaskForTest.likeCount, 1);
+  assert.equal(likedPeerTaskForTest.likedByMe, true);
+
+  const testPeer = await request(base, '/api/peer-comparison?subjectId=sub_math', { token: test });
+  assert.equal(testPeer.status, 200);
+  const otherScoreRow = testPeer.body.data.rows.find(row => row.userId === 'user_wang');
+  assert.ok(otherScoreRow);
+  assert.equal(otherScoreRow.isSelf, false);
+  assert.equal(typeof otherScoreRow.score, 'number');
+  assert.equal(testPeer.body.data.rows.some(row => row.userId === 'user_zhang'), true);
+
+  const testSports = await request(base, '/api/sports/overview', { token: test });
+  assert.equal(testSports.status, 200);
+  assert.ok(testSports.body.data.projects.some(project => project.id === testSportProjectId));
+  assert.ok(testSports.body.data.records.some(record => record.userId === testUser.id));
+  assert.ok(testSports.body.data.partnerFeed.some(record => record.userId === 'user_wang'));
+  assert.ok(testSports.body.data.monthly.activity.some(item => item.userId === 'user_wang'));
+
+  // test 的阅读与项目只能看到自己的，不能看到同伴的
+  const testBooks = await request(base, '/api/books', { token: test });
+  assert.equal(testBooks.status, 200);
+  assert.equal(testBooks.body.data.length, 1);
+  assert.equal(testBooks.body.data[0].id, testBookId);
+  const testProjects = await request(base, '/api/projects', { token: test });
+  assert.equal(testProjects.status, 200);
+  assert.equal(testProjects.body.data.length, 1);
+  assert.equal(testProjects.body.data[0].id, testProjectId);
+  const testLikePeerBook = await request(base, '/api/books/book_wang_1/like', { token: test, method: 'POST' });
+  assert.equal(testLikePeerBook.status, 404);
+  const testCommentPeerProject = await request(base, '/api/projects/project_demo_3/comments', { token: test, method: 'POST', body: { content: '越权评论同伴项目' } });
+  assert.equal(testCommentPeerProject.status, 404);
+});
