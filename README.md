@@ -115,7 +115,7 @@ npm run build
 docker compose up --build
 ```
 
-Docker 默认访问 `http://localhost`（80 端口），业务数据挂载到本机 `data/`。远端部署可使用 `scripts/remote_deploy.py`，SSH 密码优先读 `DEPLOY_PASSWORD` 环境变量，未设置时自动读取项目根 `.env`；`.env` 已由 `.gitignore` 忽略，不会提交到仓库。
+Docker 默认访问 `http://localhost:3005`（宿主机 3005 映射容器 3000），业务数据挂载到本机 `data/`。远端部署可使用 `scripts/remote_deploy.py`，SSH 密码优先读 `DEPLOY_PASSWORD` 环境变量，未设置时自动读取项目根 `.env`；`.env` 已由 `.gitignore` 忽略，不会提交到仓库。
 
 ## 微信小程序（学生端）
 
@@ -124,9 +124,9 @@ Docker 默认访问 `http://localhost`（80 端口），业务数据挂载到本
 ### 配置
 
 1. `miniprogram/utils/config.js`：
-   - 当前线上配置：`baseUrl: 'http://quna.online'`，`wechatMock: false`。当前生产环境临时仅使用 80 端口 HTTP；微信正式发布仍要求 HTTPS 合法域名，恢复 HTTPS 后需同步更新该地址和微信公众平台 request、uploadFile、downloadFile 合法域名。
+   - 当前线上配置：`baseUrl: 'https://quna.online:3000'`，`wechatMock: false`。微信公众平台「开发管理 → 开发设置 → 服务器域名」的 request、uploadFile、downloadFile 合法域名均需配置为 `https://quna.online:3000`。
    - 本地预览：可临时改回 `baseUrl: 'http://localhost:3000'`、`wechatMock: true` 使用本机后端模拟登录。
-2. 服务端反向代理：根目录 `Caddyfile` 由 `docker-compose.yml` 中的 `caddy` 服务加载，临时仅监听 80 端口并将请求反向代理到应用容器；3000 端口暂停对外使用。
+2. 服务端 HTTPS：根目录 `Caddyfile` 由 `docker-compose.yml` 中的 `caddy` 服务加载，自动申请并续期 `quna.online` 证书，将 `https://quna.online:3000` 反向代理到应用容器；80 端口保留 HTTP 访问并用于 ACME 验证。
 3. 服务端环境变量：
    - `WECHAT_MINI_APPID`（或 `WECHAT_APPID`）
    - `WECHAT_MINI_SECRET`（或 `WECHAT_SECRET`）
