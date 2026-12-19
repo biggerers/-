@@ -1294,11 +1294,20 @@ test('特殊测试账号 test：内容隔离与跨用户查看规则', { timeout
   const testScoreRes = await request(base, '/api/score-requests', { token: test, method: 'POST', body: { subjectId: 'sub_math', score: 80, source: 'PRACTICE', occurredAt: '2026-12-12', note: 'test 成绩' } });
   assert.equal(testScoreRes.status, 201, JSON.stringify(testScoreRes.body));
 
-  const testLike = await request(base, `/api/tasks/${peerTaskId}/like`, { token: test, method: 'POST' });
-  assert.equal(testLike.status, 200, JSON.stringify(testLike.body));
-  assert.equal(testLike.body.data.likeCount, 1);
-  const testFeedback = await request(base, `/api/tasks/${peerTaskId}/feedback`, { token: test, method: 'POST', body: { content: 'test 的私下建议' } });
-  assert.equal(testFeedback.status, 201, JSON.stringify(testFeedback.body));
+  const expectTestReadOnly = res => {
+    assert.equal(res.status, 403, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, 'TEST_READ_ONLY');
+  };
+  expectTestReadOnly(await request(base, `/api/tasks/${peerTaskId}/like`, { token: test, method: 'POST' }));
+  expectTestReadOnly(await request(base, `/api/tasks/${peerTaskId}/dislike`, { token: test, method: 'POST' }));
+  expectTestReadOnly(await request(base, `/api/tasks/${peerTaskId}/feedback`, { token: test, method: 'POST', body: { content: 'test 的私下建议' } }));
+  expectTestReadOnly(await request(base, `/api/tasks/${peerTaskId}/completion-like`, { token: test, method: 'POST', body: { targetUserId: 'user_wang' } }));
+  expectTestReadOnly(await request(base, `/api/tasks/${peerTaskId}/completion-dislike`, { token: test, method: 'POST', body: { targetUserId: 'user_wang' } }));
+  expectTestReadOnly(await request(base, '/api/sports/records/sportrec_demo_1/like', { token: test, method: 'POST' }));
+  expectTestReadOnly(await request(base, '/api/sports/records/sportrec_demo_1/dislike', { token: test, method: 'POST' }));
+  expectTestReadOnly(await request(base, '/api/sports/records/sportrec_demo_1/feedback', { token: test, method: 'POST', body: { content: 'test 的体育建议' } }));
+  expectTestReadOnly(await request(base, '/api/wrong-questions/wrong_demo_1/helps', { token: test, method: 'POST', body: { content: 'test 的错题帮助' } }));
+  expectTestReadOnly(await request(base, '/api/wrong-helps/whelp_demo_1/flowers', { token: test, method: 'POST' }));
 
   // 其他用户（学生与管理员）看不到任何 test 相关内容
   const adminUsers = await request(base, '/api/users', { token: admin });
@@ -1381,8 +1390,12 @@ test('特殊测试账号 test：内容隔离与跨用户查看规则', { timeout
   assert.ok(testTasks.body.data.some(task => task.id === testTaskId));
   assert.ok(testTasks.body.data.some(task => task.id === peerTaskId));
   const likedPeerTaskForTest = testTasks.body.data.find(task => task.id === peerTaskId);
-  assert.equal(likedPeerTaskForTest.likeCount, 1);
-  assert.equal(likedPeerTaskForTest.likedByMe, true);
+  assert.equal(likedPeerTaskForTest.likeCount, 0);
+  assert.equal(likedPeerTaskForTest.likedByMe, false);
+  const studentSports = await request(base, '/api/sports/overview', { token: student });
+  const demoRecord = studentSports.body.data.records.find(record => record.id === 'sportrec_demo_1');
+  assert.equal(demoRecord.likeCount, 0);
+  assert.equal(demoRecord.likedByMe, false);
 
   const testPeer = await request(base, '/api/peer-comparison?subjectId=sub_math', { token: test });
   assert.equal(testPeer.status, 200);

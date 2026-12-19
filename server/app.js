@@ -26,6 +26,9 @@ class HttpError extends Error {
   }
 }
 const fail = (status, message, code, details) => { throw new HttpError(status, message, code, details); };
+const forbidTestPeerInteraction = (user, ownerId) => {
+  if (isTestAccount(user) && ownerId !== user.id) fail(403, '测试账号不能给其他伙伴点赞或评论', 'TEST_READ_ONLY');
+};
 const text = (value, max = 500) => String(value ?? '').trim().slice(0, max);
 const dateValue = (value, max = 30) => {
   const raw = text(value, max);
@@ -992,6 +995,7 @@ export async function createApp(options = {}) {
     const record = (viewOf(req).sportRecords || []).find(item => item.id === req.params.id);
     const project = record && (viewOf(req).sportProjects || []).find(item => item.id === record.projectId);
     if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, record.userId);
     if (record.userId === req.user.id) fail(400, '不能给自己的成绩点赞', 'INVALID_TARGET');
     await store.transaction(data => {
       data.sportRecordLikes ||= [];
@@ -1010,6 +1014,7 @@ export async function createApp(options = {}) {
     const record = (viewOf(req).sportRecords || []).find(item => item.id === req.params.id);
     const project = record && (viewOf(req).sportProjects || []).find(item => item.id === record.projectId);
     if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, record.userId);
     if (record.userId === req.user.id) fail(400, '不能给自己的成绩点踩', 'INVALID_TARGET');
     await store.transaction(data => {
       data.sportRecordDislikes ||= [];
@@ -1026,6 +1031,7 @@ export async function createApp(options = {}) {
     const record = (viewOf(req).sportRecords || []).find(item => item.id === req.params.id);
     const project = record && (viewOf(req).sportProjects || []).find(item => item.id === record.projectId);
     if (!record || !sportProjectVisibleTo(project, req.user)) fail(404, '成绩记录不存在或无权查看', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, record.userId);
     if (record.userId === req.user.id) fail(400, '不能给自己的成绩提建议', 'INVALID_TARGET');
     const content = text(req.body.content, 200);
     if (!content) fail(400, '请填写建议内容', 'MISSING_CONTENT');
@@ -1238,6 +1244,7 @@ export async function createApp(options = {}) {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务点赞', 'FORBIDDEN');
     const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, task.ownerId);
     if (task.ownerId === req.user.id) fail(400, '不能给自己的任务点赞', 'INVALID_TARGET');
     await store.transaction(data => {
       data.taskLikes ||= [];
@@ -1255,6 +1262,7 @@ export async function createApp(options = {}) {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务点踩', 'FORBIDDEN');
     const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, task.ownerId);
     if (task.ownerId === req.user.id) fail(400, '不能给自己的任务点踩', 'INVALID_TARGET');
     await store.transaction(data => {
       data.taskDislikes ||= [];
@@ -1270,6 +1278,7 @@ export async function createApp(options = {}) {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可以给同伴任务提建议', 'FORBIDDEN');
     const task = (viewOf(req).tasks || []).find(item => item.id === req.params.id);
     if (!task || !taskVisibleTo(task, req.user)) fail(404, '任务不存在或无权查看', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, task.ownerId);
     if (task.ownerId === req.user.id) fail(400, '不能给自己的任务提建议', 'INVALID_TARGET');
     const content = text(req.body.content, 200);
     if (!content) fail(400, '请填写建议内容', 'MISSING_CONTENT');
@@ -1290,6 +1299,7 @@ export async function createApp(options = {}) {
     const targetUserId = text(req.body.targetUserId, 40);
     const target = viewOf(req).users.find(user => user.id === targetUserId && user.role === 'STUDENT');
     if (!target) fail(400, '请选择有效的点赞对象', 'INVALID_TARGET');
+    forbidTestPeerInteraction(req.user, targetUserId);
     if (targetUserId === req.user.id) fail(400, '不能给自己的完成情况点赞', 'INVALID_TARGET');
     const status = (viewOf(req).taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
     if (!status || progressPercentOf(status) < 100) fail(400, '只能给已完成的任务点赞', 'TASK_NOT_COMPLETED');
@@ -1310,6 +1320,7 @@ export async function createApp(options = {}) {
     const targetUserId = text(req.body.targetUserId, 40);
     const target = viewOf(req).users.find(user => user.id === targetUserId && user.role === 'STUDENT');
     if (!target) fail(400, '请选择有效的点踩对象', 'INVALID_TARGET');
+    forbidTestPeerInteraction(req.user, targetUserId);
     if (targetUserId === req.user.id) fail(400, '不能给自己的完成情况点踩', 'INVALID_TARGET');
     const status = (viewOf(req).taskStatuses || []).find(item => item.taskId === task.id && item.userId === targetUserId);
     if (!status || progressPercentOf(status) < 100) fail(400, '只能给已完成的任务点踩', 'TASK_NOT_COMPLETED');
@@ -1649,6 +1660,7 @@ export async function createApp(options = {}) {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可帮助同伴', 'FORBIDDEN');
     const wrong = (viewOf(req).wrongQuestions || []).find(item => item.id === req.params.id);
     if (!wrong) fail(404, '错题不存在', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, wrong.userId);
     if (wrong.userId === req.user.id) fail(400, '不能给自己的错题提供帮助', 'INVALID_TARGET');
     const content = text(req.body.content, 1200);
     if (!content) fail(400, '请填写思路或解法', 'MISSING_FIELDS');
@@ -1665,6 +1677,7 @@ export async function createApp(options = {}) {
     const help = (viewOf(req).wrongHelps || []).find(item => item.id === req.params.id);
     const wrong = help && (viewOf(req).wrongQuestions || []).find(item => item.id === help.wrongQuestionId);
     if (!help || !wrong) fail(404, '帮助记录不存在', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, help.helperId);
     if (wrong.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只有错题主人可以送小红花', 'FORBIDDEN');
     await store.transaction(data => {
       const target = data.wrongHelps.find(item => item.id === help.id);
@@ -1707,6 +1720,7 @@ export async function createApp(options = {}) {
   app.patch('/api/help-requests/:id', auth, asyncRoute(async (req, res) => {
     const existing = (viewOf(req).helpRequests || []).find(item => item.id === req.params.id);
     if (!existing || (existing.toUserId !== req.user.id && req.user.role !== 'ADMIN')) fail(404, '互助任务不存在或不可处理', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, existing.fromUserId);
     await store.transaction(data => {
       const help = data.helpRequests.find(item => item.id === existing.id);
       help.status = req.body.status === 'COMPLETED' ? 'COMPLETED' : req.body.status === 'IGNORED' ? 'IGNORED' : 'ACCEPTED';
@@ -1823,6 +1837,7 @@ export async function createApp(options = {}) {
   app.post('/api/books/:id/like', auth, asyncRoute(async (req, res) => {
     const book = (viewOf(req).books || []).find(item => item.id === req.params.id && item.status === 'ACTIVE');
     if (!book) fail(404, '书籍不存在', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, book.ownerId);
     if (book.ownerId === req.user.id) fail(400, '不能给自己的书点赞', 'INVALID_TARGET');
     let likedByMe = false;
     await store.transaction(data => {
@@ -1849,6 +1864,7 @@ export async function createApp(options = {}) {
     const replyToId = text(req.body.replyToCommentId, 60);
     const parent = replyToId ? (data.bookComments || []).find(item => item.id === replyToId && item.bookId === book.id) : null;
     if (replyToId && !parent) fail(400, '回复的点评不存在或已删除', 'INVALID_REPLY_TARGET');
+    forbidTestPeerInteraction(req.user, parent ? parent.userId : book.ownerId);
     if (!parent && book.ownerId === req.user.id) fail(400, '不能点评自己的书', 'INVALID_TARGET');
     if (parent && parent.userId === req.user.id) fail(400, '不能回复自己的点评', 'INVALID_TARGET');
     const content = text(req.body.content, 1000);
@@ -2034,6 +2050,7 @@ export async function createApp(options = {}) {
     const replyToId = text(req.body.replyToCommentId, 60);
     const parent = replyToId ? (data.projectComments || []).find(item => item.id === replyToId && item.projectId === project.id) : null;
     if (replyToId && !parent) fail(400, '回复的评论不存在或已删除', 'INVALID_REPLY_TARGET');
+    forbidTestPeerInteraction(req.user, parent ? parent.userId : project.ownerId);
     if (!parent && project.ownerId === req.user.id) fail(400, '不能评论自己的项目', 'INVALID_TARGET');
     if (parent && parent.userId === req.user.id) fail(400, '不能回复自己的评论', 'INVALID_TARGET');
     const content = text(req.body.content, 1000);
