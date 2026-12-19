@@ -8,7 +8,8 @@ const TYPE_ICON = {
   comment: { name: 'comment', tone: 'teal' },
   reply: { name: 'comment', tone: 'teal' },
   feedback: { name: 'feedback', tone: 'warm' },
-  score: { name: 'chart', tone: 'blue' }
+  score: { name: 'chart', tone: 'blue' },
+  activity: { name: 'calendar', tone: 'teal' }
 };
 
 Page({
@@ -71,6 +72,7 @@ Page({
     else if (type === 'sport') wx.navigateTo({ url: '/pages/sports/sports' });
     else if (type === 'book') wx.switchTab({ url: '/pages/reading/reading' });
     else if (type === 'project') wx.navigateTo({ url: '/pages/projects/projects' });
+    else if (type === 'activity') wx.switchTab({ url: '/pages/activities/activities' });
     else if (type === 'score') wx.navigateTo({ url: '/pages/scores/scores' });
   },
   async requestSubscribe() {

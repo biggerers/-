@@ -178,6 +178,24 @@ export async function createApp(options = {}) {
     if (isTestAccount(actor) && !isTestAccount(target)) return;
     sendSubscribeMessage(store, target, kind, payload).catch(() => {});
   };
+  const activityAudience = (data, actorId) => (data.users || [])
+    .filter(user => user.id !== actorId && user.status === 'ACTIVE' && !isTestAccount(user))
+    .map(user => user.id);
+  const notifyActivityAudience = (data, activity, actor, payload) => {
+    const recipients = activityAudience(data, actor.id);
+    recipients.forEach(userId => addNotification(data, {
+      userId,
+      actorId: actor.id,
+      type: payload.type,
+      content: payload.content,
+      targetType: 'activity',
+      targetId: activity.id
+    }));
+    return recipients;
+  };
+  const pushActivityAudience = (recipientIds, actorId, payload) => {
+    recipientIds.forEach(userId => pushSubscribe(userId, 'interaction', { ...payload, page: 'pages/activities/activities' }, actorId));
+  };
   const unreadNotifications = (userId, data = store.data) => ((data.notifications || []).filter(item => item.userId === userId && !item.readAt && !isTestAccount((data.users || []).find(user => user.id === item.actorId))).length);
   const serializeNotification = (item, data = store.data) => ({
     ...item,
@@ -2260,6 +2278,7 @@ export async function createApp(options = {}) {
     const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
     let likedByMe = false;
+    let recipients = [];
     await store.transaction(data => {
       data.activityLikes ||= [];
       const index = data.activityLikes.findIndex(item => item.activityId === activity.id && item.userId === req.user.id);
@@ -2269,14 +2288,15 @@ export async function createApp(options = {}) {
       } else {
         data.activityLikes.push({ id: uid('activitylike'), activityId: activity.id, userId: req.user.id, createdAt: now() });
         addAudit(data, req.user.id, 'ACTIVITY_LIKE_ADDED', 'ACTIVITY', activity.id, `给活动「${activity.title}」点赞`);
-        if (activity.createdBy && activity.createdBy !== req.user.id) {
-          addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的活动「${activity.title}」`, targetType: 'activity', targetId: activity.id });
-        }
+        recipients = notifyActivityAudience(data, activity, req.user, {
+          type: 'like',
+          content: `${req.user.displayName} 赞了活动「${activity.title}」`
+        });
       }
       likedByMe = index < 0;
     });
-    if (likedByMe && activity.createdBy && activity.createdBy !== req.user.id) {
-      pushSubscribe(activity.createdBy, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的活动`, page: 'pages/activities/activities' }, req.user.id);
+    if (likedByMe && recipients.length) {
+      pushActivityAudience(recipients, req.user.id, { title: '活动收到新点赞', content: `${req.user.displayName} 赞了活动「${activity.title}」` });
     }
     const likeCount = (viewOf(req).activityLikes || []).filter(item => item.activityId === activity.id).length;
     send(res, { id: activity.id, likeCount, likedByMe });
@@ -2294,13 +2314,19 @@ export async function createApp(options = {}) {
     }));
     if (posterFile) await fsPromises.writeFile(path.join(store.directory, 'uploads', posterFileName), posterFile.buffer);
     await Promise.all(attachmentFiles.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', attachments[index].storedName), file.buffer)));
+    let recipients = [];
     await store.transaction(data => {
       data.activities ||= [];
       data.activities.push({ id, ...input, posterFileName, attachments, createdBy: req.user.id, createdAt: now(), updatedAt: null });
       rememberActivityType(data, input.type);
       addAudit(data, req.user.id, 'ACTIVITY_PUBLISHED', 'ACTIVITY', id, `发布活动「${input.title}」`, null, { type: input.type, startsAt: input.startsAt, locationName: input.locationName, poster: Boolean(posterFileName), attachments: attachments.length });
+      recipients = notifyActivityAudience(data, { id }, req.user, {
+        type: 'activity',
+        content: `${req.user.displayName} 发布了新活动「${input.title}」`
+      });
     });
     prewarmStoredImages([posterFileName, ...attachments.map(item => item.storedName)]);
+    pushActivityAudience(recipients, req.user.id, { title: '有新活动发布', content: `${req.user.displayName} 发布了活动「${input.title}」` });
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === id), req.user, data), 201);
   }));
@@ -2456,17 +2482,19 @@ export async function createApp(options = {}) {
       ...imageFiles.map((file, index) => fsPromises.writeFile(path.join(uploadsDirectory, images[index].storedName), file.buffer)),
       ...videoFiles.map((file, index) => fsPromises.writeFile(path.join(uploadsDirectory, videos[index].storedName), file.buffer))
     ]);
+    let recipients = [];
     await store.transaction(data => {
       data.activityPosts ||= [];
       data.activityPosts.push({ id, activityId: activity.id, userId: req.user.id, content, images, videos, createdAt: now() });
       const mediaSummary = [images.length ? `${images.length} 张图片` : '', videos.length ? `${videos.length} 个视频` : ''].filter(Boolean).join('、');
       addAudit(data, req.user.id, 'ACTIVITY_PHOTO_POSTED', 'ACTIVITY', activity.id, `在活动「${activity.title}」补充回忆记录${mediaSummary ? `（${mediaSummary}）` : ''}`, null, { postId: id, images: images.length, videos: videos.length });
-      if (activity.createdBy && activity.createdBy !== req.user.id) {
-        addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 在活动「${activity.title}」补充了回忆记录`, targetType: 'activity', targetId: activity.id, refId: id });
-      }
+      recipients = notifyActivityAudience(data, activity, req.user, {
+        type: 'comment',
+        content: `${req.user.displayName} 在活动「${activity.title}」分享了新回忆`
+      });
     });
     prewarmStoredImages(images.map(item => item.storedName));
-    if (activity.createdBy && activity.createdBy !== req.user.id) pushSubscribe(activity.createdBy, 'interaction', { title: '收到新的活动回忆', content: `${req.user.displayName} 在活动中补充了回忆记录`, page: 'pages/activities/activities' }, req.user.id);
+    pushActivityAudience(recipients, req.user.id, { title: '活动有新回忆', content: `${req.user.displayName} 在活动「${activity.title}」分享回忆` });
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
   }));

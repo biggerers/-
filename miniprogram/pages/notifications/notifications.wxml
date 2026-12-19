@@ -18,7 +18,7 @@
         <view class="icon-tile sm teal"><ui-icon name="comment" tone="teal" size="32" /></view>
         <view class="flex-1">
           <view class="strong">开启微信服务提醒</view>
-          <view class="small muted mt-sm">收到同伴鼓励、回复或成绩结果时，可通过微信消息提醒你。</view>
+          <view class="small muted mt-sm">收到活动发布、活动点赞或回忆，以及同伴鼓励、回复或成绩结果时，可通过微信消息提醒你。</view>
         </view>
       </view>
       <button class="btn btn-soft btn-sm btn-block mt" loading="{{subscribing}}" bindtap="requestSubscribe">开启微信提醒</button>

@@ -1296,6 +1296,11 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(activity.images.length, 2);
   assert.match(activity.images[0].url, /\?v=[0-9a-f]{10}$/);
   assert.equal(activity.canManage, true);
+  const studentCreatedNotice = await request(base, '/api/notifications', { token: student });
+  assert.equal(studentCreatedNotice.status, 200, JSON.stringify(studentCreatedNotice.body));
+  assert.ok(studentCreatedNotice.body.data.items.some(item => item.type === 'activity' && item.targetType === 'activity' && item.targetId === activity.id && item.content.includes('发布了新活动')));
+  const peerCreatedNotice = await request(base, '/api/notifications', { token: peer });
+  assert.ok(peerCreatedNotice.body.data.items.some(item => item.type === 'activity' && item.targetType === 'activity' && item.targetId === activity.id));
 
   const studentView = await request(base, '/api/activities', { token: student });
   const inWeek = studentView.body.data.thisWeek.find(item => item.id === activity.id);
@@ -1341,6 +1346,9 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(post.images.length, 2);
   assert.equal(post.videos.length, 1);
   assert.equal(post.isMine, true);
+  const peerMemoryNotice = await request(base, '/api/notifications', { token: peer });
+  assert.equal(peerMemoryNotice.status, 200, JSON.stringify(peerMemoryNotice.body));
+  assert.ok(peerMemoryNotice.body.data.items.some(item => item.type === 'comment' && item.targetType === 'activity' && item.targetId === activity.id && item.content.includes('分享了新回忆')));
   const postImage = await fetch(`${base}${post.images[0].url}`, { headers: { Authorization: `Bearer ${student}` } });
   assert.equal(postImage.status, 200);
   const postVideo = await fetch(`${base}${post.videos[0].url}`, { headers: { Authorization: `Bearer ${student}` } });
@@ -1460,6 +1468,11 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(firstLike.body.data.id, activity.id);
   assert.equal(firstLike.body.data.likeCount, 1);
   assert.equal(firstLike.body.data.likedByMe, true);
+  const adminLikeNotice = await request(base, '/api/notifications', { token: admin });
+  assert.equal(adminLikeNotice.status, 200, JSON.stringify(adminLikeNotice.body));
+  assert.ok(adminLikeNotice.body.data.items.some(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id && item.actor?.id === 'user_wang'));
+  const peerLikeNotice = await request(base, '/api/notifications', { token: peer });
+  assert.ok(peerLikeNotice.body.data.items.some(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id));
   const likedView = await request(base, '/api/activities', { token: student });
   const likedItem = likedView.body.data.past.find(item => item.id === activity.id);
   assert.equal(likedItem.likeCount, 1);
