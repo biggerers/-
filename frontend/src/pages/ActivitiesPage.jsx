@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, Video, X } from 'lucide-react';
+import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, Field, IconButton, Modal, PageLoading } from '../components/UI.jsx';
@@ -46,6 +46,7 @@ const locationTextOf = activity => {
 const defaultActivityTime = '14:00';
 const emptyForm = () => ({ title: '', description: '', startsDate: '', startsTime: defaultActivityTime, location: '' });
 const emptyPostDraft = () => ({ content: '', files: [], video: null });
+const POST_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const POST_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
 const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
 
@@ -262,29 +263,38 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     const existing = current[activityId] || emptyPostDraft();
     return { ...current, [activityId]: updater(existing) };
   });
-  const selectPostFiles = (activityId, fileList) => {
+  const selectPostMedia = (activityId, fileList) => {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     const draft = postDrafts[activityId] || emptyPostDraft();
-    const accepted = files.slice(0, Math.max(0, 9 - draft.files.length));
-    if (accepted.length < files.length) notify('每次最多添加 9 张图片', 'error');
-    if (!accepted.length) return;
-    updatePostDraft(activityId, current => ({ ...current, files: [...current.files, ...accepted.map(file => ({ file, preview: URL.createObjectURL(file) }))] }));
+    const imageFiles = [];
+    let unsupportedFile = false;
+    files.forEach(file => {
+      if (POST_IMAGE_TYPES.includes(file.type)) imageFiles.push(file);
+      else if (!POST_VIDEO_TYPES.includes(file.type)) unsupportedFile = true;
+    });
+    const acceptedImages = imageFiles.slice(0, Math.max(0, 9 - draft.files.length));
+    const videoFiles = files.filter(file => POST_VIDEO_TYPES.includes(file.type));
+    const oversizedVideo = videoFiles.some(file => file.size > MAX_POST_VIDEO_BYTES);
+    const usableVideos = videoFiles.filter(file => file.size <= MAX_POST_VIDEO_BYTES);
+    const videoFile = usableVideos[0] || null;
+    if (acceptedImages.length < imageFiles.length) notify('每次最多添加 9 张图片', 'error');
+    if (oversizedVideo) notify('单个视频不能超过 50 MB', 'error');
+    if (usableVideos.length > 1) notify('每条回忆最多添加 1 个视频', 'error');
+    if (unsupportedFile) notify('仅支持 JPG、PNG、WebP 图片或 MP4、WebM、MOV 视频', 'error');
+    if (!acceptedImages.length && !videoFile) return;
+    const imageItems = acceptedImages.map(file => ({ file, preview: URL.createObjectURL(file) }));
+    const videoItem = videoFile ? { file: videoFile, preview: URL.createObjectURL(videoFile) } : null;
+    updatePostDraft(activityId, current => {
+      if (videoItem && current.video?.preview) URL.revokeObjectURL(current.video.preview);
+      return { ...current, files: [...current.files, ...imageItems], video: videoItem || current.video };
+    });
   };
   const removePostFile = (activityId, index) => updatePostDraft(activityId, current => {
     const target = current.files[index];
     if (target) URL.revokeObjectURL(target.preview);
     return { ...current, files: current.files.filter((_, i) => i !== index) };
   });
-  const selectPostVideo = (activityId, file) => {
-    if (!file) return;
-    if (!POST_VIDEO_TYPES.includes(file.type)) { notify('回忆视频仅支持 MP4、WebM 或 MOV 格式', 'error'); return; }
-    if (file.size > MAX_POST_VIDEO_BYTES) { notify('单个视频不能超过 50 MB', 'error'); return; }
-    updatePostDraft(activityId, current => {
-      if (current.video?.preview) URL.revokeObjectURL(current.video.preview);
-      return { ...current, video: { file, preview: URL.createObjectURL(file) } };
-    });
-  };
   const removePostVideo = activityId => updatePostDraft(activityId, current => {
     if (current.video?.preview) URL.revokeObjectURL(current.video.preview);
     return { ...current, video: null };
@@ -381,27 +391,23 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         </div>
         <div className="activity-composer">
           <textarea rows="2" value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻的心情或故事…（选填）" maxLength={1000} />
-          {draft.files.length > 0 && <div className="activity-draft-photos">
+          <div className="activity-draft-photos">
             {draft.files.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
               <img src={item.preview} alt={`待补充图片 ${index + 1}`} />
               <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
             </div>)}
-          </div>}
-          {draft.video && <div className="activity-draft-video">
-            <video src={draft.video.preview} controls playsInline preload="metadata" />
-            <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
-          </div>}
+            {draft.video && <div className="activity-draft-photo activity-draft-video-item">
+              <video src={draft.video.preview} muted playsInline preload="metadata" />
+              <span className="activity-draft-video-play"><Play size={14} fill="currentColor" /></span>
+              <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
+            </div>}
+            {(draft.files.length < 9 || !draft.video) && <label className="activity-media-add" title="添加图片或视频">
+              <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple onChange={event => { selectPostMedia(activity.id, event.target.files); event.target.value = ''; }} />
+              <Plus size={24} />
+            </label>}
+          </div>
           <div className="activity-composer-foot">
-            <div className="activity-composer-tools">
-              <label className="activity-file-button">
-                <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { selectPostFiles(activity.id, event.target.files); event.target.value = ''; }} />
-                <ImagePlus size={15} /><span>添加图片（{draft.files.length}/9）</span>
-              </label>
-              <label className="activity-file-button">
-                <input type="file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v" onChange={event => { selectPostVideo(activity.id, event.target.files?.[0] || null); event.target.value = ''; }} />
-                <Video size={15} /><span>{draft.video ? '更换视频' : '添加视频（≤50MB）'}</span>
-              </label>
-            </div>
+            <span className="activity-media-hint">点击 + 添加图片或视频（最多 9 张图片、1 个视频）</span>
             <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>补充记录</Button>
           </div>
         </div>

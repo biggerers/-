@@ -4,6 +4,7 @@ const fmt = require('../../utils/format.js');
 
 const MAX_POST_PHOTOS = 9;
 const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
+const POST_VIDEO_PATTERN = /\.(mp4|mov|webm|m4v)$/i;
 
 const decorateActivity = (activity, bucketLabel, bucketTone, imageMap) => {
   const version = encodeURIComponent(activity.updatedAt || activity.createdAt || '');
@@ -184,24 +185,52 @@ Page({
     const id = event.currentTarget.dataset.id;
     this.setData({ postContents: { ...this.data.postContents, [id]: event.detail.value } });
   },
-  choosePostPhotos(event) {
+  choosePostMedia(event) {
     const id = event.currentTarget.dataset.id;
-    const existing = this.data.postFiles[id] || [];
-    const remain = MAX_POST_PHOTOS - existing.length;
-    if (remain <= 0) { toast('每次最多可添加 9 张图片'); return; }
+    const existingFiles = this.data.postFiles[id] || [];
+    const existingPreviews = this.data.postPreviews[id] || [];
+    const remainImages = Math.max(0, MAX_POST_PHOTOS - existingFiles.length);
+    if (remainImages <= 0 && this.data.postVideos[id]) { toast('最多添加 9 张图片和 1 个视频'); return; }
     wx.chooseMedia({
-      count: remain,
-      mediaType: ['image'],
+      count: Math.min(9, Math.max(1, remainImages + 1)),
+      mediaType: remainImages > 0 ? ['image', 'video'] : ['video'],
+      sourceType: ['album', 'camera'],
+      maxDuration: 60,
       sizeType: ['compressed'],
       success: res => {
-        const paths = (res.tempFiles || []).map(file => file.tempFilePath).filter(Boolean);
-        if (!paths.length) return;
-        const files = [...(this.data.postFiles[id] || []), ...paths].slice(0, MAX_POST_PHOTOS);
-        const previews = [...(this.data.postPreviews[id] || []), ...paths].slice(0, MAX_POST_PHOTOS);
-        this.setData({
-          postFiles: { ...this.data.postFiles, [id]: files },
-          postPreviews: { ...this.data.postPreviews, [id]: previews }
+        const selected = res.tempFiles || [];
+        if (!selected.length) return;
+        const newImages = [];
+        let videoFile = null;
+        let skippedImages = false;
+        let skippedVideos = false;
+        let oversizedVideo = false;
+        selected.forEach(file => {
+          const path = file.tempFilePath || '';
+          if (!path) return;
+          const isVideo = file.fileType === 'video' || POST_VIDEO_PATTERN.test(path);
+          if (isVideo) {
+            if (videoFile) { skippedVideos = true; return; }
+            if (file.size && file.size > MAX_POST_VIDEO_BYTES) { oversizedVideo = true; return; }
+            videoFile = file;
+          } else {
+            if (existingFiles.length + newImages.length >= MAX_POST_PHOTOS) { skippedImages = true; return; }
+            newImages.push(path);
+          }
         });
+        if (oversizedVideo) toast('单个视频不能超过 50 MB');
+        if (skippedImages) toast('每次最多添加 9 张图片');
+        else if (skippedVideos) toast('每条回忆最多添加 1 个视频');
+        const nextData = {};
+        if (newImages.length) {
+          nextData.postFiles = { ...this.data.postFiles, [id]: [...existingFiles, ...newImages] };
+          nextData.postPreviews = { ...this.data.postPreviews, [id]: [...existingPreviews, ...newImages] };
+        }
+        if (videoFile) {
+          nextData.postVideos = { ...this.data.postVideos, [id]: videoFile.tempFilePath };
+          nextData.postVideoThumbs = { ...this.data.postVideoThumbs, [id]: videoFile.thumbTempFilePath || '' };
+        }
+        if (Object.keys(nextData).length) this.setData(nextData);
       }
     });
   },
@@ -213,25 +242,6 @@ Page({
     this.setData({
       postFiles: { ...this.data.postFiles, [id]: files },
       postPreviews: { ...this.data.postPreviews, [id]: previews }
-    });
-  },
-  choosePostVideo(event) {
-    const id = event.currentTarget.dataset.id;
-    wx.chooseMedia({
-      count: 1,
-      mediaType: ['video'],
-      sourceType: ['album', 'camera'],
-      maxDuration: 60,
-      sizeType: ['compressed'],
-      success: res => {
-        const file = (res.tempFiles || [])[0];
-        if (!file || !file.tempFilePath) return;
-        if (file.size && file.size > MAX_POST_VIDEO_BYTES) { toast('单个视频不能超过 50 MB'); return; }
-        this.setData({
-          postVideos: { ...this.data.postVideos, [id]: file.tempFilePath },
-          postVideoThumbs: { ...this.data.postVideoThumbs, [id]: file.thumbTempFilePath || '' }
-        });
-      }
     });
   },
   removePostVideo(event) {

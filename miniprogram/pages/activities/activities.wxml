@@ -94,27 +94,25 @@
       </view>
       <view class="act-composer">
         <textarea class="textarea act-post-input" value="{{postContents[item.id] || ''}}" data-id="{{item.id}}" bindinput="onPostInput" maxlength="1000" placeholder="写下这一刻的心情或故事…（选填）" />
-        <view wx:if="{{postPreviews[item.id] && postPreviews[item.id].length}}" class="act-draft-photos">
-          <view wx:for="{{postPreviews[item.id]}}" wx:for-item="preview" wx:key="*this" class="act-draft-photo">
-            <image src="{{preview}}" mode="aspectFill" class="act-fill" />
-            <view class="act-remove-btn" data-id="{{item.id}}" data-index="{{index}}" catchtap="removePostPhoto">×</view>
+        <view class="act-draft-photos">
+          <block wx:if="{{postPreviews[item.id] && postPreviews[item.id].length}}">
+            <view wx:for="{{postPreviews[item.id]}}" wx:for-item="preview" wx:key="*this" class="act-draft-photo">
+              <image src="{{preview}}" mode="aspectFill" class="act-fill" />
+              <view class="act-remove-btn" data-id="{{item.id}}" data-index="{{index}}" catchtap="removePostPhoto">×</view>
+            </view>
+          </block>
+          <view wx:if="{{postVideos[item.id]}}" class="act-draft-photo act-draft-video-item">
+            <image wx:if="{{postVideoThumbs[item.id]}}" src="{{postVideoThumbs[item.id]}}" mode="aspectFill" class="act-fill" />
+            <view wx:else class="act-fill act-draft-video-empty">视频</view>
+            <view class="act-draft-video-play">▶</view>
+            <view class="act-remove-btn" data-id="{{item.id}}" catchtap="removePostVideo">×</view>
           </view>
-        </view>
-        <view wx:if="{{postVideos[item.id]}}" class="act-draft-video">
-          <image wx:if="{{postVideoThumbs[item.id]}}" src="{{postVideoThumbs[item.id]}}" mode="aspectFill" class="act-fill" />
-          <view wx:else class="act-fill act-draft-video-empty">已选视频</view>
-          <view class="act-draft-video-tag">▶ 视频</view>
-          <view class="act-remove-btn" data-id="{{item.id}}" catchtap="removePostVideo">×</view>
+          <view wx:if="{{(postPreviews[item.id] ? postPreviews[item.id].length : 0) < 9 || !postVideos[item.id]}}" class="act-draft-photo act-media-add" data-id="{{item.id}}" bindtap="choosePostMedia">
+            <ui-icon name="plus" tone="gray" size="44" />
+          </view>
         </view>
         <view class="between act-composer-foot">
-          <view class="act-composer-tools">
-            <button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="choosePostPhotos">
-              <ui-icon name="plus" tone="teal" size="24" /><text>添加图片（{{postPreviews[item.id] ? postPreviews[item.id].length : 0}}/9）</text>
-            </button>
-            <button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="choosePostVideo">
-              <ui-icon name="plus" tone="teal" size="24" /><text>{{postVideos[item.id] ? '更换视频' : '添加视频（≤50MB）'}}</text>
-            </button>
-          </view>
+          <text class="small muted act-media-hint">点击 + 添加图片或视频（最多 9 张图片、1 个视频）</text>
           <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">补充记录</button>
         </view>
       </view>
