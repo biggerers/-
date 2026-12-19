@@ -153,6 +153,16 @@
       </view>
     </view>
 
+    <view wx:if="{{item.likers && item.likers.length}}" class="act-likers" aria-label="点赞成员">
+      <image class="act-likers-heart" src="/assets/icons/activity-heart-on.png" mode="aspectFit" />
+      <view class="act-likers-list">
+        <view wx:for="{{item.likers}}" wx:for-item="liker" wx:key="id" class="act-liker">
+          <text class="act-liker-name">{{liker.displayName}}</text>
+          <text wx:if="{{liker.count > 1}}" class="act-liker-count">×{{liker.count}}</text>
+        </view>
+      </view>
+    </view>
+
     <view wx:if="{{item.canViewMemories && (postComposerOpen[item.id] || postResume[item.id] || postUploadProgress[item.id])}}" class="act-composer">
       <textarea wx:if="{{!postResume[item.id]}}" class="act-post-input" focus="{{postComposerOpen[item.id]}}" value="{{postContents[item.id] || ''}}" data-id="{{item.id}}" bindinput="onPostInput" maxlength="1000" placeholder="写下这一刻…" />
       <view wx:else class="act-resume-note">回忆正文已发布，剩余图片或视频尚未上传，点击「继续上传」完成即可。</view>

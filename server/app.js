@@ -2172,6 +2172,18 @@ export async function createApp(options = {}) {
     return [...ACTIVITY_TYPES, ...custom];
   };
   const fileVersion = fileName => crypto.createHash('sha1').update(String(fileName || '')).digest('hex').slice(0, 10);
+  const activityLikeBreakdown = (likes, data = store.data) => {
+    const counts = new Map();
+    (likes || []).forEach(item => {
+      const existing = counts.get(item.userId);
+      if (existing) existing.count += 1;
+      else counts.set(item.userId, { id: item.userId, count: 1 });
+    });
+    return [...counts.values()].map(entry => {
+      const user = (data.users || []).find(item => item.id === entry.id);
+      return { id: entry.id, displayName: user?.displayName || '同窗', count: entry.count };
+    });
+  };
   const activitySummary = (activity, viewer, data = store.data) => {
     const canViewMemories = !isTestAccount(viewer);
     const likes = (data.activityLikes || []).filter(item => item.activityId === activity.id);
@@ -2212,6 +2224,7 @@ export async function createApp(options = {}) {
       canLike: !isTestAccount(viewer),
       likeCount: likes.length,
       likedByMe: likes.some(item => item.userId === viewer.id),
+      likers: activityLikeBreakdown(likes, data),
       createdAt: activity.createdAt,
       updatedAt: activity.updatedAt || null,
       postCount: posts.length,
@@ -2295,8 +2308,9 @@ export async function createApp(options = {}) {
     if (firstLike && recipients.length) {
       pushActivityAudience(recipients, req.user.id, { title: '活动收到新点赞', content: `${req.user.displayName} 赞了活动「${activity.title}」` });
     }
-    const likeCount = (viewOf(req).activityLikes || []).filter(item => item.activityId === activity.id).length;
-    send(res, { id: activity.id, likeCount, likedByMe: true });
+    const view = viewOf(req);
+    const likes = (view.activityLikes || []).filter(item => item.activityId === activity.id);
+    send(res, { id: activity.id, likeCount: likes.length, likedByMe: true, likers: activityLikeBreakdown(likes, view) });
   }));
   app.post('/api/activities', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
     const input = readActivityInput(req.body, null);

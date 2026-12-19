@@ -248,26 +248,52 @@ Page({
     });
     this.applyCollection(collection);
   },
+  adjustActivityLikers(likers, userId, delta, displayName) {
+    const list = Array.isArray(likers) ? likers : [];
+    if (!list.some(liker => liker.id === userId)) {
+      return delta > 0 ? [...list, { id: userId, displayName: displayName || '同窗', count: delta }] : list;
+    }
+    return list
+      .map(liker => liker.id === userId ? { ...liker, count: Math.max(0, Number(liker.count || 0) + delta) } : liker)
+      .filter(liker => Number(liker.count || 0) > 0);
+  },
   async likeActivity(event) {
     const id = event.currentTarget.dataset.id;
     if (!id) return;
     const target = this.findActivity(id);
     if (!target) return;
+    const me = this.data.me || ((getApp().globalData && getApp().globalData.user) || {});
     const wasLiked = Boolean(target.likedByMe);
     const previousCount = Number(target.likeCount || 0);
     haptic();
-    this.patchActivityLike(id, { likedByMe: true, likeCount: previousCount + 1 });
+    this.patchActivityLike(id, {
+      likedByMe: true,
+      likeCount: previousCount + 1,
+      likers: this.adjustActivityLikers(target.likers, me.id, 1, me.displayName)
+    });
     try {
       const result = await request(`/api/activities/${id}/like`, { method: 'POST' });
-      const current = this.findActivity(id);
-      const currentCount = Number((current || {}).likeCount || 0);
+      const current = this.findActivity(id) || {};
+      const currentCount = Number(current.likeCount || 0);
       const serverCount = result && result.likeCount != null ? Number(result.likeCount) : 0;
-      this.patchActivityLike(id, { likedByMe: true, likeCount: Math.max(currentCount, serverCount) });
+      if (serverCount >= currentCount) {
+        this.patchActivityLike(id, {
+          likedByMe: true,
+          likeCount: serverCount,
+          likers: result && Array.isArray(result.likers) ? result.likers : (current.likers || [])
+        });
+      } else {
+        this.patchActivityLike(id, { likedByMe: true });
+      }
       toast('已点赞');
     } catch (error) {
-      const current = this.findActivity(id);
-      const nextCount = Math.max(0, Number((current || {}).likeCount || 0) - 1);
-      this.patchActivityLike(id, { likedByMe: nextCount > previousCount ? true : wasLiked, likeCount: nextCount });
+      const current = this.findActivity(id) || {};
+      const nextCount = Math.max(0, Number(current.likeCount || 0) - 1);
+      this.patchActivityLike(id, {
+        likedByMe: nextCount > previousCount ? true : wasLiked,
+        likeCount: nextCount,
+        likers: this.adjustActivityLikers(current.likers, me.id, -1, me.displayName)
+      });
       toast(error.message);
     }
   },

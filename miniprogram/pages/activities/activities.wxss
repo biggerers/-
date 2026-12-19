@@ -48,6 +48,12 @@
 .act-like-btn-hover .act-like-heart { transform: scale(0.86); transition: transform .16s ease; }
 .act-like-count { min-width: 20rpx; text-align: center; font-variant-numeric: tabular-nums; }
 @keyframes act-heart-pop { 0% { transform: scale(0.74) rotate(-8deg); } 55% { transform: scale(1.22) rotate(4deg); } 100% { transform: scale(1) rotate(0); } }
+.act-likers { display: flex; align-items: flex-start; gap: 10rpx; margin-top: 18rpx; padding: 14rpx 18rpx; border: 1rpx solid #f8dbe5; border-radius: 18rpx; background: linear-gradient(135deg, #fff6f9, #ffeef4); }
+.act-likers-heart { flex: none; width: 32rpx; height: 32rpx; margin-top: 2rpx; filter: drop-shadow(0 2rpx 2rpx rgba(216, 66, 109, 0.18)); }
+.act-likers-list { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6rpx 14rpx; }
+.act-liker { display: inline-flex; align-items: baseline; gap: 2rpx; font-size: 24rpx; line-height: 1.5; color: #b23a5c; }
+.act-liker-name { font-weight: 600; color: #c7355c; }
+.act-liker-count { font-size: 21rpx; font-weight: 700; color: #e0456f; font-variant-numeric: tabular-nums; }
 .act-plus-btn { display: flex; align-items: center; justify-content: center; width: 56rpx; height: 56rpx; border-radius: 50%; border: 1rpx solid #dbe7e9; background: #fff; box-sizing: border-box; }
 .act-plus-btn:active { background: #eef8f7; }
 .act-plus-btn.has-draft { background: #fff7e8; border-color: #efd9b6; }

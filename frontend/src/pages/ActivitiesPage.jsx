@@ -115,6 +115,15 @@ const Heart3D = ({ filled, size = 17 }) => {
     <ellipse cx="6.6" cy="8.4" rx=".55" ry=".5" fill="#ffffff" opacity=".7" />
   </svg>;
 };
+const adjustActivityLikers = (likers, userId, delta, displayName) => {
+  const list = Array.isArray(likers) ? likers : [];
+  if (!list.some(liker => liker.id === userId)) {
+    return delta > 0 ? [...list, { id: userId, displayName: displayName || '同窗', count: delta }] : list;
+  }
+  return list
+    .map(liker => liker.id === userId ? { ...liker, count: Math.max(0, Number(liker.count || 0) + delta) } : liker)
+    .filter(liker => Number(liker.count || 0) > 0);
+};
 const ActivityLikeButton = ({ activity, onLike }) => {
   const [burst, setBurst] = useState(0);
   const handleClick = () => {
@@ -767,18 +776,32 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   });
   const likeActivity = async activity => {
     const wasLiked = Boolean(activity.likedByMe);
-    patchActivityLike(activity.id, item => ({ likeCount: Number(item.likeCount || 0) + 1, likedByMe: true }));
+    patchActivityLike(activity.id, item => ({
+      likeCount: Number(item.likeCount || 0) + 1,
+      likedByMe: true,
+      likers: adjustActivityLikers(item.likers, me.id, 1, me.displayName)
+    }));
     try {
       const result = await api(`/api/activities/${activity.id}/like`, { method: 'POST' });
-      patchActivityLike(activity.id, item => ({
-        likeCount: Math.max(Number(item.likeCount || 0), Number(result.likeCount || 0)),
-        likedByMe: true
-      }));
+      patchActivityLike(activity.id, item => {
+        const optimisticCount = Number(item.likeCount || 0);
+        const serverCount = Number(result.likeCount || 0);
+        if (serverCount < optimisticCount) return { likedByMe: true };
+        return {
+          likeCount: serverCount,
+          likedByMe: true,
+          likers: Array.isArray(result.likers) ? result.likers : item.likers
+        };
+      });
       notify(`已为活动「${activity.title}」点赞`);
     } catch (err) {
       patchActivityLike(activity.id, item => {
         const nextCount = Math.max(0, Number(item.likeCount || 0) - 1);
-        return { likeCount: nextCount, likedByMe: nextCount > Number(activity.likeCount || 0) ? true : wasLiked };
+        return {
+          likeCount: nextCount,
+          likedByMe: nextCount > Number(activity.likeCount || 0) ? true : wasLiked,
+          likers: adjustActivityLikers(item.likers, me.id, -1, me.displayName)
+        };
       });
       notify(err.message, 'error');
     }
@@ -840,6 +863,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     const composerOpen = Boolean(openComposers[activity.id]);
     const hasPostDraft = Boolean(draft.content.trim() || draft.files.length || draft.video || draft.appendPostId);
     const locationLabel = `${activity.locationName}${activity.address ? ` · ${activity.address}` : ''}`;
+    const likers = Array.isArray(activity.likers) ? activity.likers : [];
     return <article className="activity-card" key={activity.id}>
       <div className="activity-card-head">
         <div className="activity-title-row">
@@ -941,6 +965,16 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           />}
         </div>
       </div>
+
+      {likers.length > 0 && <div className="activity-likers" aria-label={`点赞成员：${likers.map(liker => `${liker.displayName}${liker.count > 1 ? ` ×${liker.count}` : ''}`).join('、')}`}>
+        <span className="activity-likers-heart" aria-hidden="true"><Heart3D filled size={13} /></span>
+        <span className="activity-likers-list">
+          {likers.map(liker => <span className="activity-liker" key={liker.id}>
+            <span className="activity-liker-name">{liker.displayName}</span>
+            {liker.count > 1 && <span className="activity-liker-count">×{liker.count}</span>}
+          </span>)}
+        </span>
+      </div>}
 
       {canViewMemories && (composerOpen || draft.appendPostId) && <div className="activity-composer">
         {draft.appendPostId

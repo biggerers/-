@@ -1468,6 +1468,7 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(firstLike.body.data.id, activity.id);
   assert.equal(firstLike.body.data.likeCount, 1);
   assert.equal(firstLike.body.data.likedByMe, true);
+  assert.deepEqual(firstLike.body.data.likers, [{ id: 'user_wang', displayName: '王声与', count: 1 }]);
   const adminLikeNotice = await request(base, '/api/notifications', { token: admin });
   assert.equal(adminLikeNotice.status, 200, JSON.stringify(adminLikeNotice.body));
   assert.ok(adminLikeNotice.body.data.items.some(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id && item.actor?.id === 'user_wang'));
@@ -1477,6 +1478,7 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const likedItem = likedView.body.data.past.find(item => item.id === activity.id);
   assert.equal(likedItem.likeCount, 1);
   assert.equal(likedItem.likedByMe, true);
+  assert.deepEqual(likedItem.likers, [{ id: 'user_wang', displayName: '王声与', count: 1 }]);
   assert.equal(likedItem.canLike, true);
 
   const creatorLike = await request(base, `/api/activities/${activity.id}/like`, { token: admin, method: 'POST' });
@@ -1491,6 +1493,8 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(repeatLike.status, 200, JSON.stringify(repeatLike.body));
   assert.equal(repeatLike.body.data.likeCount, 4);
   assert.equal(repeatLike.body.data.likedByMe, true);
+  assert.equal(repeatLike.body.data.likers.length, 3);
+  assert.deepEqual(repeatLike.body.data.likers.find(item => item.id === 'user_wang'), { id: 'user_wang', displayName: '王声与', count: 2 });
   const repeatedLikeNotice = await request(base, '/api/notifications', { token: admin });
   assert.equal(repeatedLikeNotice.status, 200, JSON.stringify(repeatedLikeNotice.body));
   assert.equal(
@@ -1501,6 +1505,8 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const peerLikedItem = peerLikedView.body.data.past.find(item => item.id === activity.id);
   assert.equal(peerLikedItem.likeCount, 4);
   assert.equal(peerLikedItem.likedByMe, true);
+  assert.equal(peerLikedItem.likers.length, 3);
+  assert.equal(peerLikedItem.likers.find(item => item.id === 'user_wang').count, 2);
 
   const createdTestUser = await request(base, '/api/users', { token: admin, method: 'POST', body: { account: 'test', displayName: '测试用户', role: 'STUDENT', initialPassword: 'Test@1234' } });
   assert.equal(createdTestUser.status, 201, JSON.stringify(createdTestUser.body));
@@ -1527,6 +1533,8 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(studentActivity.canLike, true);
   assert.equal(studentActivity.likeCount, 4);
   assert.equal(studentActivity.likedByMe, true);
+  assert.equal(studentActivity.likers.length, 3);
+  assert.equal(studentActivity.likers.find(item => item.id === 'user_wang').count, 2);
   assert.ok(studentActivity.posts.some(item => item.id === post.id));
   assert.ok(studentActivity.posts.some(item => item.id === adminPostId));
   assert.equal(studentActivity.posts.some(item => item.id === 'activitypost_test_visible'), false);
