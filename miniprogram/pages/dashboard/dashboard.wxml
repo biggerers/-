@@ -45,7 +45,10 @@
           </view>
           <view class="leader-stat">
             <view class="strong leader-rate">{{item.rateText}}</view>
-            <view class="small leader-reactions"><view class="icon-inline leader-heart"><ui-icon name="like" tone="red" size="26" /><text>{{item.likedCount || 0}}</text></view></view>
+            <view class="small leader-reactions">
+              <view class="icon-inline leader-heart"><ui-icon name="like" tone="red" size="26" /><text>{{item.likedCount || 0}}</text></view>
+              <view class="icon-inline leader-dislike"><text class="leader-dislike-icon">👎</text><text>{{item.dislikedCount || 0}}</text></view>
+            </view>
           </view>
           <view class="chevron">›</view>
         </view>
@@ -134,7 +137,7 @@
         <view class="stat-grid">
           <view class="stat"><text class="num">{{selectedLeader.completedCount || 0}}/{{selectedLeader.totalCount || 0}}</text><text class="lbl">本周完成</text></view>
           <view class="stat"><text class="num">{{selectedLeader.rateText}}</text><text class="lbl">完成率</text></view>
-          <view class="stat"><text class="num">获赞 {{selectedLeader.likedCount || 0}} 次</text><text class="lbl">同伴鼓励</text></view>
+          <view class="stat"><text class="num stat-reaction-num">赞 {{selectedLeader.likedCount || 0}} · 踩 {{selectedLeader.dislikedCount || 0}}</text><text class="lbl">同伴评价</text></view>
         </view>
         <view wx:if="{{!selectedLeader.tasks.length}}" class="empty"><view class="empty-title">本周没有任务</view></view>
         <view wx:for="{{selectedLeader.tasks}}" wx:key="id" class="task-card mt-sm row-click" data-id="{{item.id}}" bindtap="openTask">
@@ -147,6 +150,7 @@
             <view class="small muted">{{item.subjectName || '通用'}} · {{item.deadlineText}}</view>
             <view class="row gap-sm">
               <view class="small muted icon-inline"><ui-icon name="like" tone="red" size="24" /><text>{{item.likeCount || 0}}</text></view>
+              <view class="small muted icon-inline"><text class="leader-dislike-icon">👎</text><text>{{item.dislikeCount || 0}}</text></view>
               <view class="chevron">›</view>
             </view>
           </view>
@@ -171,13 +175,15 @@
       </view>
       <scroll-view scroll-y class="modal-body">
         <view wx:if="{{selectedTask.note}}" class="task-detail-content">{{selectedTask.note}}</view>
-        <view wx:if="{{canLike}}" class="task-reactions">
-          <view class="react-btn {{selectedTask.likedByMe ? 'liked' : ''}}" bindtap="toggleLike" aria-label="鼓励">
+        <view class="task-reactions">
+          <view wx:if="{{canLike}}" class="react-btn {{selectedTask.likedByMe ? 'liked' : ''}}" bindtap="toggleLike" aria-label="鼓励">
             <ui-icon name="like" tone="red" size="28" /><text class="strong">{{selectedTask.likeCount || 0}}</text>
           </view>
-          <view class="react-btn dislike {{selectedTask.dislikedByMe ? 'disliked' : ''}}" bindtap="toggleDislike" aria-label="踩">
+          <view wx:else class="react-stat icon-inline"><ui-icon name="like" tone="red" size="28" /><text class="strong">{{selectedTask.likeCount || 0}}</text></view>
+          <view wx:if="{{canLike}}" class="react-btn dislike {{selectedTask.dislikedByMe ? 'disliked' : ''}}" bindtap="toggleDislike" aria-label="踩">
             <text class="react-icon">👎</text><text class="strong">{{selectedTask.dislikeCount || 0}}</text>
           </view>
+          <view wx:else class="react-stat icon-inline"><text class="react-icon">👎</text><text class="strong">{{selectedTask.dislikeCount || 0}}</text></view>
         </view>
         <view wx:if="{{canUpdate}}" class="task-progress-panel">
           <view class="between">

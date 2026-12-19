@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, Heart, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Pencil, Plus, RefreshCw, RotateCcw, Save, Send, ShieldCheck, Sparkles, Target, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, Heart, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Pencil, Plus, RefreshCw, RotateCcw, Save, Send, ShieldCheck, Sparkles, Target, ThumbsDown, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, downloadFile, getToken } from '../api.js';
 import { cn, compressImage, date, difficultyName, endOfDayIso, percent, score, sourceName, statusName, today } from '../utils.js';
 import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Field, InlineLink, MetricCard, Modal, PageLoading, PlanImage, ProgressBar, SectionHeader, StatusBadge, SubjectIcon } from '../components/UI.jsx';
@@ -177,7 +177,10 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
             <small className="weekly-leader-metrics">专题 {item.topicCount || 0} · 个人 {item.personalCount || 0} · 完成 {item.completedCount}</small>
           </div>
           <div className="weekly-leader-stats"><strong>{percent(item.completionRate)}</strong><small>完成率</small></div>
-          <div className="weekly-leader-likes"><Heart size={13} fill={(item.likedCount || 0) > 0 ? 'currentColor' : 'none'} /><b>{item.likedCount || 0}</b><small>被赞</small></div>
+          <div className="weekly-leader-reactions">
+            <div className="weekly-leader-likes"><Heart size={13} fill={(item.likedCount || 0) > 0 ? 'currentColor' : 'none'} /><b>{item.likedCount || 0}</b><small>被赞</small></div>
+            <div className="weekly-leader-dislikes"><ThumbsDown size={13} fill={(item.dislikedCount || 0) > 0 ? 'currentColor' : 'none'} /><b>{item.dislikedCount || 0}</b><small>被踩</small></div>
+          </div>
         </div>)}</div>
       </article>
     </section>}
@@ -227,7 +230,7 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
 
     {selectedLeader && <Drawer
       title={`${selectedLeader.displayName} · 本周任务`}
-      description={`专题 ${selectedLeader.topicCount || 0} 项 · 个人 ${selectedLeader.personalCount || 0} 项 · 完成率 ${percent(selectedLeader.completionRate)} · 被赞 ${selectedLeader.likedCount || 0} 次`}
+      description={`专题 ${selectedLeader.topicCount || 0} 项 · 个人 ${selectedLeader.personalCount || 0} 项 · 完成率 ${percent(selectedLeader.completionRate)} · 被赞 ${selectedLeader.likedCount || 0} 次 · 被踩 ${selectedLeader.dislikedCount || 0} 次`}
       width="620px"
       onClose={closeDrawer}
       footer={<Button variant="secondary" onClick={closeDrawer}>关闭抽屉</Button>}
@@ -237,6 +240,7 @@ export function DashboardPage({ bootstrap, navigate, openScore, openPractice }) 
         <div><span>专题任务</span><strong>{selectedLeader.topicCount || 0}</strong></div>
         <div><span>个人任务</span><strong>{selectedLeader.personalCount || 0}</strong></div>
         <div><span>被赞</span><strong>{selectedLeader.likedCount || 0}</strong></div>
+        <div><span>被踩</span><strong>{selectedLeader.dislikedCount || 0}</strong></div>
       </div>
       <div className="weekly-drawer-legend"><span className="st-done">已完成</span><span className="st-before">本周前完成</span><span className="st-submitted">进行中</span><span className="st-pending">未开始</span></div>
       {selectedLeader.tasks?.length ? <div className="weekly-drawer-list">
