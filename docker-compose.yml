@@ -2,7 +2,7 @@ services:
   app:
     build: .
     environment:
-      PORT: 3000
+      PORT: 80
       NODE_ENV: production
       PDF_FONT: /usr/share/fonts/noto/NotoSansCJK-Regular.ttc
       WECHAT_MINI_APPID: wxd707f7cf3df0af83
@@ -11,7 +11,7 @@ services:
       - ./data:/app/data
     container_name: tongchuang-credit
     expose:
-      - "3000"
+      - "80"
     restart: unless-stopped
   caddy:
     image: caddy:2-alpine
@@ -21,7 +21,6 @@ services:
       - app
     ports:
       - "80:80"
-      - "10.1.0.12:3000:3000"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

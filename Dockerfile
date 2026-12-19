@@ -13,7 +13,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY server/ ./server/
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
-ENV NODE_ENV=production PORT=3000 PDF_FONT=/usr/share/fonts/noto/NotoSansCJK-Regular.ttc
-EXPOSE 3000
+ENV NODE_ENV=production PORT=80 PDF_FONT=/usr/share/fonts/noto/NotoSansCJK-Regular.ttc
+EXPOSE 80
 VOLUME ["/app/data"]
 CMD ["node", "server/index.js"]
