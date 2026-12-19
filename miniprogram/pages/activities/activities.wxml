@@ -49,7 +49,10 @@
 
 <template name="activity-card">
   <view class="card act-card">
-    <view class="act-title">{{item.title}}</view>
+    <view class="act-title-row">
+      <view class="act-title">{{item.title}}</view>
+      <view class="act-type-tag">{{item.type}}</view>
+    </view>
     <view class="act-meta">
       <view class="act-meta-row">
         <ui-icon name="calendar" tone="teal" size="26" />

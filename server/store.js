@@ -119,6 +119,12 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), activityCollections: '2026-12-19' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.activityTypes) {
+      this.data.activityTypes = Array.isArray(this.data.activityTypes) ? this.data.activityTypes : [];
+      (this.data.activities || []).forEach(activity => { if (!activity.type) activity.type = '运动'; });
+      this.data.migrations = { ...(this.data.migrations || {}), activityTypes: '2026-12-19' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.userAvatars) {
       (this.data.users || []).forEach(user => {
         const defaultUrl = defaultAvatarUrl(user);

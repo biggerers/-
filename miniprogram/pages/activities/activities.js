@@ -22,6 +22,7 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap) => {
   })) : [];
   return {
     ...activity,
+    type: activity.type || '运动',
     bucketLabel,
     bucketTone,
     canViewMemories,

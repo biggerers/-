@@ -254,9 +254,10 @@ export function createSeedData() {
       { id: 'projectcomment_demo_1', projectId: 'project_demo_1', userId: 'user_zhang', content: '这个归类方式很清楚，我也想照着做一遍。', createdAt: '2026-12-12T09:00:00.000Z' }
     ],
     activities: [
-      { id: 'activity_demo_1', title: '周末塘朗山徒步', description: '一起爬山、看城市天际线，把这一周的疲惫交给山风。记得穿运动鞋，带一瓶水。', startsAt: '2026-12-19T02:00:00.000Z', locationName: '塘朗山郊野公园', address: '深圳市南山区龙珠大道', latitude: 22.5745, longitude: 113.9962, posterFileName: null, attachments: [], createdBy: 'user_admin', createdAt: '2026-12-15T08:00:00.000Z', updatedAt: null },
-      { id: 'activity_demo_2', title: '十一月生日会', description: '给十一月生日的伙伴准备了一个小蛋糕，也谢谢大家一起把教室布置得暖暖的。', startsAt: '2026-11-28T10:00:00.000Z', locationName: '学校阅览室', address: '', latitude: null, longitude: null, posterFileName: null, attachments: [], createdBy: 'user_admin', createdAt: '2026-11-25T08:00:00.000Z', updatedAt: null }
+      { id: 'activity_demo_1', title: '周末塘朗山徒步', type: '运动', description: '一起爬山、看城市天际线，把这一周的疲惫交给山风。记得穿运动鞋，带一瓶水。', startsAt: '2026-12-19T02:00:00.000Z', locationName: '塘朗山郊野公园', address: '深圳市南山区龙珠大道', latitude: 22.5745, longitude: 113.9962, posterFileName: null, attachments: [], createdBy: 'user_admin', createdAt: '2026-12-15T08:00:00.000Z', updatedAt: null },
+      { id: 'activity_demo_2', title: '十一月生日会', type: '社交聚会', description: '给十一月生日的伙伴准备了一个小蛋糕，也谢谢大家一起把教室布置得暖暖的。', startsAt: '2026-11-28T10:00:00.000Z', locationName: '学校阅览室', address: '', latitude: null, longitude: null, posterFileName: null, attachments: [], createdBy: 'user_admin', createdAt: '2026-11-25T08:00:00.000Z', updatedAt: null }
     ],
+    activityTypes: [],
     activityPosts: [
       { id: 'activitypost_demo_1', activityId: 'activity_demo_2', userId: 'user_wang', content: '蛋糕上的蜡烛被我们一起吹灭了，希望下一个阶段大家都顺顺利利。', images: [], createdAt: '2026-11-28T11:30:00.000Z' }
     ],

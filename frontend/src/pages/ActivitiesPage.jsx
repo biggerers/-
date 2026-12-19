@@ -44,7 +44,10 @@ const locationTextOf = activity => {
 };
 
 const defaultActivityTime = '14:00';
-const emptyForm = () => ({ title: '', description: '', startsDate: '', startsTime: defaultActivityTime, location: '' });
+const ACTIVITY_TYPE_OPTIONS = ['运动', '桌游', '亲子游学', '读书会', '社交聚会', '娱乐休闲', '旅行'];
+const DEFAULT_ACTIVITY_TYPE = ACTIVITY_TYPE_OPTIONS[0];
+const OTHER_ACTIVITY_TYPE_VALUE = '__OTHER__';
+const emptyForm = () => ({ title: '', type: DEFAULT_ACTIVITY_TYPE, customType: '', description: '', startsDate: '', startsTime: defaultActivityTime, location: '' });
 const emptyPostDraft = () => ({ content: '', files: [], video: null });
 const POST_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const POST_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
@@ -154,6 +157,10 @@ export default function ActivitiesPage({ bootstrap, notify }) {
 
   const weekList = useMemo(() => [...(data?.thisWeek || []), ...(data?.upcoming || [])], [data]);
   const pastList = data?.past || [];
+  const activityTypeOptions = useMemo(() => {
+    const custom = (data?.types || []).filter(type => typeof type === 'string' && type && type !== '其他类型' && !ACTIVITY_TYPE_OPTIONS.includes(type));
+    return [...ACTIVITY_TYPE_OPTIONS, ...Array.from(new Set(custom))];
+  }, [data]);
 
   const clearEditorDrafts = () => {
     if (posterPreview.startsWith('blob:')) URL.revokeObjectURL(posterPreview);
@@ -169,8 +176,12 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const openEdit = activity => {
     clearEditorDrafts();
     const startsInput = toShanghaiDateTimeInput(activity.startsAt);
+    const existingType = activity.type || DEFAULT_ACTIVITY_TYPE;
+    const isKnownType = activityTypeOptions.includes(existingType);
     setForm({
       title: activity.title || '',
+      type: isKnownType ? existingType : OTHER_ACTIVITY_TYPE_VALUE,
+      customType: isKnownType ? '' : existingType,
       description: activity.description || '',
       startsDate: startsInput.slice(0, 10),
       startsTime: startsInput.slice(11, 16) || defaultActivityTime,
@@ -205,9 +216,10 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const saveActivity = async event => {
     event.preventDefault();
     if (!editor || saving) return;
-    const { title, description, location, startsDate, startsTime } = form;
+    const { title, type, customType, description, location, startsDate, startsTime } = form;
+    const activityType = type === OTHER_ACTIVITY_TYPE_VALUE ? customType.trim() : type;
     const locationText = location.trim();
-    if (!title.trim() || !description.trim() || !locationText || !startsDate) { notify('请填写活动主题、日期、地点/地址和活动介绍', 'error'); return; }
+    if (!title.trim() || !activityType || !description.trim() || !locationText || !startsDate) { notify('请填写活动主题、活动类型、日期、地点/地址和活动介绍', 'error'); return; }
     const iso = toIsoFromInput(`${startsDate}T${startsTime || defaultActivityTime}`);
     if (!iso) { notify('活动时间格式不正确', 'error'); return; }
     if (existingImages.filter(image => !image.removed).length + newFiles.length > 9) { notify('活动照片附件最多 9 张', 'error'); return; }
@@ -215,6 +227,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     try {
       const body = new FormData();
       body.append('title', title.trim());
+      body.append('type', activityType);
       body.append('description', description.trim());
       body.append('startsAt', iso);
       body.append('locationName', locationText);
@@ -346,7 +359,10 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     return <article className="activity-card" key={activity.id}>
       <div className="activity-card-head">
         <div className="activity-card-title">
-          <h2>{activity.title}</h2>
+          <div className="activity-title-row">
+            <h2>{activity.title}</h2>
+            <span className="activity-type-tag">{activity.type || DEFAULT_ACTIVITY_TYPE}</span>
+          </div>
           <div className="activity-meta">
             <span><Clock3 size={14} />{formatActivityTime(activity.startsAt)}</span>
             <span><MapPin size={14} />{activity.locationName}{activity.address ? ` · ${activity.address}` : ''}</span>
@@ -455,13 +471,20 @@ export default function ActivitiesPage({ bootstrap, notify }) {
 
     {editor && <Modal
       title={editor.mode === 'edit' ? '编辑活动' : '发布活动'}
-      description="写下活动的时间、地点和介绍，上传海报和现场照片，邀请大家一起留下回忆。"
+      description="选择活动类型，写下活动的时间、地点和介绍，上传海报和现场照片，邀请大家一起留下回忆。"
       width="760px"
       onClose={closeEditor}
       footer={<><Button variant="ghost" onClick={closeEditor}>取消</Button><Button type="submit" form="activity-editor-form" loading={saving} icon={Sparkles}>{editor.mode === 'edit' ? '保存修改' : '发布活动'}</Button></>}
     >
       <form id="activity-editor-form" className="form-grid" onSubmit={saveActivity}>
         <Field label="活动主题" required><input value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="例如：周末塘朗山徒步" maxLength={80} required /></Field>
+        <Field label="活动类型" required>
+          <select value={form.type} onChange={event => setForm({ ...form, type: event.target.value })} required>
+            {activityTypeOptions.map(type => <option key={type} value={type}>{type}</option>)}
+            <option value={OTHER_ACTIVITY_TYPE_VALUE}>其他类型</option>
+          </select>
+          {form.type === OTHER_ACTIVITY_TYPE_VALUE && <input value={form.customType} onChange={event => setForm({ ...form, customType: event.target.value })} placeholder="填写新的活动类型" maxLength={20} required />}
+        </Field>
         <div className="grid-2">
           <div className="field">
             <span className="field-label">活动时间<b>*</b><small>时间默认 {defaultActivityTime}</small></span>

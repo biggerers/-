@@ -91,9 +91,18 @@ const parseOptionalCoordinate = (value, min, max, label) => {
   if (!Number.isFinite(numeric) || numeric < min || numeric > max) fail(400, `${label}格式不正确`, 'INVALID_COORDINATE');
   return numeric;
 };
+const ACTIVITY_TYPES = ['运动', '桌游', '亲子游学', '读书会', '社交聚会', '娱乐休闲', '旅行'];
+const DEFAULT_ACTIVITY_TYPE = ACTIVITY_TYPES[0];
+const OTHER_ACTIVITY_TYPE = '其他类型';
+const parseActivityType = value => {
+  const type = text(value, 20);
+  if (!type || type === OTHER_ACTIVITY_TYPE) fail(400, '请选择或填写活动类型', 'MISSING_ACTIVITY_TYPE');
+  return type;
+};
 const readActivityInput = (body, existing = null) => {
   const title = body.title !== undefined ? text(body.title, 80) : existing?.title;
   const description = body.description !== undefined ? text(body.description, 2000) : existing?.description;
+  const type = body.type !== undefined ? parseActivityType(body.type) : (existing?.type || DEFAULT_ACTIVITY_TYPE);
   const startsAt = body.startsAt !== undefined ? parseActivityStartsAt(body.startsAt) : existing?.startsAt;
   const locationName = body.locationName !== undefined ? text(body.locationName, 120) : existing?.locationName;
   const address = body.address !== undefined ? text(body.address, 200) : (existing?.address || '');
@@ -105,7 +114,7 @@ const readActivityInput = (body, existing = null) => {
     if ((latitude == null) !== (longitude == null)) fail(400, '纬度和经度需要同时填写', 'INVALID_COORDINATE');
   }
   if (!title || !description || !startsAt || !locationName) fail(400, '请填写活动主题、时间、地点和活动介绍', 'MISSING_FIELDS');
-  return { title, description, startsAt, locationName, address, latitude, longitude };
+  return { title, description, type, startsAt, locationName, address, latitude, longitude };
 };
 const normalizeSubItemScores = (subject, values, total) => {
   const entries = Array.isArray(values) ? values
@@ -2127,6 +2136,19 @@ export async function createApp(options = {}) {
 
   const activityImageExtension = file => file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
   const activityVideoExtension = file => file.mimetype === 'video/webm' ? '.webm' : file.mimetype === 'video/quicktime' ? '.mov' : file.mimetype === 'video/x-m4v' ? '.m4v' : '.mp4';
+  const rememberActivityType = (data, type) => {
+    if (!type || ACTIVITY_TYPES.includes(type)) return;
+    data.activityTypes ||= [];
+    if (!data.activityTypes.includes(type)) data.activityTypes.push(type);
+  };
+  const activityTypeList = data => {
+    const custom = [];
+    [...(data.activityTypes || []), ...(data.activities || []).map(activity => activity.type)].forEach(type => {
+      if (!type || ACTIVITY_TYPES.includes(type) || type === OTHER_ACTIVITY_TYPE || custom.includes(type)) return;
+      custom.push(type);
+    });
+    return [...ACTIVITY_TYPES, ...custom];
+  };
   const activitySummary = (activity, viewer, data = store.data) => {
     const canViewMemories = !isTestAccount(viewer);
     const posts = canViewMemories
@@ -2151,6 +2173,7 @@ export async function createApp(options = {}) {
     return {
       id: activity.id,
       title: activity.title,
+      type: activity.type || DEFAULT_ACTIVITY_TYPE,
       description: activity.description,
       startsAt: activity.startsAt,
       locationName: activity.locationName,
@@ -2194,7 +2217,7 @@ export async function createApp(options = {}) {
         else buckets.upcoming.push(summary);
       });
     buckets.past.reverse();
-    return { weekStart, weekEnd, ...buckets };
+    return { weekStart, weekEnd, types: activityTypeList(data), ...buckets };
   };
 
   app.get('/api/activities', auth, (req, res) => {
@@ -2217,7 +2240,8 @@ export async function createApp(options = {}) {
     await store.transaction(data => {
       data.activities ||= [];
       data.activities.push({ id, ...input, posterFileName, attachments, createdBy: req.user.id, createdAt: now(), updatedAt: null });
-      addAudit(data, req.user.id, 'ACTIVITY_PUBLISHED', 'ACTIVITY', id, `发布活动「${input.title}」`, null, { startsAt: input.startsAt, locationName: input.locationName, poster: Boolean(posterFileName), attachments: attachments.length });
+      rememberActivityType(data, input.type);
+      addAudit(data, req.user.id, 'ACTIVITY_PUBLISHED', 'ACTIVITY', id, `发布活动「${input.title}」`, null, { type: input.type, startsAt: input.startsAt, locationName: input.locationName, poster: Boolean(posterFileName), attachments: attachments.length });
     });
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === id), req.user, data), 201);
@@ -2248,12 +2272,13 @@ export async function createApp(options = {}) {
     await store.transaction(data => {
       const activity = (data.activities || []).find(item => item.id === existing.id);
       if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
-      const before = { title: activity.title, startsAt: activity.startsAt, locationName: activity.locationName, posterFileName: activity.posterFileName, attachmentCount: (activity.attachments || []).length };
+      const before = { title: activity.title, type: activity.type || DEFAULT_ACTIVITY_TYPE, startsAt: activity.startsAt, locationName: activity.locationName, posterFileName: activity.posterFileName, attachmentCount: (activity.attachments || []).length };
       Object.assign(activity, input, { posterFileName });
       activity.attachments = [...(activity.attachments || []), ...newAttachments];
       activity.updatedBy = req.user.id;
       activity.updatedAt = now();
-      addAudit(data, req.user.id, 'ACTIVITY_UPDATED', 'ACTIVITY', activity.id, `更新活动「${input.title}」`, before, { startsAt: input.startsAt, locationName: input.locationName, posterFileName, attachmentCount: activity.attachments.length });
+      rememberActivityType(data, input.type);
+      addAudit(data, req.user.id, 'ACTIVITY_UPDATED', 'ACTIVITY', activity.id, `更新活动「${input.title}」`, before, { type: input.type, startsAt: input.startsAt, locationName: input.locationName, posterFileName, attachmentCount: activity.attachments.length });
     });
     if (previousPoster && previousPoster !== posterFileName) await fsPromises.rm(path.join(store.directory, 'uploads', path.basename(previousPoster)), { force: true }).catch(() => {});
     const data = viewOf(req);

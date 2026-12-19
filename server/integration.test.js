@@ -1262,6 +1262,9 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.ok(Array.isArray(initial.body.data.upcoming));
   assert.ok(Array.isArray(initial.body.data.past));
   assert.ok(initial.body.data.weekStart);
+  for (const type of ['运动', '桌游', '亲子游学', '读书会', '社交聚会', '娱乐休闲', '旅行']) {
+    assert.ok(initial.body.data.types.includes(type), `missing activity type ${type}`);
+  }
 
   const forbidden = await request(base, '/api/activities', { token: student, method: 'POST', body: { title: '越权发布' } });
   assert.equal(forbidden.status, 403);
@@ -1282,6 +1285,7 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(created.status, 201, JSON.stringify(created.body));
   const activity = created.body.data;
   assert.equal(activity.title, '周末徒步');
+  assert.equal(activity.type, '运动');
   assert.equal(activity.locationName, '塘朗山');
   assert.equal(activity.latitude, 22.57);
   assert.equal(activity.longitude, 113.99);
@@ -1292,6 +1296,7 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const studentView = await request(base, '/api/activities', { token: student });
   const inWeek = studentView.body.data.thisWeek.find(item => item.id === activity.id);
   assert.ok(inWeek, 'new activity should be in thisWeek');
+  assert.equal(inWeek.type, '运动');
   assert.equal(inWeek.posts.length, 0);
   assert.equal(inWeek.canViewMemories, true);
   assert.equal('comments' in inWeek, false);
@@ -1383,6 +1388,7 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
 
   const updateForm = new FormData();
   updateForm.append('title', '周末徒步 · 山顶看日落');
+  updateForm.append('type', '桌游');
   updateForm.append('description', '一起爬山看风景，傍晚看日落');
   updateForm.append('startsAt', startsAt);
   updateForm.append('locationName', '塘朗山山顶');
@@ -1394,8 +1400,24 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const updated = await request(base, `/api/activities/${activity.id}`, { token: admin, method: 'PUT', body: updateForm });
   assert.equal(updated.status, 200, JSON.stringify(updated.body));
   assert.equal(updated.body.data.title, '周末徒步 · 山顶看日落');
+  assert.equal(updated.body.data.type, '桌游');
   assert.equal(updated.body.data.posterUrl, null);
   assert.equal(updated.body.data.images.length, 3);
+  const blankTypeForm = new FormData();
+  blankTypeForm.append('type', '   ');
+  const blankType = await request(base, `/api/activities/${activity.id}`, { token: admin, method: 'PUT', body: blankTypeForm });
+  assert.equal(blankType.status, 400);
+  const reservedTypeForm = new FormData();
+  reservedTypeForm.append('type', '其他类型');
+  const reservedType = await request(base, `/api/activities/${activity.id}`, { token: admin, method: 'PUT', body: reservedTypeForm });
+  assert.equal(reservedType.status, 400);
+  const customTypeForm = new FormData();
+  customTypeForm.append('type', '露营');
+  const customTyped = await request(base, `/api/activities/${activity.id}`, { token: admin, method: 'PUT', body: customTypeForm });
+  assert.equal(customTyped.status, 200, JSON.stringify(customTyped.body));
+  assert.equal(customTyped.body.data.type, '露营');
+  const customTypesView = await request(base, '/api/activities', { token: admin });
+  assert.ok(customTypesView.body.data.types.includes('露营'));
   const removedImage = await request(base, `/api/activities/${activity.id}/images/0`, { token: admin, method: 'DELETE' });
   assert.equal(removedImage.status, 200, JSON.stringify(removedImage.body));
   assert.equal(removedImage.body.data.images.length, 2);

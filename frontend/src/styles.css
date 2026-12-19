@@ -624,6 +624,9 @@
 .activity-card{padding:20px 22px 22px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 3px 6px #18314b04,0 12px 30px #18314b08;display:flex;flex-direction:column;gap:14px}
 .activity-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
 .activity-card-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.activity-title-row{display:flex;align-items:flex-start;gap:8px}
+.activity-title-row h2{flex:1;min-width:0}
+.activity-type-tag{flex:none;margin-top:2px;padding:2px 9px;border-radius:99px;background:#eaf7f5;color:#087c73;font-size:11px;font-weight:600;line-height:1.6;white-space:nowrap}
 .activity-card-title h2{font-size:20px;line-height:1.35;color:var(--navy);letter-spacing:.2px;overflow-wrap:anywhere}
 .activity-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 15px;font-size:12px;color:#617788}
 .activity-meta span{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
