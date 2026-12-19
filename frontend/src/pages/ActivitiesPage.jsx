@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Plus, RefreshCw, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, Field, IconButton, Modal, PageLoading } from '../components/UI.jsx';
@@ -382,7 +382,6 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         <button type="button" className={tab === 'week' ? 'active' : ''} onClick={() => setTab('week')}>本周活动 <b>{weekList.length}</b></button>
         <button type="button" className={tab === 'past' ? 'active' : ''} onClick={() => setTab('past')}>往期回忆 <b>{pastList.length}</b></button>
       </div>
-      <Button variant="ghost" size="sm" icon={RefreshCw} onClick={() => load()} loading={loading}>刷新活动</Button>
     </div>
     {loading && !data ? <PageLoading label="正在翻开我们的活动相册…" /> : !data ? <EmptyState icon={CalendarHeart} title="暂时无法加载活动" description="网络恢复后可以重新加载。" action={<Button variant="secondary" onClick={() => load()}>重新加载</Button>} /> : <div className="activity-feed">
       {tab === 'week' && <>
