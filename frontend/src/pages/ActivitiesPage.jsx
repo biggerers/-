@@ -344,6 +344,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const [uploadStatus, setUploadStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [postDrafts, setPostDrafts] = useState({});
+  const [openComposers, setOpenComposers] = useState({});
   const [postBusy, setPostBusy] = useState('');
   const [postUploadNote, setPostUploadNote] = useState(null);
   const [expandedPostDrafts, setExpandedPostDrafts] = useState({});
@@ -599,6 +600,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         notify('没有待继续上传的内容，草稿已清空');
         setPostDrafts(current => ({ ...current, [activityId]: emptyPostDraft() }));
         setExpandedPostDrafts(current => ({ ...current, [activityId]: false }));
+        setOpenComposers(current => ({ ...current, [activityId]: false }));
         return;
       }
     } else if (!content && !draft.files.length && !video) {
@@ -656,6 +658,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       if (video?.preview) URL.revokeObjectURL(video.preview);
       setPostDrafts(current => ({ ...current, [activityId]: emptyPostDraft() }));
       setExpandedPostDrafts(current => ({ ...current, [activityId]: false }));
+      setOpenComposers(current => ({ ...current, [activityId]: false }));
       notify(resumePostId ? '剩余回忆内容已上传完成' : '回忆记录已补充');
       await load(true);
     } catch (err) {
@@ -674,6 +677,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         } else {
           setPostDrafts(current => ({ ...current, [activityId]: emptyPostDraft() }));
           setExpandedPostDrafts(current => ({ ...current, [activityId]: false }));
+          setOpenComposers(current => ({ ...current, [activityId]: false }));
         }
       } else {
         notify(err.message, 'error');
@@ -719,6 +723,9 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     const visibleDraftFiles = draftExpanded ? draft.files : draft.files.slice(0, EDITOR_PREVIEW_LIMIT);
     const visibleDraftVideo = draftExpanded || draft.files.length < EDITOR_PREVIEW_LIMIT ? draft.video : null;
     const hiddenDraftItems = draftTotalItems - visibleDraftFiles.length - (visibleDraftVideo ? 1 : 0);
+    const postCount = (activity.posts || []).length;
+    const composerOpen = Boolean(openComposers[activity.id]);
+    const hasPostDraft = Boolean(draft.content.trim() || draft.files.length || draft.video || draft.appendPostId);
     return <article className="activity-card" key={activity.id}>
       <div className="activity-card-head">
         <div className="activity-card-title">
@@ -766,39 +773,9 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       </div>}
 
       {canViewMemories && <section className="activity-moments">
-        <h3 className="activity-section-title">回忆</h3>
-        <div className="activity-composer">
-          {draft.appendPostId
-            ? <div className="activity-resume-note">回忆正文已发布，还有 {draftTotalItems} 项待上传，点击「继续上传」完成即可。</div>
-            : <textarea rows="2" value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻…" maxLength={1000} />}
-          {(draft.files.length > 0 || draft.video) && <>
-            <div className="activity-draft-photos">
-              {visibleDraftFiles.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
-                <img src={item.preview} alt={`待补充图片 ${index + 1}`} loading="lazy" />
-                <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
-              </div>)}
-              {visibleDraftVideo && <div className="activity-draft-photo activity-draft-video-item">
-                <video src={visibleDraftVideo.preview} muted playsInline preload="metadata" />
-                <span className="activity-draft-video-play"><Play size={14} fill="currentColor" /></span>
-                <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
-              </div>}
-            </div>
-            {draftTotalItems > EDITOR_PREVIEW_LIMIT && <button
-              type="button"
-              className="text-button activity-draft-toggle"
-              onClick={() => setExpandedPostDrafts(current => ({ ...current, [activity.id]: !current[activity.id] }))}
-            >{draftExpanded ? '收起待上传' : `展开全部 ${draftTotalItems} 项（还有 ${hiddenDraftItems} 项）`}</button>}
-          </>}
-          <div className="activity-composer-foot">
-            {(draft.files.length < MAX_POST_IMAGES || !draft.video) && <label className="activity-media-add" title="添加图片或视频" aria-label="添加图片或视频">
-              <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple onChange={event => { selectPostMedia(activity.id, event.target.files); event.target.value = ''; }} />
-              <Plus size={19} />
-            </label>}
-            <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>{draft.appendPostId ? '继续上传' : '发布'}</Button>
-          </div>
-          {postUploadNote?.activityId === activity.id && <div className="activity-upload-status" role="status">{postUploadNote.text}</div>}
-        </div>
-        {(activity.posts || []).length > 0 && <div className="activity-moment-list">
+        <h3 className="activity-section-title">回忆{postCount > 0 && <span className="activity-section-count">{postCount}</span>}</h3>
+
+        {postCount > 0 && <div className="activity-moment-list">
           {(activity.posts || []).map(post => {
             const postImages = (post.images || []).map((image, index) => ({ url: image.url, alt: `${post.user?.displayName || '同窗'} 补充的活动图片 ${index + 1}` }));
             const hasPostMore = postImages.length > GALLERY_PREVIEW_LIMIT;
@@ -829,6 +806,48 @@ export default function ActivitiesPage({ bootstrap, notify }) {
             </div>;
           })}
         </div>}
+        {(composerOpen || draft.appendPostId) ? <div className="activity-composer">
+          {draft.appendPostId
+            ? <div className="activity-resume-note">回忆正文已发布，还有 {draftTotalItems} 项待上传，点击「继续上传」完成即可。</div>
+            : <textarea rows="2" autoFocus value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻…" maxLength={1000} />}
+          {(draft.files.length > 0 || draft.video) && <>
+            <div className="activity-draft-photos">
+              {visibleDraftFiles.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
+                <img src={item.preview} alt={`待补充图片 ${index + 1}`} loading="lazy" />
+                <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
+              </div>)}
+              {visibleDraftVideo && <div className="activity-draft-photo activity-draft-video-item">
+                <video src={visibleDraftVideo.preview} muted playsInline preload="metadata" />
+                <span className="activity-draft-video-play"><Play size={14} fill="currentColor" /></span>
+                <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
+              </div>}
+            </div>
+            {draftTotalItems > EDITOR_PREVIEW_LIMIT && <button
+              type="button"
+              className="text-button activity-draft-toggle"
+              onClick={() => setExpandedPostDrafts(current => ({ ...current, [activity.id]: !current[activity.id] }))}
+            >{draftExpanded ? '收起待上传' : `展开全部 ${draftTotalItems} 项（还有 ${hiddenDraftItems} 项）`}</button>}
+          </>}
+          <div className="activity-composer-foot">
+            {(draft.files.length < MAX_POST_IMAGES || !draft.video) && <label className="activity-media-add" title="添加图片或视频" aria-label="添加图片或视频">
+              <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple onChange={event => { selectPostMedia(activity.id, event.target.files); event.target.value = ''; }} />
+              <Plus size={19} />
+            </label>}
+            <div className="activity-composer-actions">
+              {!draft.appendPostId && postBusy !== activity.id && <button type="button" className="activity-composer-collapse" onClick={() => setOpenComposers(current => ({ ...current, [activity.id]: false }))}>收起</button>}
+              <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>{draft.appendPostId ? '继续上传' : '发布'}</Button>
+            </div>
+          </div>
+          {postUploadNote?.activityId === activity.id && <div className="activity-upload-status" role="status">{postUploadNote.text}</div>}
+        </div> : <button
+          type="button"
+          className={cn('activity-composer-trigger', hasPostDraft && 'has-draft')}
+          onClick={() => setOpenComposers(current => ({ ...current, [activity.id]: true }))}
+        >
+          <span className="activity-composer-trigger-icon">{hasPostDraft ? <Pencil size={14} /> : <Plus size={16} />}</span>
+          <span className="activity-composer-trigger-text">{hasPostDraft ? '继续编辑未发布的回忆' : (postCount > 0 ? '写回忆，和同窗分享这一刻…' : '还没有回忆，写下第一条吧…')}</span>
+          <span className="activity-composer-trigger-action">{hasPostDraft ? '继续写' : '写回忆'}</span>
+        </button>}
       </section>}
     </article>;
   };

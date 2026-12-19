@@ -103,6 +103,8 @@ Page({
     imageMap: {},
     album: null,
     maxPostPhotos: MAX_POST_PHOTOS,
+    postComposerOpen: {},
+    postDraftFlags: {},
     postContents: {},
     postFiles: {},
     postPreviews: {},
@@ -390,6 +392,27 @@ Page({
     const id = event.currentTarget.dataset.id;
     this.setData({ postContents: { ...this.data.postContents, [id]: event.detail.value } });
   },
+  openPostComposer(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) return;
+    haptic();
+    this.setData({ postComposerOpen: { ...this.data.postComposerOpen, [id]: true } });
+  },
+  closePostComposer(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) return;
+    haptic();
+    const hasDraft = Boolean(
+      String(this.data.postContents[id] || '').trim()
+      || (this.data.postFiles[id] || []).length
+      || this.data.postVideos[id]
+      || this.data.postResume[id]
+    );
+    this.setData({
+      postComposerOpen: { ...this.data.postComposerOpen, [id]: false },
+      postDraftFlags: { ...this.data.postDraftFlags, [id]: hasDraft }
+    });
+  },
   choosePostMedia(event) {
     const id = event.currentTarget.dataset.id;
     const existingFiles = this.data.postFiles[id] || [];
@@ -494,7 +517,18 @@ Page({
     delete postResume[id];
     delete postUploadProgress[id];
     delete postDraftExpanded[id];
-    this.setData({ postContents, postFiles, postPreviews, postVideos, postVideoThumbs, postResume, postUploadProgress, postDraftExpanded });
+    this.setData({
+      postContents,
+      postFiles,
+      postPreviews,
+      postVideos,
+      postVideoThumbs,
+      postResume,
+      postUploadProgress,
+      postDraftExpanded,
+      postComposerOpen: { ...this.data.postComposerOpen, [id]: false },
+      postDraftFlags: { ...this.data.postDraftFlags, [id]: false }
+    });
   },
   setPostProgress(id, text) {
     this.setData({ postUploadProgress: { ...this.data.postUploadProgress, [id]: text || '' } });

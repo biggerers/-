@@ -27,17 +27,17 @@
         <block wx:if="{{thisWeek.length}}">
           <view class="act-subhead"><text class="strong">本周活动</text><text class="small muted">{{thisWeek.length}} 场正在发生，别错过</text></view>
           <block wx:for="{{thisWeek}}" wx:key="id">
-            <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
+            <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
           </block>
         </block>
         <block wx:if="{{lastPast}}">
           <view class="act-subhead"><text class="strong">上一次活动</text><text class="small muted">趁热补充照片和回忆</text></view>
-          <template is="activity-card" data="{{item: lastPast, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
+          <template is="activity-card" data="{{item: lastPast, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
         </block>
         <block wx:if="{{upcoming.length}}">
           <view class="act-subhead"><text class="strong">即将开始</text><text class="small muted">提前留出时间，一起出发</text></view>
           <block wx:for="{{upcoming}}" wx:key="id">
-            <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
+            <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
           </block>
         </block>
       </view>
@@ -58,7 +58,7 @@
         </view>
         <view wx:if="{{expandedType === item.type}}" class="act-type-body">
           <block wx:for="{{item.items}}" wx:for-item="activity" wx:key="id">
-            <template is="activity-card" data="{{item: activity, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
+            <template is="activity-card" data="{{item: activity, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
           </block>
         </view>
       </view>
@@ -134,36 +134,7 @@
     </view>
 
     <view wx:if="{{item.canViewMemories}}" class="act-section">
-      <view class="act-section-title">回忆</view>
-      <view class="act-composer">
-        <textarea wx:if="{{!postResume[item.id]}}" class="act-post-input" value="{{postContents[item.id] || ''}}" data-id="{{item.id}}" bindinput="onPostInput" maxlength="1000" placeholder="写下这一刻…" />
-        <view wx:else class="act-resume-note">回忆正文已发布，剩余图片或视频尚未上传，点击「继续上传」完成即可。</view>
-        <view wx:if="{{(postPreviews[item.id] && postPreviews[item.id].length) || postVideos[item.id]}}" class="act-draft-photos">
-          <block wx:if="{{postPreviews[item.id] && postPreviews[item.id].length}}">
-            <block wx:for="{{postPreviews[item.id]}}" wx:for-item="preview" wx:key="*this">
-              <view wx:if="{{index < 12 || postDraftExpanded[item.id]}}" class="act-draft-photo">
-                <image src="{{preview}}" mode="aspectFill" class="act-fill" lazy-load />
-                <view class="act-remove-btn" data-id="{{item.id}}" data-index="{{index}}" catchtap="removePostPhoto">×</view>
-              </view>
-            </block>
-          </block>
-          <view wx:if="{{postVideos[item.id]}}" class="act-draft-photo act-draft-video-item">
-            <image wx:if="{{postVideoThumbs[item.id]}}" src="{{postVideoThumbs[item.id]}}" mode="aspectFill" class="act-fill" />
-            <view wx:else class="act-fill act-draft-video-empty">视频</view>
-            <view class="act-draft-video-play">▶</view>
-            <view class="act-remove-btn" data-id="{{item.id}}" catchtap="removePostVideo">×</view>
-          </view>
-        </view>
-        <view wx:if="{{postPreviews[item.id] && postPreviews[item.id].length > 12}}" class="act-text-toggle" data-id="{{item.id}}" bindtap="togglePostDraft">{{postDraftExpanded[item.id] ? '收起待上传图片' : '展开全部 ' + postPreviews[item.id].length + ' 张待上传图片'}}</view>
-        <view class="act-composer-bar">
-          <view wx:if="{{(postPreviews[item.id] ? postPreviews[item.id].length : 0) < maxPostPhotos || !postVideos[item.id]}}" class="act-attach-btn" data-id="{{item.id}}" bindtap="choosePostMedia" aria-label="添加图片或视频">
-            <ui-icon name="plus" tone="teal" size="34" />
-          </view>
-          <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">{{postResume[item.id] ? '继续上传' : '发布'}}</button>
-        </view>
-        <view wx:if="{{postUploadProgress[item.id]}}" class="act-upload-progress">{{postUploadProgress[item.id]}}</view>
-      </view>
-
+      <view class="act-section-title">回忆<text wx:if="{{item.posts.length}}" class="act-section-count">{{item.posts.length}}</text></view>
       <view wx:if="{{item.posts.length}}" class="act-moments">
         <view wx:for="{{item.posts}}" wx:for-item="post" wx:key="id" class="act-moment">
           <avatar user="{{post.user}}" size="md" />
@@ -200,6 +171,43 @@
             </view>
           </view>
         </view>
+      </view>
+      <view wx:if="{{postComposerOpen[item.id] || postResume[item.id] || postUploadProgress[item.id]}}" class="act-composer">
+        <textarea wx:if="{{!postResume[item.id]}}" class="act-post-input" value="{{postContents[item.id] || ''}}" data-id="{{item.id}}" bindinput="onPostInput" maxlength="1000" placeholder="写下这一刻…" />
+        <view wx:else class="act-resume-note">回忆正文已发布，剩余图片或视频尚未上传，点击「继续上传」完成即可。</view>
+        <view wx:if="{{(postPreviews[item.id] && postPreviews[item.id].length) || postVideos[item.id]}}" class="act-draft-photos">
+          <block wx:if="{{postPreviews[item.id] && postPreviews[item.id].length}}">
+            <block wx:for="{{postPreviews[item.id]}}" wx:for-item="preview" wx:key="*this">
+              <view wx:if="{{index < 12 || postDraftExpanded[item.id]}}" class="act-draft-photo">
+                <image src="{{preview}}" mode="aspectFill" class="act-fill" lazy-load />
+                <view class="act-remove-btn" data-id="{{item.id}}" data-index="{{index}}" catchtap="removePostPhoto">×</view>
+              </view>
+            </block>
+          </block>
+          <view wx:if="{{postVideos[item.id]}}" class="act-draft-photo act-draft-video-item">
+            <image wx:if="{{postVideoThumbs[item.id]}}" src="{{postVideoThumbs[item.id]}}" mode="aspectFill" class="act-fill" />
+            <view wx:else class="act-fill act-draft-video-empty">视频</view>
+            <view class="act-draft-video-play">▶</view>
+            <view class="act-remove-btn" data-id="{{item.id}}" catchtap="removePostVideo">×</view>
+          </view>
+        </view>
+        <view wx:if="{{postPreviews[item.id] && postPreviews[item.id].length > 12}}" class="act-text-toggle" data-id="{{item.id}}" bindtap="togglePostDraft">{{postDraftExpanded[item.id] ? '收起待上传图片' : '展开全部 ' + postPreviews[item.id].length + ' 张待上传图片'}}</view>
+        <view class="act-composer-bar">
+          <view wx:if="{{(postPreviews[item.id] ? postPreviews[item.id].length : 0) < maxPostPhotos || !postVideos[item.id]}}" class="act-attach-btn" data-id="{{item.id}}" bindtap="choosePostMedia" aria-label="添加图片或视频">
+            <ui-icon name="plus" tone="teal" size="34" />
+          </view>
+          <view class="flex-1"></view>
+          <view wx:if="{{!postResume[item.id] && postBusyId !== item.id}}" class="act-composer-collapse" data-id="{{item.id}}" bindtap="closePostComposer">收起</view>
+          <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">{{postResume[item.id] ? '继续上传' : '发布'}}</button>
+        </view>
+        <view wx:if="{{postUploadProgress[item.id]}}" class="act-upload-progress">{{postUploadProgress[item.id]}}</view>
+      </view>
+      <view wx:else class="act-composer-trigger {{postDraftFlags[item.id] ? 'has-draft' : ''}}" data-id="{{item.id}}" bindtap="openPostComposer">
+        <view class="act-composer-trigger-icon">
+          <ui-icon name="{{postDraftFlags[item.id] ? 'edit' : 'plus'}}" tone="{{postDraftFlags[item.id] ? 'warm' : 'teal'}}" size="28" />
+        </view>
+        <view class="flex-1 act-composer-trigger-text">{{postDraftFlags[item.id] ? '继续编辑未发布的回忆' : '写下这一刻，分享给同窗…'}}</view>
+        <view class="act-composer-trigger-action">{{postDraftFlags[item.id] ? '继续写' : '写回忆'}}</view>
       </view>
     </view>
   </view>
