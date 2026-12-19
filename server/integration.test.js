@@ -1254,6 +1254,7 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const student = await login(base, 'wangsy', '1');
   const peer = await login(base, 'zhangxy', '1');
   const imageBlob = () => new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' });
+  const videoBlob = () => new Blob([Buffer.from('00000018667479706d703432', 'hex')], { type: 'video/mp4' });
 
   const initial = await request(base, '/api/activities', { token: student });
   assert.equal(initial.status, 200, JSON.stringify(initial.body));
@@ -1309,15 +1310,32 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   postForm.append('content', '山顶的风好舒服');
   postForm.append('images', imageBlob(), '1.png');
   postForm.append('images', imageBlob(), '2.png');
+  postForm.append('videos', videoBlob(), 'clip.mp4');
   const posted = await request(base, `/api/activities/${activity.id}/posts`, { token: student, method: 'POST', body: postForm });
   assert.equal(posted.status, 201, JSON.stringify(posted.body));
   assert.equal(posted.body.data.posts.length, 1);
   const post = posted.body.data.posts[0];
   assert.equal(post.content, '山顶的风好舒服');
   assert.equal(post.images.length, 2);
+  assert.equal(post.videos.length, 1);
   assert.equal(post.isMine, true);
   const postImage = await fetch(`${base}${post.images[0].url}`, { headers: { Authorization: `Bearer ${student}` } });
   assert.equal(postImage.status, 200);
+  const postVideo = await fetch(`${base}${post.videos[0].url}`, { headers: { Authorization: `Bearer ${student}` } });
+  assert.equal(postVideo.status, 200);
+  assert.equal(postVideo.headers.get('content-type'), 'video/mp4');
+  assert.equal((await postVideo.arrayBuffer()).byteLength > 0, true);
+  const postVideoNoAuth = await fetch(`${base}${post.videos[0].url}`);
+  assert.equal(postVideoNoAuth.status, 401);
+  const duplicatePostVideoForm = new FormData();
+  duplicatePostVideoForm.append('video', videoBlob(), 'extra.mp4');
+  const duplicatePostVideo = await request(base, `/api/activities/${activity.id}/posts/${post.id}/videos`, { token: student, method: 'POST', body: duplicatePostVideoForm });
+  assert.equal(duplicatePostVideo.status, 400, JSON.stringify(duplicatePostVideo.body));
+  const invalidVideoForm = new FormData();
+  invalidVideoForm.append('videos', new Blob([Buffer.from('not-a-video')], { type: 'text/plain' }), 'bad.txt');
+  const invalidVideo = await request(base, `/api/activities/${activity.id}/posts`, { token: student, method: 'POST', body: invalidVideoForm });
+  assert.equal(invalidVideo.status, 400, JSON.stringify(invalidVideo.body));
+  assert.equal(invalidVideo.body.error.code, 'INVALID_FILE_TYPE');
 
   const emptyPost = await request(base, `/api/activities/${activity.id}/posts`, { token: student, method: 'POST', body: { content: '   ' } });
   assert.equal(emptyPost.status, 400, JSON.stringify(emptyPost.body));
@@ -1344,6 +1362,17 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const appendedPost = appended.body.data.posts.find(item => item.id === miniPostId);
   assert.equal(appendedPost.images.length, 2);
   assert.equal(appendedPost.isMine, true);
+  const appendVideoForm = new FormData();
+  appendVideoForm.append('video', videoBlob(), 'mini.mp4');
+  const appendedVideo = await request(base, `/api/activities/${activity.id}/posts/${miniPostId}/videos`, { token: peer, method: 'POST', body: appendVideoForm });
+  assert.equal(appendedVideo.status, 201, JSON.stringify(appendedVideo.body));
+  const appendedVideoPost = appendedVideo.body.data.posts.find(item => item.id === miniPostId);
+  assert.equal(appendedVideoPost.videos.length, 1);
+  const miniVideo = await fetch(`${base}${appendedVideoPost.videos[0].url}`, { headers: { Authorization: `Bearer ${student}` } });
+  assert.equal(miniVideo.status, 200);
+  assert.equal((await miniVideo.arrayBuffer()).byteLength > 0, true);
+  const appendedDuplicateVideo = await request(base, `/api/activities/${activity.id}/posts/${miniPostId}/videos`, { token: peer, method: 'POST', body: appendVideoForm });
+  assert.equal(appendedDuplicateVideo.status, 400);
 
   const forbiddenDeletePost = await request(base, `/api/activities/${activity.id}/posts/${post.id}`, { token: peer, method: 'DELETE' });
   assert.equal(forbiddenDeletePost.status, 403);
@@ -1423,6 +1452,8 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(JSON.stringify(testView.body.data).includes('管理员补充的文字回忆'), false);
   const testPostImage = await fetch(`${base}${post.images[0].url}`, { headers: { Authorization: `Bearer ${test}` } });
   assert.equal(testPostImage.status, 404);
+  const testPostVideo = await fetch(`${base}${post.videos[0].url}`, { headers: { Authorization: `Bearer ${test}` } });
+  assert.equal(testPostVideo.status, 404);
   const remainingImageUrl = removedImage.body.data.images[0].url;
   const testActivityImage = await fetch(`${base}${remainingImageUrl}`, { headers: { Authorization: `Bearer ${test}` } });
   assert.equal(testActivityImage.status, 200);

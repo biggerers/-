@@ -58,6 +58,25 @@ const activityPhotoUpload = multer({ storage: multer.memoryStorage(), limits: { 
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '活动照片仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
 } });
+const activityImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+const activityVideoTypes = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
+const activityMemoryUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 10 }, fileFilter: (req, file, callback) => {
+  if (file.fieldname === 'videos') {
+    const allowed = activityVideoTypes.includes(file.mimetype);
+    callback(allowed ? null : new HttpError(400, '回忆视频仅支持 MP4、WebM 或 MOV 格式', 'INVALID_FILE_TYPE'), allowed);
+    return;
+  }
+  if (file.fieldname === 'images') {
+    const allowed = activityImageTypes.includes(file.mimetype);
+    callback(allowed ? null : new HttpError(400, '回忆图片仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed);
+    return;
+  }
+  callback(new HttpError(400, '不支持的回忆文件类型', 'INVALID_FILE_TYPE'), false);
+} });
+const activityVideoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 1 }, fileFilter: (req, file, callback) => {
+  const allowed = activityVideoTypes.includes(file.mimetype);
+  callback(allowed ? null : new HttpError(400, '回忆视频仅支持 MP4、WebM 或 MOV 格式', 'INVALID_FILE_TYPE'), allowed);
+} });
 const parseActivityStartsAt = value => {
   const raw = text(value, 40);
   if (!raw) fail(400, '请填写活动时间', 'MISSING_FIELDS');
@@ -2107,6 +2126,7 @@ export async function createApp(options = {}) {
   }));
 
   const activityImageExtension = file => file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
+  const activityVideoExtension = file => file.mimetype === 'video/webm' ? '.webm' : file.mimetype === 'video/quicktime' ? '.mov' : file.mimetype === 'video/x-m4v' ? '.m4v' : '.mp4';
   const activitySummary = (activity, viewer, data = store.data) => {
     const canViewMemories = !isTestAccount(viewer);
     const posts = canViewMemories
@@ -2120,7 +2140,12 @@ export async function createApp(options = {}) {
           user: publicUser((data.users || []).find(user => user.id === post.userId)),
           isMine: post.userId === viewer.id,
           canDelete: viewer.role === 'ADMIN' || post.userId === viewer.id,
-          images: (post.images || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/posts/${post.id}/images/${index}` }))
+          images: (post.images || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/posts/${post.id}/images/${index}` })),
+          videos: (post.videos || []).map((video, index) => ({
+            index,
+            url: `/api/activities/${activity.id}/posts/${post.id}/videos/${index}`,
+            mimeType: video.mimeType || 'video/mp4'
+          }))
         }))
       : [];
     return {
@@ -2143,10 +2168,10 @@ export async function createApp(options = {}) {
       posts
     };
   };
-  const sendStoredActivityImage = (res, fileName) => {
-    if (!fileName) fail(404, '图片不存在', 'NOT_FOUND');
+  const sendStoredActivityFile = (res, fileName, notFoundMessage = '文件不存在') => {
+    if (!fileName) fail(404, notFoundMessage, 'NOT_FOUND');
     const filePath = path.join(store.directory, 'uploads', path.basename(fileName));
-    if (!fs.existsSync(filePath)) fail(404, '图片不存在', 'NOT_FOUND');
+    if (!fs.existsSync(filePath)) fail(404, notFoundMessage, 'NOT_FOUND');
     res.setHeader('Cache-Control', 'private, no-store');
     res.sendFile(filePath);
   };
@@ -2263,7 +2288,10 @@ export async function createApp(options = {}) {
     const files = [
       ...(existing.posterFileName ? [existing.posterFileName] : []),
       ...(existing.attachments || []).map(item => item.storedName),
-      ...posts.flatMap(post => (post.images || []).map(image => image.storedName))
+      ...posts.flatMap(post => [
+        ...(post.images || []).map(image => image.storedName),
+        ...(post.videos || []).map(video => video.storedName)
+      ])
     ];
     await store.transaction(data => {
       data.activities = (data.activities || []).filter(item => item.id !== existing.id);
@@ -2276,31 +2304,39 @@ export async function createApp(options = {}) {
   app.get('/api/activities/:id/poster', auth, (req, res) => {
     const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     if (!activity?.posterFileName) fail(404, '活动海报不存在', 'NOT_FOUND');
-    sendStoredActivityImage(res, activity.posterFileName);
+    sendStoredActivityFile(res, activity.posterFileName, '活动海报不存在');
   });
   app.get('/api/activities/:id/images/:index', auth, (req, res) => {
     const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     const index = Number(req.params.index);
     const image = Number.isInteger(index) ? activity?.attachments?.[index] : null;
     if (!image) fail(404, '活动图片不存在', 'NOT_FOUND');
-    sendStoredActivityImage(res, image.storedName);
+    sendStoredActivityFile(res, image.storedName, '活动图片不存在');
   });
-  app.post('/api/activities/:id/posts', auth, activityPhotoUpload.array('images', 9), asyncRoute(async (req, res) => {
+  app.post('/api/activities/:id/posts', auth, activityMemoryUpload.fields([{ name: 'images', maxCount: 9 }, { name: 'videos', maxCount: 1 }]), asyncRoute(async (req, res) => {
     if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const data = viewOf(req);
     const activity = (data.activities || []).find(item => item.id === req.params.id);
     if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
-    const files = req.files || [];
-    if (files.length > 9) fail(400, '每次最多补充 9 张图片', 'FILE_LIMIT');
+    const imageFiles = req.files?.images || [];
+    const videoFiles = req.files?.videos || [];
+    if (imageFiles.length > 9) fail(400, '每次最多补充 9 张图片', 'FILE_LIMIT');
+    if (videoFiles.length > 1) fail(400, '每条回忆最多上传 1 个视频', 'FILE_LIMIT');
+    if (imageFiles.some(file => file.size > 10 * 1024 * 1024)) fail(400, '单张回忆图片不能超过 10 MB', 'FILE_LIMIT');
     const content = text(req.body.content, 1000);
-    if (!content && !files.length) fail(400, '请填写回忆内容或至少选择一张图片', 'MISSING_CONTENT');
+    if (!content && !imageFiles.length && !videoFiles.length) fail(400, '请填写回忆内容或至少选择图片、视频', 'MISSING_CONTENT');
     const id = uid('activitypost');
-    const images = files.map((file, index) => ({ storedName: `${id}_${index}_${crypto.randomUUID()}${activityImageExtension(file)}`, mimeType: file.mimetype }));
-    await Promise.all(files.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', images[index].storedName), file.buffer)));
+    const images = imageFiles.map((file, index) => ({ storedName: `${id}_${index}_${crypto.randomUUID()}${activityImageExtension(file)}`, mimeType: file.mimetype }));
+    const videos = videoFiles.map((file, index) => ({ storedName: `${id}_video_${index}_${crypto.randomUUID()}${activityVideoExtension(file)}`, mimeType: file.mimetype }));
+    await Promise.all([
+      ...imageFiles.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', images[index].storedName), file.buffer)),
+      ...videoFiles.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', videos[index].storedName), file.buffer))
+    ]);
     await store.transaction(data => {
       data.activityPosts ||= [];
-      data.activityPosts.push({ id, activityId: activity.id, userId: req.user.id, content, images, createdAt: now() });
-      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_POSTED', 'ACTIVITY', activity.id, `在活动「${activity.title}」补充回忆记录${images.length ? `（${images.length} 张图片）` : ''}`, null, { postId: id, images: images.length });
+      data.activityPosts.push({ id, activityId: activity.id, userId: req.user.id, content, images, videos, createdAt: now() });
+      const mediaSummary = [images.length ? `${images.length} 张图片` : '', videos.length ? `${videos.length} 个视频` : ''].filter(Boolean).join('、');
+      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_POSTED', 'ACTIVITY', activity.id, `在活动「${activity.title}」补充回忆记录${mediaSummary ? `（${mediaSummary}）` : ''}`, null, { postId: id, images: images.length, videos: videos.length });
       if (activity.createdBy && activity.createdBy !== req.user.id) {
         addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 在活动「${activity.title}」补充了回忆记录`, targetType: 'activity', targetId: activity.id, refId: id });
       }
@@ -2331,6 +2367,29 @@ export async function createApp(options = {}) {
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
   }));
+  app.post('/api/activities/:id/posts/:postId/videos', auth, activityVideoUpload.single('video'), asyncRoute(async (req, res) => {
+    if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
+    const data = viewOf(req);
+    const activity = (data.activities || []).find(item => item.id === req.params.id);
+    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+    const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === activity.id);
+    if (!post) fail(404, '回忆记录不存在', 'NOT_FOUND');
+    if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能补充自己的回忆记录', 'FORBIDDEN');
+    if (!req.file) fail(400, '请选择回忆视频', 'MISSING_FILE');
+    if ((post.videos || []).length >= 1) fail(400, '每条回忆最多上传 1 个视频', 'FILE_LIMIT');
+    const storedName = `${post.id}_video_${(post.videos || []).length}_${crypto.randomUUID()}${activityVideoExtension(req.file)}`;
+    await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), req.file.buffer);
+    await store.transaction(data => {
+      const target = (data.activityPosts || []).find(item => item.id === post.id);
+      if (!target) fail(404, '回忆记录不存在', 'NOT_FOUND');
+      target.videos ||= [];
+      if (target.videos.length >= 1) fail(400, '每条回忆最多上传 1 个视频', 'FILE_LIMIT');
+      target.videos.push({ storedName, mimeType: req.file.mimetype });
+      addAudit(data, req.user.id, 'ACTIVITY_VIDEO_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」的回忆记录补充视频`, null, { postId: post.id });
+    });
+    const fresh = viewOf(req);
+    send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
+  }));
   app.delete('/api/activities/:id/posts/:postId', auth, asyncRoute(async (req, res) => {
     if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const data = viewOf(req);
@@ -2339,10 +2398,12 @@ export async function createApp(options = {}) {
     const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === activity.id);
     if (!post) fail(404, '回忆记录不存在', 'NOT_FOUND');
     if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己补充的回忆记录', 'FORBIDDEN');
-    const files = (post.images || []).map(image => image.storedName);
+    const imageFiles = (post.images || []).map(image => image.storedName);
+    const videoFiles = (post.videos || []).map(video => video.storedName);
+    const files = [...imageFiles, ...videoFiles];
     await store.transaction(data => {
       data.activityPosts = (data.activityPosts || []).filter(item => item.id !== post.id);
-      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的一条回忆记录`, { postId: post.id, images: files.length }, null);
+      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的一条回忆记录`, { postId: post.id, images: imageFiles.length, videos: videoFiles.length }, null);
     });
     await Promise.all(files.map(name => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(name)), { force: true }).catch(() => {})));
     const fresh = viewOf(req);
@@ -2355,7 +2416,16 @@ export async function createApp(options = {}) {
     const index = Number(req.params.index);
     const image = Number.isInteger(index) ? post?.images?.[index] : null;
     if (!image) fail(404, '活动照片不存在', 'NOT_FOUND');
-    sendStoredActivityImage(res, image.storedName);
+    sendStoredActivityFile(res, image.storedName, '活动照片不存在');
+  });
+  app.get('/api/activities/:id/posts/:postId/videos/:index', auth, (req, res) => {
+    if (isTestAccount(req.user)) fail(404, '活动视频不存在', 'NOT_FOUND');
+    const data = viewOf(req);
+    const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === req.params.id);
+    const index = Number(req.params.index);
+    const video = Number.isInteger(index) ? post?.videos?.[index] : null;
+    if (!video) fail(404, '活动视频不存在', 'NOT_FOUND');
+    sendStoredActivityFile(res, video.storedName, '活动视频不存在');
   });
 
   app.get('/api/audit-logs', auth, adminOnly, (req, res) => {
@@ -2384,7 +2454,11 @@ export async function createApp(options = {}) {
   app.use((req, res, next) => next(new HttpError(404, '请求的接口不存在', 'NOT_FOUND')));
   app.use((error, req, res, next) => {
     const status = error.status || (error instanceof multer.MulterError ? 400 : 500);
-    const message = error instanceof multer.MulterError ? (error.code === 'LIMIT_FILE_SIZE' ? '单个文件不能超过 10 MB' : '上传文件不符合限制') : status === 500 ? '系统暂时无法处理，请稍后重试' : error.message;
+    const message = error instanceof multer.MulterError
+      ? (error.code === 'LIMIT_FILE_SIZE'
+        ? (error.field === 'videos' || error.field === 'video' ? '单个视频不能超过 50 MB' : '单个文件不能超过 10 MB')
+        : error.field === 'videos' ? '每条回忆最多上传 1 个视频' : '上传文件不符合限制')
+      : status === 500 ? '系统暂时无法处理，请稍后重试' : error.message;
     if (status === 500) console.error(`[${req.requestId}]`, error);
     res.status(status).json({ error: { code: error.code || 'INTERNAL_ERROR', message, details: error.details || null, requestId: req.requestId } });
   });

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, Video, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Badge, Button, EmptyState, Field, IconButton, Modal, PageLoading } from '../components/UI.jsx';
@@ -45,7 +45,9 @@ const locationTextOf = activity => {
 
 const defaultActivityTime = '14:00';
 const emptyForm = () => ({ title: '', description: '', startsDate: '', startsTime: defaultActivityTime, location: '' });
-const emptyPostDraft = () => ({ content: '', files: [] });
+const emptyPostDraft = () => ({ content: '', files: [], video: null });
+const POST_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
+const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
 
 function AuthImage({ url, alt, className, onClick }) {
   const [src, setSrc] = useState('');
@@ -62,6 +64,28 @@ function AuthImage({ url, alt, className, onClick }) {
   useEffect(() => () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); }, [src]);
   if (!src) return <span className={cn(className, 'activity-image-loading')} aria-hidden="true" />;
   return <img className={className} src={src} alt={alt} onClick={onClick} />;
+}
+
+function AuthVideo({ url }) {
+  const [src, setSrc] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setSrc(''); setLoading(false); setFailed(false); }, [url]);
+  useEffect(() => () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); }, [src]);
+  const load = () => {
+    if (src || loading) return;
+    setLoading(true); setFailed(false);
+    fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(response => response.ok ? response.blob() : Promise.reject(new Error('视频加载失败')))
+      .then(blob => setSrc(URL.createObjectURL(blob)))
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
+  };
+  if (src) return <video className="activity-moment-video" src={src} controls autoPlay playsInline preload="metadata" />;
+  return <button type="button" className="activity-video-trigger" onClick={load} disabled={loading}>
+    <span className="activity-video-play"><Play size={15} fill="currentColor" /></span>
+    <span>{loading ? '视频加载中…' : failed ? '视频加载失败，点击重试' : '点击播放视频'}</span>
+  </button>;
 }
 
 function Lightbox({ data, onClose, onStep }) {
@@ -113,7 +137,10 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     const current = draftPreviewsRef.current;
     if (current.posterPreview.startsWith('blob:')) URL.revokeObjectURL(current.posterPreview);
     current.newFiles.forEach(item => URL.revokeObjectURL(item.preview));
-    Object.values(current.postDrafts || {}).forEach(draft => (draft.files || []).forEach(item => URL.revokeObjectURL(item.preview)));
+    Object.values(current.postDrafts || {}).forEach(draft => {
+      (draft.files || []).forEach(item => URL.revokeObjectURL(item.preview));
+      if (draft.video?.preview) URL.revokeObjectURL(draft.video.preview);
+    });
   }, []);
 
   const load = useCallback(async (silent = false) => {
@@ -223,7 +250,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     finally { setSaving(false); }
   };
   const removeActivity = async activity => {
-    if (!window.confirm(`确定删除活动「${activity.title}」吗？回忆记录和图片也会一并移除。`)) return;
+    if (!window.confirm(`确定删除活动「${activity.title}」吗？回忆记录、图片和视频也会一并移除。`)) return;
     try {
       await api(`/api/activities/${activity.id}`, { method: 'DELETE' });
       notify(`活动「${activity.title}」已删除`);
@@ -249,18 +276,34 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     if (target) URL.revokeObjectURL(target.preview);
     return { ...current, files: current.files.filter((_, i) => i !== index) };
   });
+  const selectPostVideo = (activityId, file) => {
+    if (!file) return;
+    if (!POST_VIDEO_TYPES.includes(file.type)) { notify('回忆视频仅支持 MP4、WebM 或 MOV 格式', 'error'); return; }
+    if (file.size > MAX_POST_VIDEO_BYTES) { notify('单个视频不能超过 50 MB', 'error'); return; }
+    updatePostDraft(activityId, current => {
+      if (current.video?.preview) URL.revokeObjectURL(current.video.preview);
+      return { ...current, video: { file, preview: URL.createObjectURL(file) } };
+    });
+  };
+  const removePostVideo = activityId => updatePostDraft(activityId, current => {
+    if (current.video?.preview) URL.revokeObjectURL(current.video.preview);
+    return { ...current, video: null };
+  });
   const submitPost = async activity => {
     const draft = postDrafts[activity.id] || emptyPostDraft();
     const content = draft.content.trim();
-    if (!content && !draft.files.length) { notify('请填写回忆内容或至少选择一张图片', 'error'); return; }
+    const video = draft.video;
+    if (!content && !draft.files.length && !video) { notify('请填写回忆内容或至少选择图片、视频', 'error'); return; }
     if (postBusy) return;
     setPostBusy(activity.id);
     try {
       const body = new FormData();
       body.append('content', content);
       draft.files.forEach(item => body.append('images', item.file, item.file.name || 'activity-photo.jpg'));
+      if (video) body.append('videos', video.file, video.file.name || 'activity-video.mp4');
       await api(`/api/activities/${activity.id}/posts`, { method: 'POST', body });
       draft.files.forEach(item => URL.revokeObjectURL(item.preview));
+      if (video?.preview) URL.revokeObjectURL(video.preview);
       setPostDrafts(current => ({ ...current, [activity.id]: emptyPostDraft() }));
       notify('回忆记录已补充');
       await load(true);
@@ -333,7 +376,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
 
       {canViewMemories && <section className="activity-moments">
         <div className="activity-section-head">
-          <div><h3>回忆</h3><p>写下这一刻，留下文字和照片</p></div>
+          <div><h3>回忆</h3><p>写下这一刻，留下文字、照片或视频</p></div>
           <Badge tone="soft">{activity.posts.length} 条记录</Badge>
         </div>
         <div className="activity-composer">
@@ -344,17 +387,28 @@ export default function ActivitiesPage({ bootstrap, notify }) {
               <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
             </div>)}
           </div>}
+          {draft.video && <div className="activity-draft-video">
+            <video src={draft.video.preview} controls playsInline preload="metadata" />
+            <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
+          </div>}
           <div className="activity-composer-foot">
-            <label className="activity-file-button">
-              <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { selectPostFiles(activity.id, event.target.files); event.target.value = ''; }} />
-              <ImagePlus size={15} /><span>添加图片（{draft.files.length}/9）</span>
-            </label>
+            <div className="activity-composer-tools">
+              <label className="activity-file-button">
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { selectPostFiles(activity.id, event.target.files); event.target.value = ''; }} />
+                <ImagePlus size={15} /><span>添加图片（{draft.files.length}/9）</span>
+              </label>
+              <label className="activity-file-button">
+                <input type="file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v" onChange={event => { selectPostVideo(activity.id, event.target.files?.[0] || null); event.target.value = ''; }} />
+                <Video size={15} /><span>{draft.video ? '更换视频' : '添加视频（≤50MB）'}</span>
+              </label>
+            </div>
             <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>补充记录</Button>
           </div>
         </div>
         {activity.posts.length > 0 ? <div className="activity-moment-list">
           {activity.posts.map(post => {
             const postImages = post.images.map((image, index) => ({ url: image.url, alt: `${post.user?.displayName || '同窗'} 补充的活动图片 ${index + 1}` }));
+            const postVideos = post.videos || [];
             return <div className="activity-moment" key={post.id}>
               <Avatar user={post.user} size="md" />
               <div className="activity-moment-body">
@@ -368,6 +422,9 @@ export default function ActivitiesPage({ bootstrap, notify }) {
                     <AuthImage url={image.url} alt={image.alt} />
                   </button>)}
                 </div>}
+                {postVideos.length > 0 && <div className="activity-moment-videos">
+                  {postVideos.map(video => <AuthVideo key={video.url} url={video.url} />)}
+                </div>}
               </div>
             </div>;
           })}
@@ -380,7 +437,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     <div className="page-title-row">
       <div>
         <h1>活动</h1>
-        <p>{me.role === 'ADMIN' ? '发布线下活动，收集大家的文字和照片回忆，把共同的经历好好留存。' : '一起走过的路、看过的风景，都在这里慢慢攒成我们的回忆。'}</p>
+        <p>{me.role === 'ADMIN' ? '发布线下活动，收集大家的文字、照片和视频回忆，把共同的经历好好留存。' : '一起走过的路、看过的风景，都在这里慢慢攒成我们的回忆。'}</p>
       </div>
       {me.role === 'ADMIN' && <Button icon={Plus} onClick={openCreate}>发布活动</Button>}
     </div>
@@ -399,7 +456,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         </>}
         {weekList.length === 0 && <EmptyState icon={CalendarHeart} title="本周还没有活动安排" description={me.role === 'ADMIN' ? '点击右上角「发布活动」，把下一次相聚写进大家的期待里。' : '等管理员发布活动后，这里会出现本周的相聚安排；往期回忆也可以先翻一翻。'} action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
       </>}
-      {tab === 'past' && (pastList.length > 0 ? pastList.map(renderActivity) : <EmptyState icon={Camera} title="还没有往期回忆" description="每一次活动结束后，文字和照片都会慢慢攒成我们的回忆册。" />)}
+      {tab === 'past' && (pastList.length > 0 ? pastList.map(renderActivity) : <EmptyState icon={Camera} title="还没有往期回忆" description="每一次活动结束后，文字、照片和视频都会慢慢攒成我们的回忆册。" />)}
     </div>}
 
     {editor && <Modal

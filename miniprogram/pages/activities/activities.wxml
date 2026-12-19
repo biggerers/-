@@ -20,12 +20,12 @@
   <block wx:else>
     <block wx:if="{{tab === 'week'}}">
       <block wx:for="{{thisWeek}}" wx:key="id">
-        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postBusyId: postBusyId}}" />
+        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId}}" />
       </block>
       <block wx:if="{{upcoming.length}}">
         <view class="act-subhead"><text class="strong">即将开始</text><text class="small muted">提前留出时间，一起出发</text></view>
         <block wx:for="{{upcoming}}" wx:key="id">
-          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postBusyId: postBusyId}}" />
+          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId}}" />
         </block>
       </block>
       <view wx:if="{{!thisWeek.length && !upcoming.length}}" class="card empty act-empty-card">
@@ -36,12 +36,12 @@
     </block>
     <block wx:else>
       <block wx:for="{{past}}" wx:key="id">
-        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postBusyId: postBusyId}}" />
+        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId}}" />
       </block>
       <view wx:if="{{!past.length}}" class="card empty act-empty-card">
         <view class="empty-icon"><ui-icon name="calendar" tone="gray" size="64" /></view>
         <view class="empty-title">还没有往期回忆</view>
-        <view class="small muted">每一次活动结束后，文字和照片都会慢慢攒成我们的回忆册。</view>
+        <view class="small muted">每一次活动结束后，文字、照片和视频都会慢慢攒成我们的回忆册。</view>
       </view>
     </block>
   </block>
@@ -88,7 +88,7 @@
       <view class="between act-section-head">
         <view class="flex-1">
           <view class="h3">回忆</view>
-          <view class="small muted act-section-sub">写下这一刻，留下文字和照片</view>
+          <view class="small muted act-section-sub">写下这一刻，留下文字、照片或视频</view>
         </view>
         <view class="badge badge-soft">{{item.posts.length}} 条记录</view>
       </view>
@@ -100,10 +100,21 @@
             <view class="act-remove-btn" data-id="{{item.id}}" data-index="{{index}}" catchtap="removePostPhoto">×</view>
           </view>
         </view>
+        <view wx:if="{{postVideos[item.id]}}" class="act-draft-video">
+          <image wx:if="{{postVideoThumbs[item.id]}}" src="{{postVideoThumbs[item.id]}}" mode="aspectFill" class="act-fill" />
+          <view wx:else class="act-fill act-draft-video-empty">已选视频</view>
+          <view class="act-draft-video-tag">▶ 视频</view>
+          <view class="act-remove-btn" data-id="{{item.id}}" catchtap="removePostVideo">×</view>
+        </view>
         <view class="between act-composer-foot">
-          <button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="choosePostPhotos">
-            <ui-icon name="plus" tone="teal" size="24" /><text>添加图片（{{postPreviews[item.id] ? postPreviews[item.id].length : 0}}/9）</text>
-          </button>
+          <view class="act-composer-tools">
+            <button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="choosePostPhotos">
+              <ui-icon name="plus" tone="teal" size="24" /><text>添加图片（{{postPreviews[item.id] ? postPreviews[item.id].length : 0}}/9）</text>
+            </button>
+            <button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="choosePostVideo">
+              <ui-icon name="plus" tone="teal" size="24" /><text>{{postVideos[item.id] ? '更换视频' : '添加视频（≤50MB）'}}</text>
+            </button>
+          </view>
           <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">补充记录</button>
         </view>
       </view>
@@ -125,6 +136,15 @@
                 <image wx:if="{{image.src}}" src="{{image.src}}" mode="aspectFill" class="act-fill" />
                 <view wx:else class="act-fill act-img-placeholder"><ui-icon name="calendar" tone="gray" size="36" /></view>
               </view>
+            </view>
+            <view wx:if="{{post.videos.length}}" class="act-moment-videos">
+              <block wx:for="{{post.videos}}" wx:for-item="video" wx:for-index="videoIndex" wx:key="key">
+                <video wx:if="{{postVideoMap[video.key]}}" src="{{postVideoMap[video.key]}}" class="act-moment-video" controls autoplay object-fit="contain" />
+                <view wx:else class="act-video-trigger" data-activity-id="{{item.id}}" data-post-id="{{post.id}}" data-index="{{videoIndex}}" bindtap="playPostVideo">
+                  <view class="act-video-play">▶</view>
+                  <text>{{postVideoBusy === video.key ? '视频加载中…' : '点击播放视频'}}</text>
+                </view>
+              </block>
             </view>
           </view>
         </view>

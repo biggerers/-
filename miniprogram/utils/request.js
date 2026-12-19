@@ -83,7 +83,7 @@ function uploadFile(path, options = {}) {
       name: options.name || 'file',
       formData: options.formData || {},
       header,
-      timeout: 60000,
+      timeout: options.timeout || 60000,
       success(res) {
         let payload = {};
         try { payload = typeof res.data === 'string' ? JSON.parse(res.data) : (res.data || {}); } catch (error) { payload = {}; }
@@ -107,14 +107,14 @@ function absoluteUrl(url) {
   return config.baseUrl + url;
 }
 
-function downloadFile(path) {
+function downloadFile(path, timeout = 30000) {
   if (downloadCache.has(path)) return Promise.resolve(downloadCache.get(path));
   const token = getToken();
   return new Promise((resolve, reject) => {
     wx.downloadFile({
       url: (path.indexOf('http://') === 0 || path.indexOf('https://') === 0) ? path : config.baseUrl + path,
       header: token ? { Authorization: `Bearer ${token}` } : {},
-      timeout: 30000,
+      timeout,
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
           downloadCache.set(path, res.tempFilePath);

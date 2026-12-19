@@ -1,8 +1,9 @@
-const { request, uploadFile, downloadFiles, getToken } = require('../../utils/request.js');
+const { request, uploadFile, downloadFile, downloadFiles, getToken } = require('../../utils/request.js');
 const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 const MAX_POST_PHOTOS = 9;
+const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
 
 const decorateActivity = (activity, bucketLabel, bucketTone, imageMap) => {
   const version = encodeURIComponent(activity.updatedAt || activity.createdAt || '');
@@ -15,7 +16,8 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap) => {
   const posts = canViewMemories ? (activity.posts || []).map(post => ({
     ...post,
     dateText: fmt.date(post.createdAt, true),
-    images: (post.images || []).map(image => ({ ...image, src: imageMap[image.url] || '' }))
+    images: (post.images || []).map(image => ({ ...image, src: imageMap[image.url] || '' })),
+    videos: (post.videos || []).map((video, index) => ({ ...video, key: `${post.id}_${index}` }))
   })) : [];
   return {
     ...activity,
@@ -61,6 +63,10 @@ Page({
     postContents: {},
     postFiles: {},
     postPreviews: {},
+    postVideos: {},
+    postVideoThumbs: {},
+    postVideoMap: {},
+    postVideoBusy: '',
     postBusyId: ''
   },
   onShow() {
@@ -209,33 +215,93 @@ Page({
       postPreviews: { ...this.data.postPreviews, [id]: previews }
     });
   },
+  choosePostVideo(event) {
+    const id = event.currentTarget.dataset.id;
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['video'],
+      sourceType: ['album', 'camera'],
+      maxDuration: 60,
+      sizeType: ['compressed'],
+      success: res => {
+        const file = (res.tempFiles || [])[0];
+        if (!file || !file.tempFilePath) return;
+        if (file.size && file.size > MAX_POST_VIDEO_BYTES) { toast('单个视频不能超过 50 MB'); return; }
+        this.setData({
+          postVideos: { ...this.data.postVideos, [id]: file.tempFilePath },
+          postVideoThumbs: { ...this.data.postVideoThumbs, [id]: file.thumbTempFilePath || '' }
+        });
+      }
+    });
+  },
+  removePostVideo(event) {
+    const id = event.currentTarget.dataset.id;
+    const postVideos = { ...this.data.postVideos };
+    const postVideoThumbs = { ...this.data.postVideoThumbs };
+    delete postVideos[id];
+    delete postVideoThumbs[id];
+    this.setData({ postVideos, postVideoThumbs });
+  },
+  async playPostVideo(event) {
+    const { activityId, postId, index } = event.currentTarget.dataset;
+    const activity = this.findActivity(activityId);
+    const post = activity && activity.posts.find(item => item.id === postId);
+    const video = post && (post.videos || [])[Number(index)];
+    if (!video) return;
+    const key = `${post.id}_${Number(index)}`;
+    if (this.data.postVideoBusy === key) return;
+    this.setData({ postVideoBusy: key });
+    try {
+      const localPath = await downloadFile(video.url, 180000);
+      this.setData({ postVideoMap: { ...this.data.postVideoMap, [key]: localPath }, postVideoBusy: '' });
+      haptic();
+    } catch (error) {
+      this.setData({ postVideoBusy: '' });
+      toast('视频加载失败，请稍后重试');
+    }
+  },
   clearPostDraft(id) {
     const postContents = { ...this.data.postContents };
     const postFiles = { ...this.data.postFiles };
     const postPreviews = { ...this.data.postPreviews };
+    const postVideos = { ...this.data.postVideos };
+    const postVideoThumbs = { ...this.data.postVideoThumbs };
     delete postContents[id];
     delete postFiles[id];
     delete postPreviews[id];
-    this.setData({ postContents, postFiles, postPreviews });
+    delete postVideos[id];
+    delete postVideoThumbs[id];
+    this.setData({ postContents, postFiles, postPreviews, postVideos, postVideoThumbs });
   },
   async submitPost(event) {
     const id = event.currentTarget.dataset.id;
     if (this.data.postBusyId) return;
     const files = this.data.postFiles[id] || [];
+    const video = this.data.postVideos[id] || '';
     const content = (this.data.postContents[id] || '').trim();
-    if (!content && !files.length) { toast('请填写回忆内容或至少选择一张图片'); return; }
+    if (!content && !files.length && !video) { toast('请填写回忆内容或至少选择图片或视频'); return; }
     const previousIds = new Set(((this.findActivity(id) || {}).posts || []).map(post => post.id));
     this.setData({ postBusyId: id });
     let createdPostId = '';
     try {
-      if (!files.length) {
+      if (!files.length && !video) {
         await request(`/api/activities/${id}/posts`, { method: 'POST', data: { content } });
       } else {
-        let activity = await uploadFile(`/api/activities/${id}/posts`, {
-          filePath: files[0],
-          name: 'images',
-          formData: { content }
-        });
+        let activity;
+        if (files.length) {
+          activity = await uploadFile(`/api/activities/${id}/posts`, {
+            filePath: files[0],
+            name: 'images',
+            formData: { content }
+          });
+        } else {
+          activity = await uploadFile(`/api/activities/${id}/posts`, {
+            filePath: video,
+            name: 'videos',
+            formData: { content },
+            timeout: 180000
+          });
+        }
         const created = (activity.posts || []).find(post => !previousIds.has(post.id) && post.isMine) || (activity.posts || [])[0];
         createdPostId = created ? created.id : '';
         if (!createdPostId) throw new Error('回忆记录已提交，请刷新查看');
@@ -243,6 +309,13 @@ Page({
           await uploadFile(`/api/activities/${id}/posts/${createdPostId}/images`, {
             filePath: files[index],
             name: 'image'
+          });
+        }
+        if (video && files.length) {
+          await uploadFile(`/api/activities/${id}/posts/${createdPostId}/videos`, {
+            filePath: video,
+            name: 'video',
+            timeout: 180000
           });
         }
       }
@@ -254,7 +327,7 @@ Page({
       if (createdPostId) {
         this.clearPostDraft(id);
         haptic();
-        toast('回忆记录已发布，部分图片未上传成功');
+        toast('回忆记录已发布，部分图片或视频未上传成功');
         await this.load();
       } else {
         toast(error.message);
