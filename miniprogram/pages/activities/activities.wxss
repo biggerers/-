@@ -47,7 +47,10 @@
 .act-like-btn.liked .act-like-heart { animation: act-heart-pop .4s cubic-bezier(.34, 1.56, .64, 1); }
 .act-like-btn-hover .act-like-heart { transform: scale(0.86); transition: transform .16s ease; }
 .act-like-count { min-width: 20rpx; text-align: center; font-variant-numeric: tabular-nums; }
+.act-like-burst-layer { position: absolute; left: 50%; bottom: calc(100% - 2rpx); width: 0; height: 0; pointer-events: none; z-index: 3; }
+.act-like-burst { position: absolute; left: 0; bottom: 0; font-size: 26rpx; font-weight: 800; line-height: 1; color: #e63e69; white-space: nowrap; text-shadow: 0 0 8rpx #fff, 0 2rpx 3rpx rgba(255, 255, 255, 0.95), 0 0 12rpx rgba(230, 62, 105, 0.35); animation: act-like-burst .86s cubic-bezier(.22, .61, .36, 1) forwards; }
 @keyframes act-heart-pop { 0% { transform: scale(0.74) rotate(-8deg); } 55% { transform: scale(1.22) rotate(4deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes act-like-burst { 0% { opacity: 0; transform: translate(-50%, 8rpx) scale(.7); } 20% { opacity: 1; transform: translate(-50%, -8rpx) scale(1.16); } 62% { opacity: 1; transform: translate(-50%, -34rpx) scale(1); } 100% { opacity: 0; transform: translate(-50%, -64rpx) scale(.9); } }
 .act-likers { display: flex; align-items: flex-start; gap: 10rpx; margin-top: 18rpx; padding: 14rpx 18rpx; border: 1rpx solid #f8dbe5; border-radius: 18rpx; background: linear-gradient(135deg, #fff6f9, #ffeef4); }
 .act-likers-heart { flex: none; width: 32rpx; height: 32rpx; margin-top: 2rpx; filter: drop-shadow(0 2rpx 2rpx rgba(216, 66, 109, 0.18)); }
 .act-likers-list { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6rpx 14rpx; }

@@ -123,11 +123,16 @@ Page({
     postResume: {},
     postUploadProgress: {},
     postVideoBusy: '',
-    postBusyId: ''
+    postBusyId: '',
+    likeBursts: {}
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
     this.load();
+  },
+  onUnload() {
+    Object.values(this._likeBurstTimers || {}).forEach(timer => clearTimeout(timer));
+    this._likeBurstTimers = {};
   },
   async onPullDownRefresh() {
     await this.load();
@@ -257,6 +262,25 @@ Page({
       .map(liker => liker.id === userId ? { ...liker, count: Math.max(0, Number(liker.count || 0) + delta) } : liker)
       .filter(liker => Number(liker.count || 0) > 0);
   },
+  spawnLikeBurst(id) {
+    const seq = (this._likeBurstSeq || 0) + 1;
+    this._likeBurstSeq = seq;
+    const offset = ((seq * 17) % 17) - 8;
+    const bursts = this.data.likeBursts || {};
+    const current = bursts[id] || [];
+    this.setData({ likeBursts: { ...bursts, [id]: [...current.slice(-6), { id: seq, offset }] } });
+    if (!this._likeBurstTimers) this._likeBurstTimers = {};
+    const key = `${id}:${seq}`;
+    this._likeBurstTimers[key] = setTimeout(() => {
+      if (this._likeBurstTimers) delete this._likeBurstTimers[key];
+      const latest = this.data.likeBursts || {};
+      const remaining = (latest[id] || []).filter(item => item.id !== seq);
+      const next = { ...latest };
+      if (remaining.length) next[id] = remaining;
+      else delete next[id];
+      this.setData({ likeBursts: next });
+    }, 900);
+  },
   async likeActivity(event) {
     const id = event.currentTarget.dataset.id;
     if (!id) return;
@@ -266,6 +290,7 @@ Page({
     const wasLiked = Boolean(target.likedByMe);
     const previousCount = Number(target.likeCount || 0);
     haptic();
+    this.spawnLikeBurst(id);
     this.patchActivityLike(id, {
       likedByMe: true,
       likeCount: previousCount + 1,
@@ -285,7 +310,6 @@ Page({
       } else {
         this.patchActivityLike(id, { likedByMe: true });
       }
-      toast('已点赞');
     } catch (error) {
       const current = this.findActivity(id) || {};
       const nextCount = Math.max(0, Number(current.likeCount || 0) - 1);

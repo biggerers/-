@@ -125,9 +125,24 @@ const adjustActivityLikers = (likers, userId, delta, displayName) => {
     .filter(liker => Number(liker.count || 0) > 0);
 };
 const ActivityLikeButton = ({ activity, onLike }) => {
-  const [burst, setBurst] = useState(0);
+  const [pulse, setPulse] = useState(0);
+  const [bursts, setBursts] = useState([]);
+  const burstSeq = useRef(0);
+  const burstTimers = useRef(new Set());
+  useEffect(() => () => {
+    burstTimers.current.forEach(clearTimeout);
+    burstTimers.current.clear();
+  }, []);
   const handleClick = () => {
-    setBurst(value => value + 1);
+    setPulse(value => value + 1);
+    const id = (burstSeq.current += 1);
+    const offset = ((id * 37) % 17) - 8;
+    setBursts(list => [...list.slice(-6), { id, offset }]);
+    const timer = setTimeout(() => {
+      burstTimers.current.delete(timer);
+      setBursts(list => list.filter(item => item.id !== id));
+    }, 880);
+    burstTimers.current.add(timer);
     onLike(activity);
   };
   return <button
@@ -137,11 +152,11 @@ const ActivityLikeButton = ({ activity, onLike }) => {
     aria-label={`为活动「${activity.title}」点赞`}
     title="点赞，可连续点击累加"
   >
-    <span key={burst} className={cn('activity-like-icon', burst > 0 && 'is-popping')}>
+    <span key={pulse} className={cn('activity-like-icon', pulse > 0 && 'is-popping')}>
       <Heart3D filled={Boolean(activity.likedByMe)} />
     </span>
     <span className="activity-like-count">{activity.likeCount || 0}</span>
-    {burst > 0 && <span key={`burst-${burst}`} className="activity-like-burst" aria-hidden="true">+1</span>}
+    {bursts.map(item => <span key={item.id} className="activity-like-burst" style={{ marginLeft: `${item.offset}px` }} aria-hidden="true">+1</span>)}
   </button>;
 };
 
@@ -793,7 +808,6 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           likers: Array.isArray(result.likers) ? result.likers : item.likers
         };
       });
-      notify(`已为活动「${activity.title}」点赞`);
     } catch (err) {
       patchActivityLike(activity.id, item => {
         const nextCount = Math.max(0, Number(item.likeCount || 0) - 1);
