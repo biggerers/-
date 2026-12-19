@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowLeft, Award, CalendarDays, ChevronDown, ChevronRight, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, Trophy, Users } from 'lucide-react';
+import { Activity, ArrowLeft, Award, CalendarDays, ChevronDown, ChevronRight, FolderPlus, Info, Medal, Pencil, Plus, RefreshCw, Save, Target, Trash2, Trophy, Users } from 'lucide-react';
 import { api } from '../api.js';
 import { cn, date, formatSportValue, isTimeUnit, parseSportValue } from '../utils.js';
 import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Field, IconButton, Modal, PageLoading, SectionHeader } from '../components/UI.jsx';
@@ -194,11 +194,15 @@ export function SportsPage({ bootstrap, notify }) {
   const recordProject = (data?.projects || []).find(item => item.id === recordForm.projectId) || project;
 
   return <div className="page-enter sports-page student-sports">
-    <section className="card sport-hero">
-      <div><span className="eyebrow">SPORT GROWTH</span><h1>体育成长</h1><p>把每一次突破变成看得见的进步，也看见伙伴的追赶。</p></div>
-    </section>
+    <div className="page-title-row with-title-icons">
+      <div><h1>体育成长</h1><p>把每一次突破变成看得见的进步，也看见伙伴的追赶。</p></div>
+      <div className="title-icon-actions">
+        {!!data?.projects?.length && <IconButton className="title-icon-button" icon={Plus} label="添加成绩" onClick={openRecord} />}
+        <IconButton className="title-icon-button" icon={FolderPlus} label="个人项目" onClick={() => setShowProject(true)} />
+      </div>
+    </div>
 
-    {!data?.projects?.length ? <div className="card"><EmptyState icon={Trophy} title="还没有体育项目" description="可以创建自己的项目，或等待管理员发布公共项目。" action={<Button icon={Plus} onClick={() => setShowProject(true)}>创建个人项目</Button>} /></div> : <>
+    {!data?.projects?.length ? <div className="card"><EmptyState icon={Trophy} title="还没有体育项目" description="点击右上角图标创建个人项目，或等待管理员发布公共项目。" /></div> : <>
       <SectionHeader title="分析总览" description="用排名、奖牌和刷新次数看清你与伙伴的竞争位置。" />
       <div className="sport-analysis-grid">
         <article className="card sport-focus-card sport-focus-lead">
@@ -229,7 +233,7 @@ export function SportsPage({ bootstrap, notify }) {
         </article>
 
         <article className="card sport-refresh-card">
-          <div className="card-topline"><div><span className="eyebrow">MONTHLY BEST</span><h3>{monthly.month ? `${Number(monthly.month.slice(5))}月` : '本月'}刷新纪录</h3></div><Button size="sm" icon={Plus} onClick={openRecord}>添加新记录</Button></div>
+          <div className="card-topline"><div><span className="eyebrow">MONTHLY BEST</span><h3>{monthly.month ? `${Number(monthly.month.slice(5))}月` : '本月'}刷新纪录</h3></div></div>
           <div className="sport-refresh-summary">
             <strong>{monthly.mine?.refreshCount || 0}</strong>
             <div><span>次刷新个人最好成绩</span><small>{myMonthlyRank ? `伙伴榜第 ${myMonthlyRank} 名` : '暂未上榜'}</small></div>
@@ -294,7 +298,7 @@ export function SportsPage({ bootstrap, notify }) {
             </tr>)}</tbody>
           </table></div>
           {history.length > 3 && <div className="sport-history-more"><Button variant="ghost" size="sm" icon={showAllRecords ? ChevronDown : ChevronRight} onClick={() => setShowAllRecords(current => !current)}>{showAllRecords ? '收起' : `查看全部 ${history.length} 条`}</Button></div>}
-        </> : <EmptyState icon={Target} title="还没有成绩记录" description="点击“添加新记录”写下第一条体育成绩。" />}
+        </> : <EmptyState icon={Target} title="还没有成绩记录" description="点击右上角“+”写下第一条体育成绩。" />}
       </section>
     </>}
 

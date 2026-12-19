@@ -157,7 +157,7 @@ export function ReadingPage({ bootstrap, notify }) {
   const sectionDescription = { mine: '你记录过的每一本书都在这里，可随时编辑或删除。', partners: '伙伴读后记录的真实推荐。', admin: '由管理员置顶的阅读建议。', students: '同学们读完后的真实推荐。' }[tab];
 
   return <div className="page-enter reading-page">
-    <div className="page-title-row"><div><h1>阅读</h1><p>{me.role === 'ADMIN' ? '发布推荐新书，也看看同学们读完后的真实反馈。' : '先管理自己的记录，也去支持伙伴的书单。'}</p></div><Button icon={Plus} onClick={openCreate}>{me.role === 'ADMIN' ? '发布推荐' : '我要记录'}</Button></div>
+    <div className="page-title-row with-title-icons"><div><h1>阅读</h1><p>{me.role === 'ADMIN' ? '发布推荐新书，也看看同学们读完后的真实反馈。' : '先管理自己的记录，也去支持伙伴的书单。'}</p></div><div className="title-icon-actions"><IconButton className="title-icon-button" icon={Plus} label={me.role === 'ADMIN' ? '发布推荐' : '我要记录'} onClick={openCreate} /></div></div>
     <div className="reading-toolbar card">
       <div className="segmented">{tabs.map(item => <button key={item.key} className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)}>{item.label} <b>{item.count}</b></button>)}</div>
       <Button variant="ghost" size="sm" icon={RefreshCw} onClick={load} loading={loading}>刷新书单</Button>

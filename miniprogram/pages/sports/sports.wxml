@@ -1,14 +1,16 @@
 <view class="page">
   <network-banner />
-  <view class="sport-hero">
-    <view class="between">
-      <view class="h1">体育成长</view>
-      <view class="hero-emoji"><ui-icon name="medal" tone="white" size="46" /></view>
+  <view class="page-head">
+    <view class="h1">体育成长</view>
+    <view class="icon-actions">
+      <view class="icon-btn teal" bindtap="openRecord" aria-label="添加成绩"><ui-icon name="plus" tone="teal" size="34" /></view>
+      <view class="icon-btn teal" bindtap="openProject" aria-label="个人项目"><ui-icon name="folder" tone="teal" size="34" /></view>
+      <view class="icon-btn" bindtap="refresh" aria-label="刷新"><ui-icon name="refresh" tone="gray" size="34" /></view>
     </view>
-    <view class="hero-stats mt">
-      <view class="hero-stat"><text class="hero-stat-num">{{projects.length}}</text><text class="hero-stat-lbl">项目</text></view>
-      <view class="hero-stat"><text class="hero-stat-num">{{historyCount}}</text><text class="hero-stat-lbl">成绩记录</text></view>
-    </view>
+  </view>
+  <view class="row gap-sm wrap mb">
+    <view class="badge badge-soft">项目 {{projects.length}}</view>
+    <view class="badge badge-soft">成绩记录 {{historyCount}}</view>
   </view>
 
   <skeleton wx:if="{{loading && !data}}" rows="{{3}}" />
@@ -18,12 +20,6 @@
     <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
   </view>
   <block wx:elif="{{data}}">
-    <view class="row gap action-row">
-      <button class="btn flex-1" bindtap="openRecord">＋ 添加成绩</button>
-      <button class="btn btn-secondary" bindtap="openProject">＋ 个人项目</button>
-      <view class="icon-btn" bindtap="refresh" aria-label="刷新"><ui-icon name="refresh" tone="gray" size="34" /></view>
-    </view>
-
     <view wx:if="{{!projects.length}}" class="card empty">
       <view class="empty-title">还没有体育项目</view>
     </view>

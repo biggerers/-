@@ -24,6 +24,9 @@
   <network-banner />
   <view class="page-head">
     <view class="h1">任务</view>
+    <view class="icon-actions">
+      <view wx:if="{{!showForm}}" class="icon-btn teal" bindtap="openForm" aria-label="发布个人任务"><ui-icon name="plus" tone="teal" size="34" /></view>
+    </view>
   </view>
   <view class="row gap-sm wrap">
     <view class="badge badge-soft">进行中 {{activeCount}}</view>
@@ -81,10 +84,7 @@
     <button class="btn btn-secondary btn-sm mt" bindtap="retryLoad">重新加载</button>
   </view>
   <block wx:else>
-  <view class="between mt">
-    <view class="h2">本周任务</view>
-    <button wx:if="{{!showForm}}" class="btn btn-soft btn-sm" bindtap="openForm"><ui-icon name="plus" tone="teal" size="26" /><text>发布个人任务</text></button>
-  </view>
+  <view class="h2 mt">本周任务</view>
   <view class="card mt-sm">
     <view class="week-label"><text class="strong">进行中（{{activeCount}}）</text></view>
     <view wx:if="{{!activeCount}}" class="empty"><view class="empty-title">暂无进行中任务</view></view>

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowUpRight, BookMarked, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Clock3, Download, FileCheck2, FileText, Filter, Flag, Flower2, FolderUp, GripVertical, Heart, History, ImagePlus, Info, Lightbulb, ListChecks, LockKeyhole, Mic, MoreHorizontal, Paperclip, Pencil, Plus, RefreshCw, RotateCcw, Save, Send, ShieldCheck, Sparkles, Target, ThumbsDown, Trash2, TrendingDown, TrendingUp, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, downloadFile, getToken } from '../api.js';
 import { cn, compressImage, date, difficultyName, endOfDayIso, percent, score, sourceName, statusName, today } from '../utils.js';
-import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Field, InlineLink, MetricCard, Modal, PageLoading, PlanImage, ProgressBar, SectionHeader, StatusBadge, SubjectIcon } from '../components/UI.jsx';
+import { Avatar, Badge, Button, Drawer, EmptyState, ErrorState, Field, IconButton, InlineLink, MetricCard, Modal, PageLoading, PlanImage, ProgressBar, SectionHeader, StatusBadge, SubjectIcon } from '../components/UI.jsx';
 import GapTrendCard from '../components/GapTrendCard.jsx';
 import ScoreLineCard from '../components/ScoreLineCard.jsx';
 
@@ -700,7 +700,7 @@ export function TaskPage({ bootstrap, notify }) {
     })}</tbody>
   </table></div>;
   return <div className="page-enter">
-    <div className="page-title-row"><div><h1>任务 · 公共与个人</h1><p>本周与未来的任务按伙伴分组；过往过期任务按周收起，点任务可看详情并更新进度。</p></div><Badge tone="soft"><ListChecks size={14} />本周进行中 {activeTasks.length} · 过往过期 {expiredTasks.length}</Badge></div>
+    <div className="page-title-row with-title-icons"><div><h1>任务 · 公共与个人</h1><p>本周与未来的任务按伙伴分组；过往过期任务按周收起，点任务可看详情并更新进度。</p><div className="title-meta"><Badge tone="soft"><ListChecks size={14} />本周进行中 {activeTasks.length} · 过往过期 {expiredTasks.length}</Badge></div></div><div className="title-icon-actions"><IconButton className="title-icon-button" icon={Plus} label="发布个人任务" onClick={() => setShowForm(true)} /></div></div>
     {tasks === null ? <PageLoading /> : <>
       {showForm && <section className="card">
         <SectionHeader title="发布个人任务" description="给自己定一个小目标；可选科目与截止日期（默认最近的一个周六），可附图片，发布后同伴可以看到。" action={<ListChecks size={21} className="accent-icon" />} />
@@ -716,7 +716,7 @@ export function TaskPage({ bootstrap, notify }) {
         </form>
       </section>}
       <section className="card">
-        <SectionHeader title="任务列表" description="公共任务与个人任务统一列表；点「查看」更新完成比例，同伴进度实时可见。" action={<Button size="sm" variant="secondary" icon={Plus} onClick={() => setShowForm(true)}>发布个人任务</Button>} />
+        <SectionHeader title="任务列表" description="公共任务与个人任务统一列表；点「查看」更新完成比例，同伴进度实时可见。" />
         <div className="week-group-label"><b>本周 · 进行中（{activeTasks.length}）</b><i /></div>
         {activeTasks.length ? activeGroups.map(group => <div className="task-peer-group" key={group.key}>
           <div className="task-peer-group-head">{group.owner ? <Avatar user={group.owner} size="sm" /> : <ListChecks size={16} className="accent-icon" />}<b>{group.title}</b><Badge tone="muted">{group.tasks.length} 项</Badge></div>

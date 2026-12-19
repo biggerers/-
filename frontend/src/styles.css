@@ -233,11 +233,6 @@
 @media(max-width:680px){.sport-metrics{grid-template-columns:1fr}.sport-result-grid{grid-template-columns:1fr}.sport-best-summary{grid-template-columns:1fr}}
 /* 学生体育成长：分析总览与本月活跃 */
 .student-sports{gap:16px}
-.sport-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;background:linear-gradient(120deg,#173f5f 0%,#0b8f87 100%);color:#fff;border:none;overflow:hidden;position:relative}
-.sport-hero:after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;right:-60px;top:-110px;background:rgba(255,255,255,.08)}
-.sport-hero .eyebrow{color:rgba(255,255,255,.72)}
-.sport-hero h1{margin:6px 0 4px;color:#fff;font-size:26px}
-.sport-hero p{margin:0;color:rgba(255,255,255,.82);font-size:12px}
 .sport-analysis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .sport-focus-card{padding:16px 18px;position:relative;overflow:hidden;min-height:180px}
 .sport-focus-card:after{content:"";position:absolute;width:130px;height:130px;border-radius:50%;right:-48px;bottom:-68px;background:rgba(11,143,135,.08)}
@@ -337,7 +332,7 @@
 .sport-refresh-detail-grid dd{margin:0;font-size:12px;color:#173f5f;line-height:1.5;overflow-wrap:anywhere}
 .sport-refresh-detail-note{grid-column:1 / -1}
 @media(max-width:1100px){.sport-trend-panel{grid-template-columns:1fr}}
-@media(max-width:680px){.sport-hero{align-items:flex-start;flex-direction:column}.sport-medal-grid{gap:6px}.sport-activity-record{grid-template-columns:1fr auto;gap:4px 8px}.sport-activity-record time{grid-column:1}.sport-activity-record b{grid-column:1}.sport-activity-record strong{grid-column:2;grid-row:1}.sport-activity-record .badge{grid-column:2;grid-row:2;justify-self:end}.sport-refresh-detail-grid{grid-template-columns:1fr}}
+@media(max-width:680px){.sport-medal-grid{gap:6px}.sport-activity-record{grid-template-columns:1fr auto;gap:4px 8px}.sport-activity-record time{grid-column:1}.sport-activity-record b{grid-column:1}.sport-activity-record strong{grid-column:2;grid-row:1}.sport-activity-record .badge{grid-column:2;grid-row:2;justify-self:end}.sport-refresh-detail-grid{grid-template-columns:1fr}}
 /* 总览首屏：本周排行榜、个人分析与期末倒计时 */
 .weekly-overview-grid{display:grid;grid-template-columns:minmax(360px,1.15fr) minmax(320px,.85fr);gap:16px;margin-bottom:18px}
 .weekly-leaderboard-card,.weekly-analysis-card{padding:16px}
@@ -789,4 +784,15 @@ a.activity-location:hover{color:#0a7d75}
   .activity-moment-photos.count-1,.activity-moment-photos.count-2,.activity-moment-photos.count-4{max-width:100%}
   .activity-moment-videos{max-width:100%}
   .activity-moment-video{max-height:60vh}
+}
+
+.title-icon-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.title-icon-button{width:38px;height:38px;border-radius:11px;background:#e9f7f4;border:1px solid #cfeae6;color:#0b8f87;box-shadow:0 3px 10px rgba(24,49,75,.04)}
+.title-icon-button:hover{background:#d8f0eb;border-color:#a9dcd5;color:#08766f}
+.title-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+.page-title-row.with-title-icons{align-items:flex-start}
+@media(max-width:520px){
+  .page-title-row.with-title-icons{flex-direction:row;gap:12px}
+  .page-title-row.with-title-icons>div:first-child{flex:1;min-width:0}
+  .page-title-row.with-title-icons>.title-icon-actions{width:auto;flex-shrink:0}
 }

@@ -2,7 +2,9 @@
   <network-banner />
   <view class="page-head">
     <view class="h1">阅读</view>
-    <button class="btn btn-sm" bindtap="openCreate"><ui-icon name="plus" tone="white" size="26" /><text>记录</text></button>
+    <view class="icon-actions">
+      <view class="icon-btn teal" bindtap="openCreate" aria-label="我要记录"><ui-icon name="plus" tone="teal" size="34" /></view>
+    </view>
   </view>
 
   <view class="tabs">
