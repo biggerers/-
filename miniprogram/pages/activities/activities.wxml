@@ -29,7 +29,7 @@
         </block>
       </block>
       <view wx:if="{{!thisWeek.length && !upcoming.length}}" class="card empty act-empty-card">
-        <view class="empty-icon"><ui-icon name="calendar" tone="gray" size="64" /></view>
+        <view class="empty-icon"><ui-icon name="friends" tone="gray" size="64" /></view>
         <view class="empty-title">本周还没有活动安排</view>
         <view class="small muted">等管理员发布活动后，这里会出现本周的相聚安排；往期回忆也可以先翻一翻。</view>
       </view>
@@ -39,7 +39,7 @@
         <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId}}" />
       </block>
       <view wx:if="{{!past.length}}" class="card empty act-empty-card">
-        <view class="empty-icon"><ui-icon name="calendar" tone="gray" size="64" /></view>
+        <view class="empty-icon"><ui-icon name="friends" tone="gray" size="64" /></view>
         <view class="empty-title">还没有往期回忆</view>
         <view class="small muted">每一次活动结束后，文字、照片和视频都会慢慢攒成我们的回忆册。</view>
       </view>

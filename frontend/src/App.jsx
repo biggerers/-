@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Atom, Bell, BookMarked, BookOpen, CalendarDays, CalendarHeart, ChevronDown, ClipboardCheck, FileCheck2, GitCommitVertical, History, Layers, LayoutDashboard, LibraryBig, ListChecks, LockKeyhole, LogOut, Menu, Settings, Shapes, ShieldCheck, Target, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
+import { Atom, Bell, BookMarked, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, FileCheck2, GitCommitVertical, History, Layers, LayoutDashboard, LibraryBig, ListChecks, LockKeyhole, LogOut, Menu, Settings, Shapes, ShieldCheck, Target, Trophy, UploadCloud, UserRound, Users, WandSparkles, X } from 'lucide-react';
 import { api, getToken, setToken } from './api.js';
 import { cn, date } from './utils.js';
-import { Avatar, Badge, BrandMark, Button, IconButton, Modal, PageLoading, Toast } from './components/UI.jsx';
+import { Avatar, Badge, BrandMark, Button, FriendsIcon, IconButton, Modal, PageLoading, Toast } from './components/UI.jsx';
 import Login from './Login.jsx';
 import { DashboardPage, GrowthPage, PracticePage, ScoreRequestModal, ScoresPage, SettingsPage, TaskPage, UploadPage } from './pages/StudentPages.jsx';
 import TopicsPage from './pages/TopicsPage.jsx';
@@ -28,7 +28,7 @@ const studentNav = [
   // { id: 'upload', label: '试卷上传', icon: UploadCloud },
   // { id: 'growth', label: '错题与互助', icon: BookMarked, badge: 'P1' },
   { id: 'task', label: '任务', icon: ListChecks },
-  { id: 'activities', label: '活动', icon: CalendarHeart },
+  { id: 'activities', label: '活动', icon: FriendsIcon },
   { id: 'sports', label: '体育', icon: Trophy },
   { id: 'reading', label: '阅读', icon: BookOpen },
   { id: 'projects', label: '项目', icon: CalendarDays },
@@ -44,7 +44,7 @@ const adminNav = [
   { id: 'tasks', label: '任务发布', icon: ListChecks },
   { id: 'adminSports', label: '体育管理', icon: Trophy },
   { id: 'adminReading', label: '阅读板块', icon: BookOpen },
-  { id: 'activities', label: '活动', icon: CalendarHeart },
+  { id: 'activities', label: '活动', icon: FriendsIcon },
   { id: 'topics', label: '专题管理', icon: Layers },
   { id: 'audit', label: '审计日志', icon: History },
   { id: 'changelog', label: '更新日志', icon: GitCommitVertical, mobileHidden: true }

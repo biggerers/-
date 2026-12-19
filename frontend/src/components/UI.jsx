@@ -91,6 +91,19 @@ export function BrandMark({ className }) {
   return <span className={cn('brand-mark', 'brand-icon', className)} aria-hidden="true"><img src="/icons/icon-512x512.png" alt="" /></span>;
 }
 
+export function FriendsIcon({ size = 24, strokeWidth = 2, className, ...props }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" focusable="false" {...props}>
+      <circle cx="12" cy="7.6" r="3.15" />
+      <path d="M6.4 20.8v-.7C6.4 16.2 8.8 13.6 12 13.6s5.6 2.6 5.6 6.5v.7" />
+      <circle cx="4.5" cy="10" r="2.15" />
+      <path d="M1.75 20.8v-.7C1.75 17.2 3.4 15.2 5.8 15.2c.5 0 1 .15 1.45 .4" />
+      <circle cx="19.5" cy="10" r="2.15" />
+      <path d="M22.25 20.8v-.7C22.25 17.2 20.6 15.2 18.2 15.2c-.5 0 -1 .15 -1.45 .4" />
+    </svg>
+  );
+}
+
 const icons = { BookOpen, Sigma, Languages, Atom };
 export function SubjectIcon({ subject, size = 'md' }) {
   const Icon = icons[subject?.icon] || BookOpen;

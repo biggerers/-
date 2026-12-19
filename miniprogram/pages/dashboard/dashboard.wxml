@@ -22,7 +22,7 @@
     </view>
 
     <view class="card activity-entry row-click" bindtap="goActivities">
-      <view class="icon-tile warm"><ui-icon name="calendar" tone="warm" size="38" /></view>
+      <view class="icon-tile warm"><ui-icon name="friends" tone="warm" size="38" /></view>
       <view class="flex-1 activity-entry-main">
         <view class="h3">线下活动</view>
         <view class="small muted mt-sm">看看本周活动安排，翻翻一起留下的照片和回忆</view>

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarHeart, Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
-import { Avatar, Badge, Button, EmptyState, Field, IconButton, Modal, PageLoading } from '../components/UI.jsx';
+import { Avatar, Badge, Button, EmptyState, Field, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
 
 const pad = value => String(value).padStart(2, '0');
 const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -372,7 +372,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           <span className="activity-poster-tag"><Sparkles size={13} />活动海报</span>
         </button>
         : <div className="activity-poster-placeholder">
-          <CalendarHeart size={34} />
+          <FriendsIcon size={34} />
           <span>{formatActivityTime(activity.startsAt)} · {activity.locationName}</span>
         </div>}
 
@@ -453,14 +453,14 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         <button type="button" className={tab === 'past' ? 'active' : ''} onClick={() => setTab('past')}>往期回忆 <b>{pastList.length}</b></button>
       </div>
     </div>
-    {loading && !data ? <PageLoading label="正在翻开我们的活动相册…" /> : !data ? <EmptyState icon={CalendarHeart} title="暂时无法加载活动" description="网络恢复后可以重新加载。" action={<Button variant="secondary" onClick={() => load()}>重新加载</Button>} /> : <div className="activity-feed">
+    {loading && !data ? <PageLoading label="正在翻开我们的活动相册…" /> : !data ? <EmptyState icon={FriendsIcon} title="暂时无法加载活动" description="网络恢复后可以重新加载。" action={<Button variant="secondary" onClick={() => load()}>重新加载</Button>} /> : <div className="activity-feed">
       {tab === 'week' && <>
         {(data.thisWeek || []).map(renderActivity)}
         {(data.upcoming || []).length > 0 && <>
           <div className="activity-subhead"><span>即将开始</span><small>提前留出时间，一起出发</small></div>
           {data.upcoming.map(renderActivity)}
         </>}
-        {weekList.length === 0 && <EmptyState icon={CalendarHeart} title="本周还没有活动安排" description={me.role === 'ADMIN' ? '点击右上角「发布活动」，把下一次相聚写进大家的期待里。' : '等管理员发布活动后，这里会出现本周的相聚安排；往期回忆也可以先翻一翻。'} action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
+        {weekList.length === 0 && <EmptyState icon={FriendsIcon} title="本周还没有活动安排" description={me.role === 'ADMIN' ? '点击右上角「发布活动」，把下一次相聚写进大家的期待里。' : '等管理员发布活动后，这里会出现本周的相聚安排；往期回忆也可以先翻一翻。'} action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
       </>}
       {tab === 'past' && (pastList.length > 0 ? pastList.map(renderActivity) : <EmptyState icon={Camera} title="还没有往期回忆" description="每一次活动结束后，文字、照片和视频都会慢慢攒成我们的回忆册。" />)}
     </div>}
