@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
@@ -48,26 +48,227 @@ const ACTIVITY_TYPE_OPTIONS = ['运动', '桌游', '亲子游学', '读书会', 
 const DEFAULT_ACTIVITY_TYPE = ACTIVITY_TYPE_OPTIONS[0];
 const OTHER_ACTIVITY_TYPE_VALUE = '__OTHER__';
 const emptyForm = () => ({ title: '', type: DEFAULT_ACTIVITY_TYPE, customType: '', description: '', startsDate: '', startsTime: defaultActivityTime, location: '' });
-const emptyPostDraft = () => ({ content: '', files: [], video: null });
+const emptyPostDraft = () => ({ content: '', files: [], video: null, appendPostId: null });
 const POST_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const POST_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
 const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_ACTIVITY_IMAGES = 300;
+const MAX_POST_IMAGES = 300;
+const UPLOAD_BATCH_SIZE = 9;
+const GALLERY_PREVIEW_LIMIT = 9;
+const PAST_PAGE_SIZE = 6;
+const EDITOR_PREVIEW_LIMIT = 12;
+const IMAGE_LOAD_CONCURRENCY = 4;
+const IMAGE_CACHE_LIMIT = 80;
+const AUTH_IMAGE_MARGIN = '600px 0px';
 
-function AuthImage({ url, alt, className, onClick }) {
+const monthKeyOf = value => {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '未知日期';
+  const shifted = new Date(parsed.getTime() + 8 * 3600000);
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}`;
+};
+const monthLabelOf = key => {
+  if (!/^\d{4}-\d{2}$/.test(key)) return key;
+  return `${key.slice(0, 4)}年${Number(key.slice(5, 7))}月`;
+};
+
+const authImageCache = new Map();
+const authImageQueue = [];
+let authImageActive = 0;
+let authImageToken = getToken() || '';
+const authImageKeyOf = url => `${authImageToken}|${url}`;
+const revokeImageEntry = entry => {
+  if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl);
+  entry.objectUrl = '';
+};
+const trimAuthImageCache = () => {
+  if (authImageCache.size <= IMAGE_CACHE_LIMIT) return;
+  const idle = [...authImageCache.values()]
+    .filter(entry => entry.refs <= 0 && !entry.loading)
+    .sort((a, b) => a.lastUsed - b.lastUsed);
+  for (const entry of idle) {
+    if (authImageCache.size <= IMAGE_CACHE_LIMIT) break;
+    revokeImageEntry(entry);
+    authImageCache.delete(entry.key);
+  }
+};
+const syncAuthImageToken = () => {
+  const token = getToken() || '';
+  if (token === authImageToken) return;
+  authImageToken = token;
+  authImageQueue.length = 0;
+  for (const entry of authImageCache.values()) {
+    revokeImageEntry(entry);
+    entry.waiters.splice(0).forEach(waiter => waiter.reject(new Error('IMAGE_SESSION_CHANGED')));
+  }
+  authImageCache.clear();
+};
+const scheduleAuthImageQueue = () => {
+  while (authImageActive < IMAGE_LOAD_CONCURRENCY && authImageQueue.length) {
+    const job = authImageQueue.shift();
+    const entry = authImageCache.get(job.key);
+    if (!entry || entry !== job.entry) continue;
+    entry.queued = false;
+    if (entry.refs <= 0) {
+      authImageCache.delete(job.key);
+      entry.waiters.splice(0).forEach(waiter => waiter.reject(new Error('IMAGE_CANCELLED')));
+      continue;
+    }
+    entry.loading = true;
+    authImageActive += 1;
+    const token = authImageToken;
+    fetch(job.url, { headers: { Authorization: `Bearer ${token}` } })
+      .then(response => response.ok ? response.blob() : Promise.reject(new Error('图片加载失败')))
+      .then(blob => {
+        const objectUrl = URL.createObjectURL(blob);
+        if (authImageCache.get(job.key) === entry) {
+          entry.objectUrl = objectUrl;
+          entry.loading = false;
+          entry.waiters.splice(0).forEach(waiter => waiter.resolve(objectUrl));
+        } else {
+          URL.revokeObjectURL(objectUrl);
+        }
+      })
+      .catch(error => {
+        entry.loading = false;
+        if (authImageCache.get(job.key) === entry) authImageCache.delete(job.key);
+        entry.waiters.splice(0).forEach(waiter => waiter.reject(error));
+      })
+      .finally(() => {
+        authImageActive -= 1;
+        trimAuthImageCache();
+        scheduleAuthImageQueue();
+      });
+  }
+};
+const acquireAuthImage = (url, priority = false) => {
+  syncAuthImageToken();
+  const key = authImageKeyOf(url);
+  let entry = authImageCache.get(key);
+  if (entry && entry.refs <= 0 && !entry.objectUrl && !entry.waiters.length && !entry.queued && !entry.loading) {
+    authImageCache.delete(key);
+    entry = null;
+  }
+  if (!entry) {
+    entry = { key, url, refs: 0, objectUrl: '', waiters: [], queued: false, loading: false, lastUsed: Date.now() };
+    authImageCache.set(key, entry);
+  }
+  entry.refs += 1;
+  entry.lastUsed = Date.now();
+  if (entry.objectUrl) return Promise.resolve(entry.objectUrl);
+  return new Promise((resolve, reject) => {
+    entry.waiters.push({ resolve, reject });
+    if (!entry.queued && !entry.loading) {
+      entry.queued = true;
+      const job = { key, url, entry };
+      if (priority) authImageQueue.unshift(job);
+      else authImageQueue.push(job);
+      scheduleAuthImageQueue();
+    }
+  });
+};
+const releaseAuthImage = url => {
+  if (!url) return;
+  syncAuthImageToken();
+  const entry = authImageCache.get(authImageKeyOf(url));
+  if (!entry) return;
+  entry.refs = Math.max(0, entry.refs - 1);
+  entry.lastUsed = Date.now();
+  trimAuthImageCache();
+};
+
+function AuthImage({ url, alt, className, onClick, eager = false, priority = false, errorText = '加载失败', onError, onLoad }) {
+  const [inView, setInView] = useState(Boolean(eager));
   const [src, setSrc] = useState('');
+  const [failed, setFailed] = useState(false);
+  const observerRef = useRef(null);
+  const callbacksRef = useRef({ onError, onLoad });
+  callbacksRef.current = { onError, onLoad };
+  useEffect(() => { if (eager) setInView(true); }, [eager]);
+  const setRootNode = useCallback(node => {
+    if (observerRef.current) {
+      observerRef.current.disconnect();
+      observerRef.current = null;
+    }
+    if (!node || eager) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries[0];
+      if (entry) setInView(entry.isIntersecting);
+    }, { rootMargin: AUTH_IMAGE_MARGIN });
+    observerRef.current = observer;
+    observer.observe(node);
+  }, [eager]);
+  useEffect(() => () => { if (observerRef.current) observerRef.current.disconnect(); }, []);
   useEffect(() => {
-    if (!url) { setSrc(''); return undefined; }
+    if (!url || !inView) {
+      setSrc('');
+      setFailed(false);
+      return undefined;
+    }
     let active = true;
     setSrc('');
-    fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } })
-      .then(response => response.ok ? response.blob() : Promise.reject(new Error('图片加载失败')))
-      .then(blob => { if (active) setSrc(URL.createObjectURL(blob)); })
-      .catch(() => { if (active) setSrc(''); });
-    return () => { active = false; };
-  }, [url]);
-  useEffect(() => () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); }, [src]);
-  if (!src) return <span className={cn(className, 'activity-image-loading')} aria-hidden="true" />;
-  return <img className={className} src={src} alt={alt} onClick={onClick} />;
+    setFailed(false);
+    acquireAuthImage(url, priority)
+      .then(objectUrl => {
+        if (!active) return;
+        setSrc(objectUrl);
+        callbacksRef.current.onLoad?.();
+      })
+      .catch(() => {
+        if (!active) return;
+        setSrc('');
+        setFailed(true);
+        callbacksRef.current.onError?.();
+      });
+    return () => {
+      active = false;
+      releaseAuthImage(url);
+    };
+  }, [url, inView, priority]);
+  if (failed) {
+    return <span ref={setRootNode} className={cn(className, 'activity-image-error')} role="img" aria-label={`${alt || '图片'}加载失败`} title="图片加载失败" onClick={onClick}>{errorText}</span>;
+  }
+  return <img ref={setRootNode} className={cn(className, !src && 'activity-image-loading')} src={src || undefined} alt={src ? alt : ''} onClick={onClick} draggable={false} />;
+}
+
+function ExpandableText({ text, className, lines = 4, moreLabel = '展开全文', lessLabel = '收起' }) {
+  const content = String(text ?? '');
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const textRef = useRef(null);
+  useLayoutEffect(() => {
+    setExpanded(false);
+    setOverflowing(false);
+  }, [content, lines]);
+  useLayoutEffect(() => {
+    const node = textRef.current;
+    if (!node || expanded) return undefined;
+    const measure = () => {
+      const next = node.scrollHeight > node.clientHeight + 1;
+      setOverflowing(current => current === next ? current : next);
+    };
+    measure();
+    let observer = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      observer.observe(node);
+    }
+    window.addEventListener('resize', measure);
+    return () => {
+      if (observer) observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [content, lines, expanded]);
+  if (!content.trim()) return null;
+  return <div className="expandable-block">
+    <div ref={textRef} className={cn(className, 'expandable-text', !expanded && 'is-collapsed')} style={{ '--clamp-lines': lines }}>{content}</div>
+    {(overflowing || expanded) && <button type="button" className="expandable-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? lessLabel : moreLabel}</button>}
+  </div>;
 }
 
 function AuthVideo({ url }) {
@@ -93,6 +294,13 @@ function AuthVideo({ url }) {
 }
 
 function Lightbox({ data, onClose, onStep }) {
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const [imageFailed, setImageFailed] = useState(false);
+  const currentUrl = data?.images?.[data.index]?.url || '';
+  useEffect(() => {
+    setImageAttempt(0);
+    setImageFailed(false);
+  }, [currentUrl]);
   useEffect(() => {
     if (!data) return undefined;
     const onKey = event => {
@@ -109,7 +317,8 @@ function Lightbox({ data, onClose, onStep }) {
     <button type="button" className="activity-lightbox-close" onClick={onClose} aria-label="关闭大图"><X size={22} /></button>
     {data.images.length > 1 && <button type="button" className="activity-lightbox-nav prev" onClick={event => { event.stopPropagation(); onStep(-1); }} aria-label="上一张"><ChevronLeft size={26} /></button>}
     <div className="activity-lightbox-stage" onClick={event => event.stopPropagation()}>
-      <AuthImage url={current.url} alt={current.alt || '活动照片'} className="activity-lightbox-image" />
+      <AuthImage key={`${current.url}-${imageAttempt}`} url={current.url} alt={current.alt || '活动照片'} className="activity-lightbox-image" eager priority errorText="" onError={() => setImageFailed(true)} onLoad={() => setImageFailed(false)} />
+      {imageFailed && <button type="button" className="activity-lightbox-retry" onClick={() => { setImageFailed(false); setImageAttempt(value => value + 1); }}>图片加载失败，点击重试</button>}
       <div className="activity-lightbox-caption">{current.alt || '活动回忆'}{data.images.length > 1 ? ` · ${data.index + 1}/${data.images.length}` : ''}</div>
     </div>
     {data.images.length > 1 && <button type="button" className="activity-lightbox-nav next" onClick={event => { event.stopPropagation(); onStep(1); }} aria-label="下一张"><ChevronRight size={26} /></button>}
@@ -128,9 +337,14 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const [removePoster, setRemovePoster] = useState(false);
   const [existingImages, setExistingImages] = useState([]);
   const [newFiles, setNewFiles] = useState([]);
+  const [editorGalleryExpanded, setEditorGalleryExpanded] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [postDrafts, setPostDrafts] = useState({});
   const [postBusy, setPostBusy] = useState('');
+  const [postUploadNote, setPostUploadNote] = useState(null);
+  const [expandedPostDrafts, setExpandedPostDrafts] = useState({});
+  const [pastVisibleCount, setPastVisibleCount] = useState(PAST_PAGE_SIZE);
   const [lightbox, setLightbox] = useState(null);
   const draftPreviewsRef = useRef({ posterPreview: '', newFiles: [], postDrafts: {} });
 
@@ -156,7 +370,29 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   useEffect(() => { load(); }, [load]);
 
   const weekList = useMemo(() => [...(data?.thisWeek || []), ...(data?.upcoming || [])], [data]);
-  const pastList = data?.past || [];
+  const pastList = useMemo(() => data?.past || [], [data]);
+  const pastMonthCounts = useMemo(() => {
+    const counts = new Map();
+    pastList.forEach(activity => {
+      const key = monthKeyOf(activity.startsAt);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return counts;
+  }, [pastList]);
+  useEffect(() => {
+    setPastVisibleCount(current => Math.min(Math.max(current, PAST_PAGE_SIZE), Math.max(pastList.length, PAST_PAGE_SIZE)));
+  }, [pastList.length]);
+  const visiblePast = useMemo(() => {
+    const items = [];
+    let previousMonth = '';
+    pastList.slice(0, Math.min(pastVisibleCount, pastList.length)).forEach(activity => {
+      const monthKey = monthKeyOf(activity.startsAt);
+      const showMonth = monthKey !== previousMonth;
+      items.push({ ...activity, showMonth, monthLabel: monthLabelOf(monthKey), monthCount: pastMonthCounts.get(monthKey) || 1 });
+      previousMonth = monthKey;
+    });
+    return items;
+  }, [pastList, pastMonthCounts, pastVisibleCount]);
   const activityTypeOptions = useMemo(() => {
     const custom = (data?.types || []).filter(type => typeof type === 'string' && type && type !== '其他类型' && !ACTIVITY_TYPE_OPTIONS.includes(type));
     return [...ACTIVITY_TYPE_OPTIONS, ...Array.from(new Set(custom))];
@@ -167,14 +403,24 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     newFiles.forEach(item => URL.revokeObjectURL(item.preview));
     setPosterFile(null); setPosterPreview(''); setRemovePoster(false); setNewFiles([]); setExistingImages([]);
   };
-  const closeEditor = () => { if (saving) return; clearEditorDrafts(); setEditor(null); };
+  const closeEditor = () => {
+    if (saving) return;
+    clearEditorDrafts();
+    setEditorGalleryExpanded(false);
+    setUploadStatus('');
+    setEditor(null);
+  };
   const openCreate = () => {
     clearEditorDrafts();
+    setEditorGalleryExpanded(false);
+    setUploadStatus('');
     setForm(emptyForm());
     setEditor({ mode: 'create', activity: null });
   };
   const openEdit = activity => {
     clearEditorDrafts();
+    setEditorGalleryExpanded(false);
+    setUploadStatus('');
     const startsInput = toShanghaiDateTimeInput(activity.startsAt);
     const existingType = activity.type || DEFAULT_ACTIVITY_TYPE;
     const isKnownType = activityTypeOptions.includes(existingType);
@@ -206,11 +452,25 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     const keptExisting = existingImages.filter(image => !image.removed).length;
-    const remaining = Math.max(0, 9 - keptExisting - newFiles.length);
+    const remaining = Math.max(0, MAX_ACTIVITY_IMAGES - keptExisting - newFiles.length);
     const accepted = files.slice(0, remaining);
-    if (accepted.length < files.length) notify('活动照片附件最多 9 张，已保留前面的图片', 'error');
+    if (accepted.length < files.length) notify(`活动照片附件最多 ${MAX_ACTIVITY_IMAGES} 张，已保留前面的图片`, 'error');
     if (!accepted.length) return;
     setNewFiles(current => [...current, ...accepted.map(file => ({ file, preview: URL.createObjectURL(file) }))]);
+  };
+
+  const uploadActivityImages = async (activityId, items, startOffset, total) => {
+    let uploaded = startOffset;
+    for (let offset = 0; offset < items.length; offset += UPLOAD_BATCH_SIZE) {
+      const batch = items.slice(offset, offset + UPLOAD_BATCH_SIZE);
+      setUploadStatus(`正在上传活动照片 ${uploaded}/${total}…`);
+      const batchBody = new FormData();
+      batch.forEach(item => batchBody.append('images', item.file, item.file.name || 'activity.jpg'));
+      try { await api(`/api/activities/${activityId}/images`, { method: 'POST', body: batchBody }); }
+      catch (err) { err.uploadedCount = uploaded; throw err; }
+      uploaded += batch.length;
+    }
+    return uploaded;
   };
 
   const saveActivity = async event => {
@@ -222,8 +482,11 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     if (!title.trim() || !activityType || !description.trim() || !locationText || !startsDate) { notify('请填写活动主题、活动类型、日期、地点/地址和活动介绍', 'error'); return; }
     const iso = toIsoFromInput(`${startsDate}T${startsTime || defaultActivityTime}`);
     if (!iso) { notify('活动时间格式不正确', 'error'); return; }
-    if (existingImages.filter(image => !image.removed).length + newFiles.length > 9) { notify('活动照片附件最多 9 张', 'error'); return; }
+    if (existingImages.filter(image => !image.removed).length + newFiles.length > MAX_ACTIVITY_IMAGES) { notify(`活动照片附件最多 ${MAX_ACTIVITY_IMAGES} 张`, 'error'); return; }
     setSaving(true);
+    setUploadStatus('');
+    let failedUploads = 0;
+    let uploadErrorMessage = '';
     try {
       const body = new FormData();
       body.append('title', title.trim());
@@ -239,24 +502,46 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       }
       if (posterFile) body.append('poster', posterFile, posterFile.name || 'poster.jpg');
       if (removePoster) body.append('removePoster', 'true');
-      newFiles.forEach(item => body.append('attachments', item.file, item.file.name || 'activity.jpg'));
       let saved;
-      if (editor.mode === 'edit') {
+      if (editor.mode === 'create') {
+        const firstBatch = newFiles.slice(0, UPLOAD_BATCH_SIZE);
+        firstBatch.forEach(item => body.append('attachments', item.file, item.file.name || 'activity.jpg'));
+        setUploadStatus(newFiles.length > UPLOAD_BATCH_SIZE ? `正在发布活动（照片 0/${newFiles.length}）…` : '正在发布活动…');
+        saved = await api('/api/activities', { method: 'POST', body });
+        if (newFiles.length > firstBatch.length) {
+          try { await uploadActivityImages(saved.id, newFiles.slice(firstBatch.length), firstBatch.length, newFiles.length); }
+          catch (err) {
+            failedUploads = newFiles.length - (err.uploadedCount ?? firstBatch.length);
+            uploadErrorMessage = err.message;
+          }
+        }
+      } else {
+        setUploadStatus('正在保存活动信息…');
         saved = await api(`/api/activities/${editor.activity.id}`, { method: 'PUT', body });
         const removedIndexes = existingImages.filter(image => image.removed).map(image => image.index).sort((a, b) => b - a);
         for (const index of removedIndexes) {
           try { await api(`/api/activities/${editor.activity.id}/images/${index}`, { method: 'DELETE' }); }
           catch (err) { notify(`部分图片移除失败：${err.message}`, 'error'); }
         }
-      } else {
-        saved = await api('/api/activities', { method: 'POST', body });
+        if (newFiles.length) {
+          try { await uploadActivityImages(saved.id, newFiles, 0, newFiles.length); }
+          catch (err) {
+            failedUploads = newFiles.length - (err.uploadedCount ?? 0);
+            uploadErrorMessage = err.message;
+          }
+        }
       }
       clearEditorDrafts();
+      setEditorGalleryExpanded(false);
+      setUploadStatus('');
       setEditor(null);
-      notify(editor.mode === 'edit' ? `活动「${saved.title}」已更新` : `活动「${saved.title}」已发布`);
+      if (failedUploads > 0) notify(`活动「${saved.title}」已保存，但还有 ${failedUploads} 张照片未上传成功${uploadErrorMessage ? `（${uploadErrorMessage}）` : ''}，请编辑活动继续补充`, 'error');
+      else notify(editor.mode === 'edit' ? `活动「${saved.title}」已更新` : `活动「${saved.title}」已发布`);
       await load(true);
-    } catch (err) { notify(err.message, 'error'); }
-    finally { setSaving(false); }
+    } catch (err) {
+      setUploadStatus('');
+      notify(err.message, 'error');
+    } finally { setSaving(false); }
   };
   const removeActivity = async activity => {
     if (!window.confirm(`确定删除活动「${activity.title}」吗？回忆记录、图片和视频也会一并移除。`)) return;
@@ -281,12 +566,12 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       if (POST_IMAGE_TYPES.includes(file.type)) imageFiles.push(file);
       else if (!POST_VIDEO_TYPES.includes(file.type)) unsupportedFile = true;
     });
-    const acceptedImages = imageFiles.slice(0, Math.max(0, 9 - draft.files.length));
+    const acceptedImages = imageFiles.slice(0, Math.max(0, MAX_POST_IMAGES - draft.files.length));
     const videoFiles = files.filter(file => POST_VIDEO_TYPES.includes(file.type));
     const oversizedVideo = videoFiles.some(file => file.size > MAX_POST_VIDEO_BYTES);
     const usableVideos = videoFiles.filter(file => file.size <= MAX_POST_VIDEO_BYTES);
     const videoFile = usableVideos[0] || null;
-    if (acceptedImages.length < imageFiles.length) notify('每次最多添加 9 张图片', 'error');
+    if (acceptedImages.length < imageFiles.length) notify(`每条回忆最多添加 ${MAX_POST_IMAGES} 张图片`, 'error');
     if (oversizedVideo) notify('单个视频不能超过 50 MB', 'error');
     if (usableVideos.length > 1) notify('每条回忆最多添加 1 个视频', 'error');
     if (unsupportedFile) notify('仅支持 JPG、PNG、WebP 图片或 MP4、WebM、MOV 视频', 'error');
@@ -308,25 +593,99 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     return { ...current, video: null };
   });
   const submitPost = async activity => {
-    const draft = postDrafts[activity.id] || emptyPostDraft();
+    const activityId = activity.id;
+    const draft = postDrafts[activityId] || emptyPostDraft();
     const content = draft.content.trim();
     const video = draft.video;
-    if (!content && !draft.files.length && !video) { notify('请填写回忆内容或至少选择图片、视频', 'error'); return; }
+    const resumePostId = draft.appendPostId || '';
+    if (resumePostId) {
+      if (!draft.files.length && !video) {
+        notify('没有待继续上传的内容，草稿已清空');
+        setPostDrafts(current => ({ ...current, [activityId]: emptyPostDraft() }));
+        setExpandedPostDrafts(current => ({ ...current, [activityId]: false }));
+        return;
+      }
+    } else if (!content && !draft.files.length && !video) {
+      notify('请填写回忆内容或至少选择图片、视频', 'error');
+      return;
+    }
     if (postBusy) return;
-    setPostBusy(activity.id);
+    setPostBusy(activityId);
+    setPostUploadNote({ activityId, text: resumePostId ? '正在继续上传…' : '正在发布回忆…' });
+    const existingPostIds = new Set((activity.posts || []).map(post => post.id));
+    const totalImages = draft.files.length;
+    const progress = { uploaded: 0 };
+    let createdPostId = resumePostId;
+    let videoUploaded = false;
+    const uploadRemainingImages = async postId => {
+      const items = draft.files.slice(progress.uploaded);
+      for (let offset = 0; offset < items.length; offset += UPLOAD_BATCH_SIZE) {
+        const batch = items.slice(offset, offset + UPLOAD_BATCH_SIZE);
+        setPostUploadNote({ activityId, text: `正在上传图片 ${progress.uploaded + 1}-${progress.uploaded + batch.length}/${totalImages}…` });
+        const body = new FormData();
+        batch.forEach(item => body.append('images', item.file, item.file.name || 'activity-photo.jpg'));
+        await api(`/api/activities/${activityId}/posts/${postId}/images`, { method: 'POST', body });
+        progress.uploaded += batch.length;
+      }
+    };
     try {
-      const body = new FormData();
-      body.append('content', content);
-      draft.files.forEach(item => body.append('images', item.file, item.file.name || 'activity-photo.jpg'));
-      if (video) body.append('videos', video.file, video.file.name || 'activity-video.mp4');
-      await api(`/api/activities/${activity.id}/posts`, { method: 'POST', body });
+      if (resumePostId) {
+        await uploadRemainingImages(resumePostId);
+        if (video) {
+          setPostUploadNote({ activityId, text: '正在上传视频…' });
+          const videoBody = new FormData();
+          videoBody.append('video', video.file, video.file.name || 'activity-video.mp4');
+          await api(`/api/activities/${activityId}/posts/${resumePostId}/videos`, { method: 'POST', body: videoBody });
+          videoUploaded = true;
+        }
+      } else if (!draft.files.length && !video) {
+        await api(`/api/activities/${activityId}/posts`, { method: 'POST', body: { content } });
+      } else {
+        const firstBatch = draft.files.slice(0, UPLOAD_BATCH_SIZE);
+        const body = new FormData();
+        body.append('content', content);
+        firstBatch.forEach(item => body.append('images', item.file, item.file.name || 'activity-photo.jpg'));
+        if (video) body.append('videos', video.file, video.file.name || 'activity-video.mp4');
+        const created = await api(`/api/activities/${activityId}/posts`, { method: 'POST', body });
+        videoUploaded = Boolean(video);
+        if (totalImages > firstBatch.length) {
+          const newPost = (created.posts || []).find(post => post.isMine && !existingPostIds.has(post.id)) || (created.posts || []).find(post => !existingPostIds.has(post.id));
+          if (!newPost?.id) throw new Error('回忆已提交，但未能定位新记录，请刷新活动列表查看');
+          createdPostId = newPost.id;
+          progress.uploaded = firstBatch.length;
+          await uploadRemainingImages(createdPostId);
+        }
+      }
       draft.files.forEach(item => URL.revokeObjectURL(item.preview));
       if (video?.preview) URL.revokeObjectURL(video.preview);
-      setPostDrafts(current => ({ ...current, [activity.id]: emptyPostDraft() }));
-      notify('回忆记录已补充');
+      setPostDrafts(current => ({ ...current, [activityId]: emptyPostDraft() }));
+      setExpandedPostDrafts(current => ({ ...current, [activityId]: false }));
+      notify(resumePostId ? '剩余回忆内容已上传完成' : '回忆记录已补充');
       await load(true);
-    } catch (err) { notify(err.message, 'error'); }
-    finally { setPostBusy(''); }
+    } catch (err) {
+      if (createdPostId) {
+        const remainingFiles = draft.files.slice(progress.uploaded);
+        draft.files.slice(0, progress.uploaded).forEach(item => URL.revokeObjectURL(item.preview));
+        const videoPending = Boolean(video && !videoUploaded);
+        if (!videoPending && video?.preview) URL.revokeObjectURL(video.preview);
+        const pendingCount = remainingFiles.length + (videoPending ? 1 : 0);
+        if (pendingCount > 0) {
+          setPostDrafts(current => ({
+            ...current,
+            [activityId]: { content: '', files: remainingFiles, video: videoPending ? video : null, appendPostId: createdPostId }
+          }));
+          notify(`回忆已发布，剩余 ${pendingCount} 项未上传，已保留在草稿中，可点击「继续上传」重试`, 'error');
+        } else {
+          setPostDrafts(current => ({ ...current, [activityId]: emptyPostDraft() }));
+          setExpandedPostDrafts(current => ({ ...current, [activityId]: false }));
+        }
+      } else {
+        notify(err.message, 'error');
+      }
+    } finally {
+      setPostBusy('');
+      setPostUploadNote(null);
+    }
   };
   const removePost = async (activity, post) => {
     if (!window.confirm('确定删除这条回忆记录吗？')) return;
@@ -349,13 +708,21 @@ export default function ActivitiesPage({ bootstrap, notify }) {
 
   const renderActivity = activity => {
     const mapUrl = mapUrlOf(activity);
+    const activityImages = activity.images || [];
     const gallery = [
       ...(activity.posterUrl ? [{ url: activity.posterUrl, alt: `${activity.title} 活动海报` }] : []),
-      ...activity.images.map((image, index) => ({ url: image.url, alt: `${activity.title} 活动照片 ${index + 1}` }))
+      ...activityImages.map((image, index) => ({ url: image.url, alt: `${activity.title} 活动照片 ${index + 1}` }))
     ];
     const posterOffset = activity.posterUrl ? 1 : 0;
+    const hasGalleryMore = activityImages.length > GALLERY_PREVIEW_LIMIT;
+    const previewImages = hasGalleryMore ? activityImages.slice(0, GALLERY_PREVIEW_LIMIT) : activityImages;
     const draft = postDrafts[activity.id] || emptyPostDraft();
     const canViewMemories = activity.canViewMemories !== false;
+    const draftExpanded = Boolean(expandedPostDrafts[activity.id]);
+    const draftTotalItems = draft.files.length + (draft.video ? 1 : 0);
+    const visibleDraftFiles = draftExpanded ? draft.files : draft.files.slice(0, EDITOR_PREVIEW_LIMIT);
+    const visibleDraftVideo = draftExpanded || draft.files.length < EDITOR_PREVIEW_LIMIT ? draft.video : null;
+    const hiddenDraftItems = draftTotalItems - visibleDraftFiles.length - (visibleDraftVideo ? 1 : 0);
     return <article className="activity-card" key={activity.id}>
       <div className="activity-card-head">
         <div className="activity-card-title">
@@ -384,40 +751,63 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           <span>{formatActivityTime(activity.startsAt)} · {activity.locationName}</span>
         </div>}
 
-      <p className="activity-description">{activity.description}</p>
+      <ExpandableText className="activity-description" lines={4}>{activity.description}</ExpandableText>
 
-      {activity.images.length > 0 && <div className={cn('activity-gallery', `cols-${Math.min(3, activity.images.length)}`)}>
-        {activity.images.map((image, index) => <button type="button" className={cn('activity-gallery-item', activity.images.length === 1 && 'cols-1')} key={image.index} onClick={() => openLightbox(gallery, posterOffset + index, `活动「${activity.title}」`)}>
-          <AuthImage url={image.url} alt={`${activity.title} 活动照片 ${index + 1}`} />
-        </button>)}
+      {previewImages.length > 0 && <div className={cn('activity-gallery', `cols-${Math.min(3, previewImages.length)}`)}>
+        {previewImages.map((image, index) => {
+          const showMore = hasGalleryMore && index === GALLERY_PREVIEW_LIMIT - 1;
+          return <button
+            type="button"
+            className={cn('activity-gallery-item', previewImages.length === 1 && 'cols-1')}
+            key={image.index}
+            aria-label={showMore ? `查看全部 ${gallery.length} 张照片` : `查看 ${activity.title} 活动照片 ${index + 1}`}
+            onClick={() => openLightbox(gallery, posterOffset + index, `活动「${activity.title}」`)}
+          >
+            <AuthImage url={image.url} alt={`${activity.title} 活动照片 ${index + 1}`} />
+            {showMore && <span className="activity-gallery-more"><Camera size={20} /><b>查看全部</b><small>共 {gallery.length} 张</small></span>}
+          </button>;
+        })}
       </div>}
 
       {canViewMemories && <section className="activity-moments">
         <h3 className="activity-section-title">回忆</h3>
         <div className="activity-composer">
-          <textarea rows="2" value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻…" maxLength={1000} />
-          {(draft.files.length > 0 || draft.video) && <div className="activity-draft-photos">
-            {draft.files.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
-              <img src={item.preview} alt={`待补充图片 ${index + 1}`} />
-              <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
-            </div>)}
-            {draft.video && <div className="activity-draft-photo activity-draft-video-item">
-              <video src={draft.video.preview} muted playsInline preload="metadata" />
-              <span className="activity-draft-video-play"><Play size={14} fill="currentColor" /></span>
-              <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
-            </div>}
-          </div>}
+          {draft.appendPostId
+            ? <div className="activity-resume-note">回忆正文已发布，还有 {draftTotalItems} 项待上传，点击「继续上传」完成即可。</div>
+            : <textarea rows="2" value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻…" maxLength={1000} />}
+          {(draft.files.length > 0 || draft.video) && <>
+            <div className="activity-draft-photos">
+              {visibleDraftFiles.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
+                <img src={item.preview} alt={`待补充图片 ${index + 1}`} loading="lazy" />
+                <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
+              </div>)}
+              {visibleDraftVideo && <div className="activity-draft-photo activity-draft-video-item">
+                <video src={visibleDraftVideo.preview} muted playsInline preload="metadata" />
+                <span className="activity-draft-video-play"><Play size={14} fill="currentColor" /></span>
+                <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
+              </div>}
+            </div>
+            {draftTotalItems > EDITOR_PREVIEW_LIMIT && <button
+              type="button"
+              className="text-button activity-draft-toggle"
+              onClick={() => setExpandedPostDrafts(current => ({ ...current, [activity.id]: !current[activity.id] }))}
+            >{draftExpanded ? '收起待上传' : `展开全部 ${draftTotalItems} 项（还有 ${hiddenDraftItems} 项）`}</button>}
+          </>}
           <div className="activity-composer-foot">
-            {(draft.files.length < 9 || !draft.video) && <label className="activity-media-add" title="添加图片或视频" aria-label="添加图片或视频">
+            {(draft.files.length < MAX_POST_IMAGES || !draft.video) && <label className="activity-media-add" title="添加图片或视频" aria-label="添加图片或视频">
               <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple onChange={event => { selectPostMedia(activity.id, event.target.files); event.target.value = ''; }} />
               <Plus size={19} />
             </label>}
-            <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>发布</Button>
+            <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>{draft.appendPostId ? '继续上传' : '发布'}</Button>
           </div>
+          {postUploadNote?.activityId === activity.id && <div className="activity-upload-status" role="status">{postUploadNote.text}</div>}
         </div>
-        {activity.posts.length > 0 && <div className="activity-moment-list">
-          {activity.posts.map(post => {
-            const postImages = post.images.map((image, index) => ({ url: image.url, alt: `${post.user?.displayName || '同窗'} 补充的活动图片 ${index + 1}` }));
+        {(activity.posts || []).length > 0 && <div className="activity-moment-list">
+          {(activity.posts || []).map(post => {
+            const postImages = (post.images || []).map((image, index) => ({ url: image.url, alt: `${post.user?.displayName || '同窗'} 补充的活动图片 ${index + 1}` }));
+            const hasPostMore = postImages.length > GALLERY_PREVIEW_LIMIT;
+            const previewPostImages = hasPostMore ? postImages.slice(0, GALLERY_PREVIEW_LIMIT) : postImages;
+            const postPhotoClass = postImages.length > GALLERY_PREVIEW_LIMIT ? GALLERY_PREVIEW_LIMIT : postImages.length;
             const postVideos = post.videos || [];
             return <div className="activity-moment" key={post.id}>
               <Avatar user={post.user} size="md" />
@@ -426,11 +816,15 @@ export default function ActivitiesPage({ bootstrap, notify }) {
                   <div><b>{post.user?.displayName || '同窗'}</b><small>{date(post.createdAt, true)}</small></div>
                   {post.canDelete && <button type="button" className="text-button muted" onClick={() => removePost(activity, post)}>删除</button>}
                 </div>
-                {post.content && <p className="activity-moment-text">{post.content}</p>}
-                {postImages.length > 0 && <div className={cn('activity-moment-photos', `count-${postImages.length}`)}>
-                  {postImages.map((image, index) => <button type="button" key={image.url} onClick={() => openLightbox(postImages, index, `${post.user?.displayName || '同窗'} 的活动回忆`)}>
-                    <AuthImage url={image.url} alt={image.alt} />
-                  </button>)}
+                {post.content && <ExpandableText className="activity-moment-text" lines={5}>{post.content}</ExpandableText>}
+                {previewPostImages.length > 0 && <div className={cn('activity-moment-photos', `count-${postPhotoClass}`)}>
+                  {previewPostImages.map((image, index) => {
+                    const showMore = hasPostMore && index === GALLERY_PREVIEW_LIMIT - 1;
+                    return <button type="button" key={image.url} aria-label={showMore ? `查看全部 ${postImages.length} 张照片` : image.alt} onClick={() => openLightbox(postImages, index, `${post.user?.displayName || '同窗'} 的活动回忆`)}>
+                      <AuthImage url={image.url} alt={image.alt} />
+                      {showMore && <span className="activity-moment-more"><Camera size={16} /><b>查看全部</b><small>{postImages.length} 张</small></span>}
+                    </button>;
+                  })}
                 </div>}
                 {postVideos.length > 0 && <div className="activity-moment-videos">
                   {postVideos.map(video => <AuthVideo key={video.url} url={video.url} />)}
@@ -442,6 +836,13 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       </section>}
     </article>;
   };
+
+  const editorTotalImages = existingImages.length + newFiles.length;
+  const editorCollapsed = !editorGalleryExpanded && editorTotalImages > EDITOR_PREVIEW_LIMIT;
+  const visibleExistingImages = editorCollapsed ? existingImages.slice(0, EDITOR_PREVIEW_LIMIT) : existingImages;
+  const editorRemainingSlots = Math.max(0, EDITOR_PREVIEW_LIMIT - visibleExistingImages.length);
+  const visibleNewFiles = editorCollapsed ? newFiles.slice(0, editorRemainingSlots) : newFiles;
+  const hiddenEditorImages = editorTotalImages - visibleExistingImages.length - visibleNewFiles.length;
 
   return <div className="page-enter activity-page">
     <div className="page-title-row">
@@ -466,7 +867,21 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         </>}
         {weekList.length === 0 && <EmptyState icon={FriendsIcon} title="本周还没有活动安排" description={me.role === 'ADMIN' ? '点击右上角「发布活动」，把下一次相聚写进大家的期待里。' : '等管理员发布活动后，这里会出现本周的相聚安排；往期回忆也可以先翻一翻。'} action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
       </>}
-      {tab === 'past' && (pastList.length > 0 ? pastList.map(renderActivity) : <EmptyState icon={Camera} title="还没有往期回忆" description="每一次活动结束后，文字、照片和视频都会慢慢攒成我们的回忆册。" />)}
+      {tab === 'past' && (pastList.length > 0 ? <>
+        {visiblePast.map(activity => <Fragment key={activity.id}>
+          {activity.showMonth && <div className="activity-month-head">
+            <h3>{activity.monthLabel}</h3>
+            <span>{activity.monthCount} 场活动</span>
+          </div>}
+          {renderActivity(activity)}
+        </Fragment>)}
+        {pastList.length > visiblePast.length
+          ? <div className="activity-load-more">
+            <Button variant="secondary" onClick={() => setPastVisibleCount(count => Math.min(pastList.length, Math.max(count, visiblePast.length) + PAST_PAGE_SIZE))}>加载更多往期活动</Button>
+            <span>已显示 {visiblePast.length} / {pastList.length} 个活动</span>
+          </div>
+          : <div className="activity-list-end">已显示全部 {pastList.length} 个往期活动</div>}
+      </> : <EmptyState icon={Camera} title="还没有往期回忆" description="每一次活动结束后，文字、照片和视频都会慢慢攒成我们的回忆册。" />)}
     </div>}
 
     {editor && <Modal
@@ -495,7 +910,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           </div>
           <Field label="活动地点 / 地址" required hint="定位或详细地址"><input value={form.location} onChange={event => setForm({ ...form, location: event.target.value })} placeholder="例如：塘朗山郊野公园 或 深圳市南山区龙珠大道" maxLength={120} required /></Field>
         </div>
-        <Field label="活动介绍" required hint="讲讲这次活动的安排和想说的话"><textarea rows="4" value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} placeholder="例如：一起爬山、看城市天际线，记得穿运动鞋，带一瓶水。" maxLength={2000} required /></Field>
+        <Field label="活动介绍" required hint="讲讲这次活动的安排和想说的话（较长介绍会在列表中自动折叠）"><textarea rows="4" value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} placeholder="例如：一起爬山、看城市天际线，记得穿运动鞋，带一瓶水。" maxLength={2000} required /></Field>
         <div className="field">
           <span className="field-label">活动海报<small>选填 · 1 张，JPG / PNG / WebP，不超过 10MB</small></span>
           <div className="activity-poster-editor">
@@ -510,19 +925,27 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           </div>
         </div>
         <div className="field">
-          <span className="field-label">活动照片附件<small>选填 · 最多 9 张，JPG / PNG / WebP，单张不超过 10MB</small></span>
-          {(existingImages.length > 0 || newFiles.length > 0) && <div className="activity-editor-gallery">
-            {existingImages.map(image => <div className={cn('activity-editor-photo', image.removed && 'removed')} key={image.index}>
-              <AuthImage url={image.url} alt={`活动附件 ${image.index + 1}`} />
-              <button type="button" onClick={() => toggleExistingImage(image.index)} aria-label={image.removed ? '恢复图片' : '移除图片'}><X size={13} /></button>
-              {image.removed && <span className="activity-photo-removed-tag">保存后移除</span>}
-            </div>)}
-            {newFiles.map((item, index) => <div className="activity-editor-photo" key={item.preview}>
-              <img src={item.preview} alt={`待上传活动照片 ${index + 1}`} />
-              <button type="button" onClick={() => removeNewFile(index)} aria-label="移除图片"><X size={13} /></button>
-            </div>)}
-          </div>}
-          <label className="plan-file-input"><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { chooseAttachments(event.target.files); event.target.value = ''; }} /><span><Camera size={15} />添加活动照片（还可添加 {Math.max(0, 9 - existingImages.filter(image => !image.removed).length - newFiles.length)} 张）</span></label>
+          <span className="field-label">活动照片附件<small>选填 · 最多 {MAX_ACTIVITY_IMAGES} 张，支持分批上传，JPG / PNG / WebP，单张不超过 10MB</small></span>
+          {(existingImages.length > 0 || newFiles.length > 0) && <>
+            <div className="activity-editor-gallery">
+              {visibleExistingImages.map(image => <div className={cn('activity-editor-photo', image.removed && 'removed')} key={image.index}>
+                <AuthImage url={image.url} alt={`活动附件 ${image.index + 1}`} />
+                <button type="button" onClick={() => toggleExistingImage(image.index)} aria-label={image.removed ? '恢复图片' : '移除图片'}><X size={13} /></button>
+                {image.removed && <span className="activity-photo-removed-tag">保存后移除</span>}
+              </div>)}
+              {visibleNewFiles.map((item, index) => <div className="activity-editor-photo" key={item.preview}>
+                <img src={item.preview} alt={`待上传活动照片 ${index + 1}`} loading="lazy" />
+                <button type="button" onClick={() => removeNewFile(index)} aria-label="移除图片"><X size={13} /></button>
+              </div>)}
+            </div>
+            {editorTotalImages > EDITOR_PREVIEW_LIMIT && <button
+              type="button"
+              className="text-button activity-editor-gallery-toggle"
+              onClick={() => setEditorGalleryExpanded(value => !value)}
+            >{editorGalleryExpanded ? '收起照片' : `展开全部 ${editorTotalImages} 张（还有 ${hiddenEditorImages} 张）`}</button>}
+          </>}
+          <label className="plan-file-input"><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { chooseAttachments(event.target.files); event.target.value = ''; }} /><span><Camera size={15} />添加活动照片（还可添加 {Math.max(0, MAX_ACTIVITY_IMAGES - existingImages.filter(image => !image.removed).length - newFiles.length)} 张）</span></label>
+          {uploadStatus && <div className="activity-upload-status" role="status">{uploadStatus}</div>}
         </div>
       </form>
     </Modal>}

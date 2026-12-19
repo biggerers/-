@@ -1488,6 +1488,53 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(testDeletePost.status, 403);
   assert.equal(testDeletePost.body.error.code, 'TEST_READ_ONLY');
 
+  const batchActivityImages = new FormData();
+  batchActivityImages.append('images', imageBlob(), 'batch-a.png');
+  batchActivityImages.append('images', imageBlob(), 'batch-b.png');
+  const forbiddenActivityBatch = await request(base, `/api/activities/${activity.id}/images`, { token: student, method: 'POST', body: batchActivityImages });
+  assert.equal(forbiddenActivityBatch.status, 403);
+  const appendedActivityBatch = await request(base, `/api/activities/${activity.id}/images`, { token: admin, method: 'POST', body: batchActivityImages });
+  assert.equal(appendedActivityBatch.status, 201, JSON.stringify(appendedActivityBatch.body));
+  assert.equal(appendedActivityBatch.body.data.images.length, 4);
+  await app.locals.store.transaction(data => {
+    const target = data.activities.find(item => item.id === activity.id);
+    while (target.attachments.length < 299) target.attachments.push({ storedName: `${activity.id}_fake_${target.attachments.length}`, mimeType: 'image/png' });
+  });
+  const overflowActivityForm = new FormData();
+  overflowActivityForm.append('images', imageBlob(), 'overflow-a.png');
+  overflowActivityForm.append('images', imageBlob(), 'overflow-b.png');
+  const overflowActivity = await request(base, `/api/activities/${activity.id}/images`, { token: admin, method: 'POST', body: overflowActivityForm });
+  assert.equal(overflowActivity.status, 400, JSON.stringify(overflowActivity.body));
+  assert.equal(overflowActivity.body.error.code, 'FILE_LIMIT');
+  const lastActivityForm = new FormData();
+  lastActivityForm.append('images', imageBlob(), 'last.png');
+  const lastActivityImage = await request(base, `/api/activities/${activity.id}/images`, { token: admin, method: 'POST', body: lastActivityForm });
+  assert.equal(lastActivityImage.status, 201, JSON.stringify(lastActivityImage.body));
+  assert.equal(lastActivityImage.body.data.images.length, 300);
+  const fullActivity = await request(base, `/api/activities/${activity.id}/images`, { token: admin, method: 'POST', body: lastActivityForm });
+  assert.equal(fullActivity.status, 400, JSON.stringify(fullActivity.body));
+
+  const batchPostImages = new FormData();
+  batchPostImages.append('images', imageBlob(), 'post-batch-a.png');
+  batchPostImages.append('images', imageBlob(), 'post-batch-b.png');
+  const appendedPostBatch = await request(base, `/api/activities/${activity.id}/posts/${miniPostId}/images`, { token: peer, method: 'POST', body: batchPostImages });
+  assert.equal(appendedPostBatch.status, 201, JSON.stringify(appendedPostBatch.body));
+  assert.equal(appendedPostBatch.body.data.posts.find(item => item.id === miniPostId).images.length, 4);
+  await app.locals.store.transaction(data => {
+    const target = data.activityPosts.find(item => item.id === miniPostId);
+    while (target.images.length < 299) target.images.push({ storedName: `${miniPostId}_fake_${target.images.length}`, mimeType: 'image/png' });
+  });
+  const overflowPostBatch = await request(base, `/api/activities/${activity.id}/posts/${miniPostId}/images`, { token: peer, method: 'POST', body: batchPostImages });
+  assert.equal(overflowPostBatch.status, 400, JSON.stringify(overflowPostBatch.body));
+  assert.equal(overflowPostBatch.body.error.code, 'FILE_LIMIT');
+  const lastPostForm = new FormData();
+  lastPostForm.append('image', imageBlob(), 'post-last.png');
+  const lastPostImage = await request(base, `/api/activities/${activity.id}/posts/${miniPostId}/images`, { token: peer, method: 'POST', body: lastPostForm });
+  assert.equal(lastPostImage.status, 201, JSON.stringify(lastPostImage.body));
+  assert.equal(lastPostImage.body.data.posts.find(item => item.id === miniPostId).images.length, 300);
+  const fullPost = await request(base, `/api/activities/${activity.id}/posts/${miniPostId}/images`, { token: peer, method: 'POST', body: lastPostForm });
+  assert.equal(fullPost.status, 400, JSON.stringify(fullPost.body));
+
   const uploadsBefore = await fs.readdir(path.join(app.locals.store.directory, 'uploads'));
   assert.ok(uploadsBefore.some(name => name.startsWith(`${activity.id}_`)));
   const deleted = await request(base, `/api/activities/${activity.id}`, { token: admin, method: 'DELETE' });

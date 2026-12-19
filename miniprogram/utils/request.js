@@ -2,10 +2,18 @@ const config = require('./config.js');
 const TOKEN_KEY = 'tc_token';
 
 const getToken = () => wx.getStorageSync(TOKEN_KEY) || '';
-const setToken = token => (token ? wx.setStorageSync(TOKEN_KEY, token) : wx.removeStorageSync(TOKEN_KEY));
-let redirecting = false;
 const pendingGet = new Map();
 const downloadCache = new Map();
+const downloadPending = new Map();
+const setToken = token => {
+  const next = token || '';
+  if (getToken() !== next) {
+    downloadCache.clear();
+    downloadPending.clear();
+  }
+  return next ? wx.setStorageSync(TOKEN_KEY, next) : wx.removeStorageSync(TOKEN_KEY);
+};
+let redirecting = false;
 
 function handleUnauthorized(path) {
   if (redirecting) return;
@@ -108,22 +116,26 @@ function absoluteUrl(url) {
 }
 
 function downloadFile(path, timeout = 30000) {
-  if (downloadCache.has(path)) return Promise.resolve(downloadCache.get(path));
   const token = getToken();
-  return new Promise((resolve, reject) => {
+  const key = `${token}::${path}`;
+  if (downloadCache.has(key)) return Promise.resolve(downloadCache.get(key));
+  if (downloadPending.has(key)) return downloadPending.get(key);
+  const promise = new Promise((resolve, reject) => {
     wx.downloadFile({
       url: (path.indexOf('http://') === 0 || path.indexOf('https://') === 0) ? path : config.baseUrl + path,
       header: token ? { Authorization: `Bearer ${token}` } : {},
       timeout,
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          downloadCache.set(path, res.tempFilePath);
+          downloadCache.set(key, res.tempFilePath);
           resolve(res.tempFilePath);
         } else reject(new Error('图片加载失败'));
       },
       fail() { reject(new Error('图片加载失败')); }
     });
-  });
+  }).finally(() => { downloadPending.delete(key); });
+  downloadPending.set(key, promise);
+  return promise;
 }
 
 async function downloadFiles(paths, concurrency = 4) {

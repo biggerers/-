@@ -50,6 +50,9 @@ const projectUpload = multer({ storage: multer.memoryStorage(), limits: { fileSi
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '项目图片仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
 } });
+const MAX_ACTIVITY_IMAGES = 300;
+const MAX_POST_IMAGES = 300;
+const ACTIVITY_IMAGE_BATCH = 9;
 const activityUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10 }, fileFilter: (req, file, callback) => {
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '活动图片仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
@@ -2224,11 +2227,11 @@ export async function createApp(options = {}) {
     const data = viewOf(req);
     send(res, activityCollectionResponse(req.user, data));
   });
-  app.post('/api/activities', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: 9 }]), asyncRoute(async (req, res) => {
+  app.post('/api/activities', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
     const input = readActivityInput(req.body, null);
     const posterFile = req.files?.poster?.[0] || null;
     const attachmentFiles = req.files?.attachments || [];
-    if (attachmentFiles.length > 9) fail(400, '活动附件最多上传 9 张图片', 'FILE_LIMIT');
+    if (attachmentFiles.length > ACTIVITY_IMAGE_BATCH || attachmentFiles.length > MAX_ACTIVITY_IMAGES) fail(400, `活动附件最多 ${MAX_ACTIVITY_IMAGES} 张图片`, 'FILE_LIMIT');
     const id = uid('activity');
     const posterFileName = posterFile ? `${id}_poster_${crypto.randomUUID()}${activityImageExtension(posterFile)}` : null;
     const attachments = attachmentFiles.map((file, index) => ({
@@ -2246,14 +2249,15 @@ export async function createApp(options = {}) {
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === id), req.user, data), 201);
   }));
-  app.put('/api/activities/:id', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: 9 }]), asyncRoute(async (req, res) => {
+  app.put('/api/activities/:id', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
     const existing = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
     const input = readActivityInput(req.body, existing);
     const posterFile = req.files?.poster?.[0] || null;
     const attachmentFiles = req.files?.attachments || [];
     const existingAttachments = existing.attachments || [];
-    if (existingAttachments.length + attachmentFiles.length > 9) fail(400, '活动附件最多上传 9 张图片', 'FILE_LIMIT');
+    if (attachmentFiles.length > ACTIVITY_IMAGE_BATCH) fail(400, `每次最多补充 ${ACTIVITY_IMAGE_BATCH} 张活动照片`, 'FILE_LIMIT');
+    if (existingAttachments.length + attachmentFiles.length > MAX_ACTIVITY_IMAGES) fail(400, `活动附件最多 ${MAX_ACTIVITY_IMAGES} 张图片`, 'FILE_LIMIT');
     let posterFileName = existing.posterFileName || null;
     let previousPoster = null;
     if (posterFile) {
@@ -2283,6 +2287,38 @@ export async function createApp(options = {}) {
     if (previousPoster && previousPoster !== posterFileName) await fsPromises.rm(path.join(store.directory, 'uploads', path.basename(previousPoster)), { force: true }).catch(() => {});
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === existing.id), req.user, data));
+  }));
+  app.post('/api/activities/:id/images', auth, adminOnly, activityPhotoUpload.array('images', ACTIVITY_IMAGE_BATCH), asyncRoute(async (req, res) => {
+    const files = req.files || [];
+    if (!files.length) fail(400, '请选择活动照片', 'MISSING_FILE');
+    const data = viewOf(req);
+    const existing = (data.activities || []).find(item => item.id === req.params.id);
+    if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
+    if (files.length > ACTIVITY_IMAGE_BATCH) fail(400, `每次最多补充 ${ACTIVITY_IMAGE_BATCH} 张活动照片`, 'FILE_LIMIT');
+    const existingAttachments = existing.attachments || [];
+    if (existingAttachments.length + files.length > MAX_ACTIVITY_IMAGES) fail(400, `活动附件最多 ${MAX_ACTIVITY_IMAGES} 张图片`, 'FILE_LIMIT');
+    const newAttachments = files.map((file, index) => ({
+      storedName: `${existing.id}_img_${existingAttachments.length + index}_${crypto.randomUUID()}${activityImageExtension(file)}`,
+      mimeType: file.mimetype
+    }));
+    try {
+      await Promise.all(files.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', newAttachments[index].storedName), file.buffer)));
+      await store.transaction(data => {
+        const activity = (data.activities || []).find(item => item.id === existing.id);
+        if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+        activity.attachments ||= [];
+        if (activity.attachments.length + newAttachments.length > MAX_ACTIVITY_IMAGES) fail(400, `活动附件最多 ${MAX_ACTIVITY_IMAGES} 张图片`, 'FILE_LIMIT');
+        activity.attachments = [...activity.attachments, ...newAttachments];
+        activity.updatedBy = req.user.id;
+        activity.updatedAt = now();
+        addAudit(data, req.user.id, 'ACTIVITY_IMAGE_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」补充 ${newAttachments.length} 张照片`, null, { attached: newAttachments.length, total: activity.attachments.length });
+      });
+    } catch (error) {
+      await Promise.all(newAttachments.map(item => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(item.storedName)), { force: true }).catch(() => {})));
+      throw error;
+    }
+    const fresh = viewOf(req);
+    send(res, activitySummary((fresh.activities || []).find(item => item.id === existing.id), req.user, fresh), 201);
   }));
   app.delete('/api/activities/:id/images/:index', auth, adminOnly, asyncRoute(async (req, res) => {
     const existing = (viewOf(req).activities || []).find(item => item.id === req.params.id);
@@ -2338,14 +2374,14 @@ export async function createApp(options = {}) {
     if (!image) fail(404, '活动图片不存在', 'NOT_FOUND');
     sendStoredActivityFile(res, image.storedName, '活动图片不存在');
   });
-  app.post('/api/activities/:id/posts', auth, activityMemoryUpload.fields([{ name: 'images', maxCount: 9 }, { name: 'videos', maxCount: 1 }]), asyncRoute(async (req, res) => {
+  app.post('/api/activities/:id/posts', auth, activityMemoryUpload.fields([{ name: 'images', maxCount: ACTIVITY_IMAGE_BATCH }, { name: 'videos', maxCount: 1 }]), asyncRoute(async (req, res) => {
     if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const data = viewOf(req);
     const activity = (data.activities || []).find(item => item.id === req.params.id);
     if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
     const imageFiles = req.files?.images || [];
     const videoFiles = req.files?.videos || [];
-    if (imageFiles.length > 9) fail(400, '每次最多补充 9 张图片', 'FILE_LIMIT');
+    if (imageFiles.length > ACTIVITY_IMAGE_BATCH) fail(400, `每次最多上传 ${ACTIVITY_IMAGE_BATCH} 张图片，更多图片可在发布后继续补充`, 'FILE_LIMIT');
     if (videoFiles.length > 1) fail(400, '每条回忆最多上传 1 个视频', 'FILE_LIMIT');
     if (imageFiles.some(file => file.size > 10 * 1024 * 1024)) fail(400, '单张回忆图片不能超过 10 MB', 'FILE_LIMIT');
     const content = text(req.body.content, 1000);
@@ -2370,7 +2406,7 @@ export async function createApp(options = {}) {
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
   }));
-  app.post('/api/activities/:id/posts/:postId/images', auth, activityPhotoUpload.single('image'), asyncRoute(async (req, res) => {
+  app.post('/api/activities/:id/posts/:postId/images', auth, activityPhotoUpload.fields([{ name: 'image', maxCount: 1 }, { name: 'images', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
     if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const data = viewOf(req);
     const activity = (data.activities || []).find(item => item.id === req.params.id);
@@ -2378,17 +2414,29 @@ export async function createApp(options = {}) {
     const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === activity.id);
     if (!post) fail(404, '回忆记录不存在', 'NOT_FOUND');
     if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能补充自己的回忆记录', 'FORBIDDEN');
-    if (!req.file) fail(400, '请选择活动图片', 'MISSING_FILE');
-    if ((post.images || []).length >= 9) fail(400, '每条回忆最多 9 张图片', 'FILE_LIMIT');
-    const storedName = `${post.id}_${(post.images || []).length}_${crypto.randomUUID()}${activityImageExtension(req.file)}`;
-    await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), req.file.buffer);
-    await store.transaction(data => {
-      const target = (data.activityPosts || []).find(item => item.id === post.id);
-      if (!target) fail(404, '回忆记录不存在', 'NOT_FOUND');
-      target.images ||= [];
-      target.images.push({ storedName, mimeType: req.file.mimetype });
-      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」的回忆记录补充图片`, null, { postId: post.id });
-    });
+    const files = [...(req.files?.images || []), ...(req.files?.image || [])];
+    if (!files.length) fail(400, '请选择活动图片', 'MISSING_FILE');
+    if (files.length > ACTIVITY_IMAGE_BATCH) fail(400, `每次最多补充 ${ACTIVITY_IMAGE_BATCH} 张图片`, 'FILE_LIMIT');
+    const existingImages = post.images || [];
+    if (existingImages.length + files.length > MAX_POST_IMAGES) fail(400, `每条回忆最多 ${MAX_POST_IMAGES} 张图片`, 'FILE_LIMIT');
+    const images = files.map((file, index) => ({
+      storedName: `${post.id}_${existingImages.length + index}_${crypto.randomUUID()}${activityImageExtension(file)}`,
+      mimeType: file.mimetype
+    }));
+    try {
+      await Promise.all(files.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', images[index].storedName), file.buffer)));
+      await store.transaction(data => {
+        const target = (data.activityPosts || []).find(item => item.id === post.id);
+        if (!target) fail(404, '回忆记录不存在', 'NOT_FOUND');
+        target.images ||= [];
+        if (target.images.length + images.length > MAX_POST_IMAGES) fail(400, `每条回忆最多 ${MAX_POST_IMAGES} 张图片`, 'FILE_LIMIT');
+        target.images.push(...images);
+        addAudit(data, req.user.id, 'ACTIVITY_PHOTO_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」的回忆记录补充 ${images.length} 张图片`, null, { postId: post.id, images: images.length, total: target.images.length });
+      });
+    } catch (error) {
+      await Promise.all(images.map(item => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(item.storedName)), { force: true }).catch(() => {})));
+      throw error;
+    }
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
   }));

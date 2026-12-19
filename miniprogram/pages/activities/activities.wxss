@@ -3,6 +3,13 @@
 .act-empty-card .empty-title { margin-bottom: 10rpx; }
 .act-empty-card .small { line-height: 1.7; padding: 0 12rpx; }
 .act-subhead { display: flex; align-items: baseline; gap: 14rpx; padding: 8rpx 6rpx 16rpx; font-size: 26rpx; color: #132c4c; }
+.act-month-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14rpx; padding: 14rpx 6rpx 16rpx; margin-top: 6rpx; border-top: 1rpx solid #e8eef1; }
+.act-month-head:first-child { margin-top: 0; padding-top: 4rpx; border-top: 0; }
+.act-month-title { font-size: 32rpx; font-weight: 700; color: #132c4c; }
+.act-month-count { font-size: 23rpx; color: #8d9ba6; }
+.act-load-more { margin: 4rpx 0 28rpx; padding: 24rpx 20rpx; border-radius: 20rpx; background: #fff; border: 1rpx solid #e1ecee; color: #087c73; font-size: 26rpx; font-weight: 600; text-align: center; }
+.act-load-more:active { background: #eef8f6; }
+.act-list-end { padding: 8rpx 0 28rpx; text-align: center; font-size: 23rpx; color: #8d9ba6; }
 .act-card { padding: 26rpx 24rpx 28rpx; border-radius: 26rpx; margin-bottom: 24rpx; }
 .act-title-row { display: flex; align-items: flex-start; gap: 12rpx; }
 .act-title { flex: 1; min-width: 0; font-size: 36rpx; font-weight: 700; line-height: 1.4; color: #132c4c; word-break: break-word; }
@@ -13,11 +20,18 @@
 .act-map-link { flex-shrink: 0; margin-left: 8rpx; padding: 6rpx 16rpx; border-radius: 999rpx; background: #eaf7f5; color: #087c73; font-size: 22rpx; font-weight: 600; }
 .act-poster { position: relative; width: 100%; height: 372rpx; margin-top: 20rpx; border-radius: 22rpx; overflow: hidden; background: #e8f1f1; }
 .act-poster-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #e9f7f4 0%, #f2f8f7 52%, #fff5e9 100%); }
-.act-desc { margin-top: 20rpx; font-size: 27rpx; line-height: 1.82; color: #3d5568; white-space: pre-wrap; word-break: break-word; }
+.act-desc-block { margin-top: 20rpx; display: flex; flex-direction: column; align-items: flex-start; gap: 6rpx; }
+.act-desc { width: 100%; font-size: 27rpx; line-height: 1.82; color: #3d5568; white-space: pre-wrap; word-break: break-word; }
+.act-desc.is-collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.act-moment-text.is-collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.act-text-toggle { padding: 4rpx 0; font-size: 24rpx; font-weight: 600; line-height: 1.5; color: #087c73; }
 .act-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10rpx; margin-top: 18rpx; }
 .act-gallery.cols-1 { grid-template-columns: 440rpx; }
 .act-gallery.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 480rpx; }
 .act-gallery-item { position: relative; width: 100%; aspect-ratio: 1; border-radius: 16rpx; overflow: hidden; background: #edf2f4; }
+.act-more-mask { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2rpx; padding: 8rpx; box-sizing: border-box; background: linear-gradient(180deg, rgba(9, 22, 31, 0.2), rgba(9, 22, 31, 0.72)); color: #fff; text-align: center; }
+.act-more-title { font-size: 22rpx; font-weight: 700; line-height: 1.35; }
+.act-more-sub { font-size: 19rpx; color: #dbe7ec; line-height: 1.35; }
 .act-gallery.cols-1 .act-gallery-item { aspect-ratio: 4 / 3; }
 .act-fill { display: block; width: 100%; height: 100%; }
 .act-img-placeholder { display: flex; align-items: center; justify-content: center; background: #edf2f5; }
@@ -25,6 +39,8 @@
 .act-section-title { font-size: 28rpx; font-weight: 700; line-height: 1.4; color: #173f5f; }
 .act-composer { display: flex; flex-direction: column; gap: 16rpx; padding: 20rpx; border-radius: 24rpx; background: #fff; border: 1rpx solid #e1ecee; box-shadow: 0 6rpx 24rpx rgba(18, 49, 76, 0.04); }
 .act-post-input { width: 100%; height: 104rpx; min-height: 104rpx; padding: 0; border: 0; border-radius: 0; background: transparent; color: #1c2b3f; font-size: 27rpx; line-height: 1.6; box-sizing: border-box; }
+.act-resume-note { padding: 16rpx 18rpx; border-radius: 16rpx; background: #fff7e8; color: #8a5a12; font-size: 24rpx; line-height: 1.65; }
+.act-upload-progress { font-size: 23rpx; font-weight: 600; line-height: 1.6; color: #087c73; }
 .act-draft-photos { display: flex; flex-wrap: wrap; gap: 12rpx; }
 .act-draft-photo { position: relative; width: 124rpx; height: 124rpx; border-radius: 14rpx; overflow: hidden; background: #e9eff1; flex: none; }
 .act-draft-photo .act-fill { width: 100%; height: 100%; }
@@ -39,7 +55,8 @@
 .act-moment { display: flex; align-items: flex-start; gap: 14rpx; }
 .act-moment-body { min-width: 0; display: flex; flex-direction: column; }
 .act-moment-name { align-items: baseline; flex-wrap: wrap; gap: 10rpx; font-size: 25rpx; color: #1c4a58; }
-.act-moment-text { margin-top: 8rpx; font-size: 26rpx; line-height: 1.72; color: #3b5264; white-space: pre-wrap; word-break: break-word; }
+.act-moment-content { margin-top: 8rpx; display: flex; flex-direction: column; align-items: flex-start; gap: 4rpx; }
+.act-moment-text { width: 100%; font-size: 26rpx; line-height: 1.72; color: #3b5264; white-space: pre-wrap; word-break: break-word; }
 .act-moment-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8rpx; margin-top: 12rpx; max-width: 480rpx; }
 .act-moment-photos.count-1 { grid-template-columns: minmax(0, 360rpx); }
 .act-moment-photos.count-2, .act-moment-photos.count-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 336rpx; }
@@ -50,3 +67,16 @@
 .act-moment-photo { position: relative; width: 100%; aspect-ratio: 1; border-radius: 14rpx; overflow: hidden; background: #edf2f4; }
 .act-moment-photos.count-1 .act-moment-photo { aspect-ratio: 4 / 3; }
 .act-link-danger { flex-shrink: 0; padding: 4rpx 8rpx; color: #c65353; font-size: 23rpx; }
+.act-album-mask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 1000; display: flex; align-items: flex-end; background: rgba(7, 15, 22, 0.66); }
+.act-album { width: 100%; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 32rpx 32rpx 0 0; background: #fff; padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box; }
+.act-album-head { display: flex; align-items: center; gap: 14rpx; padding: 26rpx 26rpx 18rpx; border-bottom: 1rpx solid #edf1f3; }
+.act-album-title { min-width: 0; font-size: 30rpx; font-weight: 700; line-height: 1.4; color: #132c4c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-album-count { flex-shrink: 0; font-size: 23rpx; color: #8d9ba6; }
+.act-album-close { flex-shrink: 0; width: 60rpx; height: 60rpx; border-radius: 50%; background: #f1f6f7; color: #526878; font-size: 42rpx; line-height: 56rpx; text-align: center; }
+.act-album-scroll { max-height: 70vh; box-sizing: border-box; }
+.act-album-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8rpx; padding: 20rpx 24rpx 8rpx; }
+.act-album-item { position: relative; width: 100%; aspect-ratio: 1; border-radius: 14rpx; overflow: hidden; background: #edf2f4; }
+.act-album-item .act-fill { width: 100%; height: 100%; }
+.act-album-more { margin: 8rpx 24rpx 16rpx; padding: 22rpx; border-radius: 18rpx; background: #f5faf9; border: 1rpx solid #dcebea; color: #087c73; font-size: 25rpx; font-weight: 600; text-align: center; }
+.act-album-end { padding: 18rpx 24rpx 6rpx; text-align: center; font-size: 23rpx; color: #8d9ba6; }
+.act-album-tip { padding: 12rpx 24rpx 24rpx; text-align: center; font-size: 21rpx; line-height: 1.5; color: #9aa8b2; }

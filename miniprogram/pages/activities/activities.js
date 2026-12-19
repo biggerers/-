@@ -2,24 +2,54 @@ const { request, uploadFile, downloadFile, downloadFiles, getToken } = require('
 const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
-const MAX_POST_PHOTOS = 9;
+const MAX_POST_PHOTOS = 300;
 const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
 const POST_VIDEO_PATTERN = /\.(mp4|mov|webm|m4v)$/i;
+const PAST_PAGE_SIZE = 4;
+const GALLERY_PREVIEW_LIMIT = 9;
+const ALBUM_PAGE_SIZE = 18;
+const MAX_POST_PICK = 20;
 
-const decorateActivity = (activity, bucketLabel, bucketTone, imageMap) => {
+const pad2 = value => String(value).padStart(2, '0');
+const monthKeyOf = value => {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return 'unknown';
+  const shifted = new Date(parsed.getTime() + 8 * 3600000);
+  return `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}`;
+};
+const monthLabelOf = key => /^\d{4}-\d{2}$/.test(key) ? `${key.slice(0, 4)}年${Number(key.slice(5, 7))}月` : '日期待确认';
+const estimateTextLines = (value, charsPerLine = 24) => String(value || '').split(/\r?\n/).reduce((total, line) => {
+  let units = 0;
+  for (const character of line) units += /[\u2E80-\u9FFF\uFF00-\uFFEF]/.test(character) ? 1 : 0.56;
+  return total + Math.max(1, Math.ceil(units / charsPerLine));
+}, 0);
+const descriptionIsLong = value => estimateTextLines(value, 24) > 4;
+
+const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpanded) => {
   const version = encodeURIComponent(activity.updatedAt || activity.createdAt || '');
   const posterUrl = activity.posterUrl ? `${activity.posterUrl}?v=${version}` : '';
   const images = (activity.images || []).map(image => {
     const url = `${image.url}?v=${version}`;
     return { ...image, url, src: imageMap[url] || '' };
   });
+  const previewImages = images.slice(0, GALLERY_PREVIEW_LIMIT);
   const canViewMemories = activity.canViewMemories !== false;
-  const posts = canViewMemories ? (activity.posts || []).map(post => ({
-    ...post,
-    dateText: fmt.date(post.createdAt, true),
-    images: (post.images || []).map(image => ({ ...image, src: imageMap[image.url] || '' })),
-    videos: (post.videos || []).map((video, index) => ({ ...video, key: `${post.id}_${index}` }))
-  })) : [];
+  const posts = canViewMemories ? (activity.posts || []).map(post => {
+    const postImages = (post.images || []).map(image => ({ ...image, src: imageMap[image.url] || '' }));
+    return {
+      ...post,
+      dateText: fmt.date(post.createdAt, true),
+      images: postImages,
+      previewImages: postImages.slice(0, GALLERY_PREVIEW_LIMIT),
+      imagesMore: postImages.length > GALLERY_PREVIEW_LIMIT,
+      imagesTotal: postImages.length,
+      photoClass: postImages.length > GALLERY_PREVIEW_LIMIT ? GALLERY_PREVIEW_LIMIT : postImages.length,
+      contentLong: estimateTextLines(post.content, 25) > 5,
+      contentExpanded: Boolean((descExpanded || {})[post.id]),
+      videos: (post.videos || []).map((video, index) => ({ ...video, key: `${post.id}_${index}` }))
+    };
+  }) : [];
+  const description = activity.description || '';
   return {
     ...activity,
     type: activity.type || '运动',
@@ -30,21 +60,21 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap) => {
     posterUrl,
     posterSrc: posterUrl ? (imageMap[posterUrl] || '') : '',
     images,
+    previewImages,
+    galleryMore: images.length > GALLERY_PREVIEW_LIMIT,
+    galleryTotal: images.length + (posterUrl ? 1 : 0),
+    description,
+    descLong: descriptionIsLong(description),
+    descExpanded: Boolean((descExpanded || {})[activity.id]),
     posts,
     hasCoord: activity.latitude != null && activity.longitude != null
   };
 };
 
-const imageUrlsOf = collection => {
-  const urls = new Set();
-  const addActivity = activity => {
-    const version = encodeURIComponent(activity.updatedAt || activity.createdAt || '');
-    if (activity.posterUrl) urls.add(`${activity.posterUrl}?v=${version}`);
-    (activity.images || []).forEach(image => urls.add(`${image.url}?v=${version}`));
-    (activity.posts || []).forEach(post => (post.images || []).forEach(image => urls.add(image.url)));
-  };
-  ['thisWeek', 'upcoming', 'past'].forEach(key => (collection[key] || []).forEach(addActivity));
-  return Array.from(urls);
+const addActivityImageUrls = (activity, add) => {
+  if (activity.posterUrl) add(activity.posterUrl);
+  (activity.previewImages || []).forEach(image => add(image.url));
+  (activity.posts || []).forEach(post => (post.previewImages || []).forEach(image => add(image.url)));
 };
 
 Page({
@@ -61,13 +91,21 @@ Page({
     thisWeek: [],
     upcoming: [],
     past: [],
+    visiblePast: [],
+    visiblePastCount: PAST_PAGE_SIZE,
+    descExpanded: {},
     imageMap: {},
+    album: null,
+    maxPostPhotos: MAX_POST_PHOTOS,
     postContents: {},
     postFiles: {},
     postPreviews: {},
     postVideos: {},
     postVideoThumbs: {},
     postVideoMap: {},
+    postDraftExpanded: {},
+    postResume: {},
+    postUploadProgress: {},
     postVideoBusy: '',
     postBusyId: ''
   },
@@ -79,10 +117,15 @@ Page({
     await this.load();
     wx.stopPullDownRefresh();
   },
+  onReachBottom() {
+    if (this.data.album || this.data.tab !== 'past') return;
+    this.loadMorePast();
+  },
   onShareAppMessage() {
     return { title: '同窗进阶 · 一起把活动回忆留在这里', path: '/pages/activities/activities', imageUrl: '/assets/share-cover.png' };
   },
   refresh() { this.load(); },
+  noop() {},
   async load() {
     const seq = (this._loadSeq || 0) + 1;
     this._loadSeq = seq;
@@ -95,9 +138,9 @@ Page({
       const collection = await request('/api/activities');
       if (seq !== this._loadSeq) return;
       this._collection = collection;
-      this.setData({ loading: false, error: '', me });
+      this.setData({ loading: false, error: '', me, album: null });
       this.applyCollection(collection);
-      this.loadImages(collection).catch(() => {});
+      this.loadImages().catch(() => {});
     } catch (error) {
       if (error.status === 401 || seq !== this._loadSeq) return;
       this.setData({ loading: false, error: error.message });
@@ -106,42 +149,171 @@ Page({
   applyCollection(collection) {
     const current = collection || this._collection || { thisWeek: [], upcoming: [], past: [] };
     const imageMap = this.data.imageMap || {};
-    const thisWeek = (current.thisWeek || []).map(activity => decorateActivity(activity, '本周活动', 'success', imageMap));
-    const upcoming = (current.upcoming || []).map(activity => decorateActivity(activity, '即将开始', 'warning', imageMap));
-    const past = (current.past || []).map(activity => decorateActivity(activity, '往期回忆', 'muted', imageMap));
+    const descExpanded = this.data.descExpanded || {};
+    const thisWeek = (current.thisWeek || []).map(activity => decorateActivity(activity, '本周活动', 'success', imageMap, descExpanded));
+    const upcoming = (current.upcoming || []).map(activity => decorateActivity(activity, '即将开始', 'warning', imageMap, descExpanded));
+    const past = (current.past || []).map(activity => decorateActivity(activity, '往期回忆', 'muted', imageMap, descExpanded));
+    const monthCounts = {};
+    (current.past || []).forEach(activity => {
+      const key = monthKeyOf(activity.startsAt);
+      monthCounts[key] = (monthCounts[key] || 0) + 1;
+    });
+    const visiblePastCount = past.length ? Math.min(past.length, Math.max(PAST_PAGE_SIZE, Number(this.data.visiblePastCount) || PAST_PAGE_SIZE)) : PAST_PAGE_SIZE;
+    let previousMonth = '';
+    const visiblePast = past.slice(0, visiblePastCount).map(activity => {
+      const monthKey = monthKeyOf(activity.startsAt);
+      const showMonth = monthKey !== previousMonth;
+      previousMonth = monthKey;
+      return { ...activity, showMonth, monthLabel: monthLabelOf(monthKey), monthCount: monthCounts[monthKey] || 1 };
+    });
     const tabs = [
       { key: 'week', label: '本周活动', count: thisWeek.length + upcoming.length },
       { key: 'past', label: '往期回忆', count: past.length }
     ];
+    const currentAlbum = this.data.album;
+    const album = currentAlbum ? {
+      ...currentAlbum,
+      visibleImages: (currentAlbum.visibleImages || []).map(image => ({ ...image, src: imageMap[image.url] || '' }))
+    } : null;
     this.setData({
       thisWeek,
       upcoming,
       past,
+      visiblePast,
+      visiblePastCount,
       tabs,
+      album,
       hasData: thisWeek.length + upcoming.length + past.length > 0
     });
   },
-  async loadImages(collection) {
-    const currentUrls = imageUrlsOf(collection);
-    const imageMap = { ...(this.data.imageMap || {}) };
-    const pending = currentUrls.filter(url => !imageMap[url]);
-    if (!pending.length) return;
-    const loaded = await downloadFiles(pending, 4);
-    let changed = false;
-    pending.forEach((url, index) => {
-      if (loaded[index]) { imageMap[url] = loaded[index]; changed = true; }
-    });
-    if (!changed) return;
-    this.setData({ imageMap });
-    const latest = this._collection || collection;
-    if (latest === collection) this.applyCollection(collection);
-    else this.loadImages(latest).catch(() => {});
+  activeImageUrls() {
+    const urls = new Set();
+    const add = url => { if (url) urls.add(url); };
+    if (this.data.tab === 'week') {
+      (this.data.thisWeek || []).forEach(activity => addActivityImageUrls(activity, add));
+      (this.data.upcoming || []).forEach(activity => addActivityImageUrls(activity, add));
+    } else {
+      (this.data.visiblePast || []).forEach(activity => addActivityImageUrls(activity, add));
+    }
+    if (this.data.album) (this.data.album.visibleImages || []).forEach(image => add(image.url));
+    return Array.from(urls);
+  },
+  async loadImages() {
+    if (this._imageLoading) { this._imageReload = true; return; }
+    this._imageLoading = true;
+    try {
+      do {
+        this._imageReload = false;
+        const pending = this.activeImageUrls().filter(url => !this.data.imageMap[url]);
+        if (!pending.length) break;
+        const loaded = await downloadFiles(pending, 6);
+        const imageMap = { ...(this.data.imageMap || {}) };
+        let changed = false;
+        pending.forEach((url, index) => {
+          if (loaded[index] && !imageMap[url]) { imageMap[url] = loaded[index]; changed = true; }
+        });
+        if (!changed) break;
+        this.setData({ imageMap });
+        this.applyCollection(this._collection);
+      } while (this._imageReload);
+    } finally {
+      this._imageLoading = false;
+    }
   },
   switchTab(event) {
     const tab = event.currentTarget.dataset.key;
     if (tab === this.data.tab) return;
     haptic();
-    this.setData({ tab });
+    this.setData({ tab }, () => { this.loadImages().catch(() => {}); });
+  },
+  loadMorePast() {
+    if (this.data.tab !== 'past') return;
+    const nextCount = Math.min(this.data.past.length, this.data.visiblePastCount + PAST_PAGE_SIZE);
+    if (nextCount <= this.data.visiblePastCount) return;
+    this.setData({ visiblePastCount: nextCount });
+    this.applyCollection(this._collection);
+    this.loadImages().catch(() => {});
+  },
+  toggleDescription(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) return;
+    const descExpanded = { ...(this.data.descExpanded || {}), [id]: !(this.data.descExpanded || {})[id] };
+    this.setData({ descExpanded });
+    this.applyCollection(this._collection);
+  },
+  togglePostContent(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) return;
+    const descExpanded = { ...(this.data.descExpanded || {}), [id]: !(this.data.descExpanded || {})[id] };
+    this.setData({ descExpanded });
+    this.applyCollection(this._collection);
+  },
+  togglePostDraft(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) return;
+    this.setData({ postDraftExpanded: { ...(this.data.postDraftExpanded || {}), [id]: !(this.data.postDraftExpanded || {})[id] } });
+  },
+  openAlbum(event) {
+    const { kind, id, postId } = event.currentTarget.dataset;
+    const activity = this.findActivity(id);
+    if (!activity) return;
+    let title = `${activity.title} · 活动照片`;
+    let images = [];
+    if (kind === 'post') {
+      const post = (activity.posts || []).find(item => item.id === postId);
+      if (!post || !post.images.length) return;
+      title = `${post.user ? (post.user.displayName || '同窗') : '同窗'} · 活动回忆`;
+      images = post.images.map(image => ({ url: image.url }));
+    } else {
+      if (activity.posterUrl) images.push({ url: activity.posterUrl });
+      activity.images.forEach(image => images.push({ url: image.url }));
+    }
+    if (!images.length) return;
+    const imageMap = this.data.imageMap || {};
+    const visibleImages = images.slice(0, ALBUM_PAGE_SIZE).map(image => ({ ...image, src: imageMap[image.url] || '' }));
+    this.setData({
+      album: {
+        kind,
+        activityId: id,
+        postId: postId || '',
+        title,
+        images,
+        visibleImages,
+        total: images.length,
+        hasMore: visibleImages.length < images.length
+      }
+    }, () => { this.loadImages().catch(() => {}); });
+  },
+  loadMoreAlbum() {
+    const album = this.data.album;
+    if (!album || !album.hasMore) return;
+    const imageMap = this.data.imageMap || {};
+    const visibleImages = album.images.slice(0, album.visibleImages.length + ALBUM_PAGE_SIZE).map(image => ({ ...image, src: imageMap[image.url] || '' }));
+    this.setData({
+      album: { ...album, visibleImages, hasMore: visibleImages.length < album.images.length }
+    }, () => { this.loadImages().catch(() => {}); });
+  },
+  closeAlbum() {
+    this.setData({ album: null });
+  },
+  async previewAlbumImage(event) {
+    const album = this.data.album;
+    if (!album) return;
+    const target = album.visibleImages[Number(event.currentTarget.dataset.index)];
+    if (!target) return;
+    try {
+      const imageMap = { ...(this.data.imageMap || {}) };
+      if (!imageMap[target.url]) {
+        imageMap[target.url] = await downloadFile(target.url);
+        this.setData({ imageMap });
+        this.applyCollection(this._collection);
+      }
+      const urls = album.visibleImages.map(image => imageMap[image.url]).filter(Boolean);
+      const current = imageMap[target.url];
+      wx.previewImage({ current, urls: urls.length ? urls : [current] });
+    } catch (error) {
+      toast('图片加载失败，请稍后重试');
+    }
   },
   activities() {
     return [...(this.data.thisWeek || []), ...(this.data.upcoming || []), ...(this.data.past || [])];
@@ -149,27 +321,50 @@ Page({
   findActivity(id) {
     return this.activities().find(activity => activity.id === id);
   },
-  previewActivityImage(event) {
+  async previewActivityImage(event) {
     const { id, type, index } = event.currentTarget.dataset;
     const activity = this.findActivity(id);
     if (!activity) return;
-    const urls = [];
-    if (activity.posterSrc) urls.push(activity.posterSrc);
-    activity.images.forEach(image => { if (image.src) urls.push(image.src); });
-    const current = type === 'poster' ? activity.posterSrc : (activity.images[Number(index)] && activity.images[Number(index)].src);
-    if (!current) return;
-    wx.previewImage({ current, urls: urls.length ? urls : [current] });
+    const targetUrl = type === 'poster' ? activity.posterUrl : (activity.images[Number(index)] && activity.images[Number(index)].url);
+    if (!targetUrl) return;
+    try {
+      const imageMap = { ...(this.data.imageMap || {}) };
+      if (!imageMap[targetUrl]) {
+        imageMap[targetUrl] = await downloadFile(targetUrl);
+        this.setData({ imageMap });
+        this.applyCollection(this._collection);
+      }
+      const urls = [];
+      if (activity.posterUrl && imageMap[activity.posterUrl]) urls.push(imageMap[activity.posterUrl]);
+      activity.previewImages.forEach(image => {
+        if (imageMap[image.url] && !urls.includes(imageMap[image.url])) urls.push(imageMap[image.url]);
+      });
+      if (!urls.includes(imageMap[targetUrl])) urls.push(imageMap[targetUrl]);
+      wx.previewImage({ current: imageMap[targetUrl], urls });
+    } catch (error) {
+      toast('图片加载失败，请稍后重试');
+    }
   },
-  previewPostImage(event) {
+  async previewPostImage(event) {
     const { activityId, postId, index } = event.currentTarget.dataset;
     const activity = this.findActivity(activityId);
-    const post = activity && activity.posts.find(item => item.id === postId);
+    const post = activity && (activity.posts || []).find(item => item.id === postId);
     if (!post) return;
-    const urls = post.images.map(image => image.src).filter(Boolean);
-    const target = post.images[Number(index)];
-    const current = target && target.src;
-    if (!current) return;
-    wx.previewImage({ current, urls: urls.length ? urls : [current] });
+    const target = post.previewImages[Number(index)];
+    if (!target) return;
+    try {
+      const imageMap = { ...(this.data.imageMap || {}) };
+      if (!imageMap[target.url]) {
+        imageMap[target.url] = await downloadFile(target.url);
+        this.setData({ imageMap });
+        this.applyCollection(this._collection);
+      }
+      const urls = post.previewImages.map(image => imageMap[image.url]).filter(Boolean);
+      if (!urls.includes(imageMap[target.url])) urls.push(imageMap[target.url]);
+      wx.previewImage({ current: imageMap[target.url], urls });
+    } catch (error) {
+      toast('图片加载失败，请稍后重试');
+    }
   },
   openLocation(event) {
     const activity = this.findActivity(event.currentTarget.dataset.id);
@@ -191,9 +386,11 @@ Page({
     const existingFiles = this.data.postFiles[id] || [];
     const existingPreviews = this.data.postPreviews[id] || [];
     const remainImages = Math.max(0, MAX_POST_PHOTOS - existingFiles.length);
-    if (remainImages <= 0 && this.data.postVideos[id]) { toast('最多添加 9 张图片和 1 个视频'); return; }
+    const hasVideo = Boolean(this.data.postVideos[id]);
+    if (remainImages <= 0 && hasVideo) { toast(`最多添加 ${MAX_POST_PHOTOS} 张图片和 1 个视频`); return; }
+    const pickCount = Math.min(MAX_POST_PICK, Math.max(1, remainImages + (hasVideo ? 0 : 1)));
     wx.chooseMedia({
-      count: Math.min(9, Math.max(1, remainImages + 1)),
+      count: pickCount,
       mediaType: remainImages > 0 ? ['image', 'video'] : ['video'],
       sourceType: ['album', 'camera'],
       maxDuration: 60,
@@ -220,7 +417,7 @@ Page({
           }
         });
         if (oversizedVideo) toast('单个视频不能超过 50 MB');
-        if (skippedImages) toast('每次最多添加 9 张图片');
+        if (skippedImages) toast(`每条回忆最多添加 ${MAX_POST_PHOTOS} 张图片`);
         else if (skippedVideos) toast('每条回忆最多添加 1 个视频');
         const nextData = {};
         if (newImages.length) {
@@ -256,7 +453,7 @@ Page({
   async playPostVideo(event) {
     const { activityId, postId, index } = event.currentTarget.dataset;
     const activity = this.findActivity(activityId);
-    const post = activity && activity.posts.find(item => item.id === postId);
+    const post = activity && (activity.posts || []).find(item => item.id === postId);
     const video = post && (post.videos || [])[Number(index)];
     if (!video) return;
     const key = `${post.id}_${Number(index)}`;
@@ -277,70 +474,159 @@ Page({
     const postPreviews = { ...this.data.postPreviews };
     const postVideos = { ...this.data.postVideos };
     const postVideoThumbs = { ...this.data.postVideoThumbs };
+    const postResume = { ...this.data.postResume };
+    const postUploadProgress = { ...this.data.postUploadProgress };
+    const postDraftExpanded = { ...this.data.postDraftExpanded };
     delete postContents[id];
     delete postFiles[id];
     delete postPreviews[id];
     delete postVideos[id];
     delete postVideoThumbs[id];
-    this.setData({ postContents, postFiles, postPreviews, postVideos, postVideoThumbs });
+    delete postResume[id];
+    delete postUploadProgress[id];
+    delete postDraftExpanded[id];
+    this.setData({ postContents, postFiles, postPreviews, postVideos, postVideoThumbs, postResume, postUploadProgress, postDraftExpanded });
+  },
+  setPostProgress(id, text) {
+    this.setData({ postUploadProgress: { ...this.data.postUploadProgress, [id]: text || '' } });
   },
   async submitPost(event) {
     const id = event.currentTarget.dataset.id;
     if (this.data.postBusyId) return;
+    const resumePostId = this.data.postResume[id] || '';
     const files = this.data.postFiles[id] || [];
     const video = this.data.postVideos[id] || '';
     const content = (this.data.postContents[id] || '').trim();
-    if (!content && !files.length && !video) { toast('请填写回忆内容或至少选择图片或视频'); return; }
+    if (resumePostId) {
+      if (!files.length && !video) { this.clearPostDraft(id); toast('没有待继续上传的内容'); return; }
+    } else if (!content && !files.length && !video) {
+      toast('请填写回忆内容或至少选择图片或视频');
+      return;
+    }
     const previousIds = new Set(((this.findActivity(id) || {}).posts || []).map(post => post.id));
     this.setData({ postBusyId: id });
-    let createdPostId = '';
+    let createdPostId = resumePostId;
+    let pendingFiles = resumePostId ? files.slice() : [];
+    let videoUploaded = false;
+    this.setPostProgress(id, resumePostId ? '正在继续上传回忆…' : '正在发布回忆…');
+    const uploadImages = async (postId, startIndex) => {
+      const queue = [];
+      for (let i = startIndex; i < files.length; i += 1) queue.push(i);
+      if (!queue.length) { pendingFiles = []; return; }
+      let cursor = 0;
+      let completed = startIndex;
+      const succeeded = new Set();
+      let lastError = null;
+      this.setPostProgress(id, `正在上传图片 ${Math.min(startIndex + 1, files.length)}/${files.length}…`);
+      const worker = async () => {
+        while (cursor < queue.length) {
+          const index = queue[cursor];
+          cursor += 1;
+          try {
+            await uploadFile(`/api/activities/${id}/posts/${postId}/images`, {
+              filePath: files[index],
+              name: 'image'
+            });
+            succeeded.add(index);
+          } catch (error) {
+            lastError = error;
+          }
+          completed += 1;
+          this.setPostProgress(id, `正在上传图片 ${Math.min(completed, files.length)}/${files.length}…`);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+      if (succeeded.size !== queue.length) {
+        pendingFiles = files.filter((_, index) => index >= startIndex && !succeeded.has(index));
+        throw lastError || new Error('图片上传失败');
+      }
+      pendingFiles = [];
+    };
     try {
-      if (!files.length && !video) {
-        await request(`/api/activities/${id}/posts`, { method: 'POST', data: { content } });
-      } else {
-        let activity;
-        if (files.length) {
-          activity = await uploadFile(`/api/activities/${id}/posts`, {
-            filePath: files[0],
-            name: 'images',
-            formData: { content }
-          });
-        } else {
-          activity = await uploadFile(`/api/activities/${id}/posts`, {
+      if (resumePostId) {
+        if (files.length) await uploadImages(resumePostId, 0);
+        if (video) {
+          this.setPostProgress(id, '正在上传视频…');
+          await uploadFile(`/api/activities/${id}/posts/${resumePostId}/videos`, {
             filePath: video,
-            name: 'videos',
-            formData: { content },
+            name: 'video',
             timeout: 180000
           });
+          videoUploaded = true;
         }
-        const created = (activity.posts || []).find(post => !previousIds.has(post.id) && post.isMine) || (activity.posts || [])[0];
-        createdPostId = created ? created.id : '';
-        if (!createdPostId) throw new Error('回忆记录已提交，请刷新查看');
-        for (let index = 1; index < files.length; index += 1) {
-          await uploadFile(`/api/activities/${id}/posts/${createdPostId}/images`, {
-            filePath: files[index],
-            name: 'image'
-          });
-        }
-        if (video && files.length) {
+      } else if (!files.length && !video) {
+        await request(`/api/activities/${id}/posts`, { method: 'POST', data: { content } });
+      } else if (files.length) {
+        this.setPostProgress(id, files.length > 1 ? `正在发布回忆（图片 1/${files.length}）…` : '正在发布回忆…');
+        const activity = await uploadFile(`/api/activities/${id}/posts`, {
+          filePath: files[0],
+          name: 'images',
+          formData: { content }
+        });
+        const created = (activity.posts || []).find(post => post.isMine && !previousIds.has(post.id)) || (activity.posts || []).find(post => !previousIds.has(post.id));
+        if (!created || !created.id) throw new Error('回忆已提交，但未能定位新记录，请刷新查看');
+        createdPostId = created.id;
+        if (files.length > 1) await uploadImages(createdPostId, 1);
+        else pendingFiles = [];
+        if (video) {
+          this.setPostProgress(id, '正在上传视频…');
           await uploadFile(`/api/activities/${id}/posts/${createdPostId}/videos`, {
             filePath: video,
             name: 'video',
             timeout: 180000
           });
+          videoUploaded = true;
         }
+      } else {
+        this.setPostProgress(id, '正在发布回忆…');
+        const activity = await uploadFile(`/api/activities/${id}/posts`, {
+          filePath: video,
+          name: 'videos',
+          formData: { content },
+          timeout: 180000
+        });
+        const created = (activity.posts || []).find(post => post.isMine && !previousIds.has(post.id)) || (activity.posts || []).find(post => !previousIds.has(post.id));
+        createdPostId = created ? created.id : '';
+        videoUploaded = true;
+        pendingFiles = [];
       }
       this.clearPostDraft(id);
       haptic();
-      toast('回忆记录已补充', 'success');
+      toast(resumePostId ? '剩余回忆内容已上传完成' : '回忆记录已补充', 'success');
       await this.load();
     } catch (error) {
       if (createdPostId) {
-        this.clearPostDraft(id);
-        haptic();
-        toast('回忆记录已发布，部分图片或视频未上传成功');
-        await this.load();
+        const pendingVideo = Boolean(video && !videoUploaded);
+        const pendingCount = pendingFiles.length + (pendingVideo ? 1 : 0);
+        if (pendingCount > 0) {
+          const nextData = {
+            postResume: { ...this.data.postResume, [id]: createdPostId },
+            postContents: { ...this.data.postContents, [id]: '' },
+            postFiles: { ...this.data.postFiles, [id]: pendingFiles },
+            postPreviews: { ...this.data.postPreviews, [id]: pendingFiles },
+            postUploadProgress: { ...this.data.postUploadProgress, [id]: '' }
+          };
+          if (pendingVideo) {
+            nextData.postVideos = { ...this.data.postVideos, [id]: video };
+          } else {
+            const postVideos = { ...this.data.postVideos };
+            const postVideoThumbs = { ...this.data.postVideoThumbs };
+            delete postVideos[id];
+            delete postVideoThumbs[id];
+            nextData.postVideos = postVideos;
+            nextData.postVideoThumbs = postVideoThumbs;
+          }
+          this.setData(nextData);
+          haptic();
+          toast(`回忆已发布，剩余 ${pendingCount} 项未上传，已保留草稿，可点击「继续上传」`);
+          await this.load();
+        } else {
+          this.clearPostDraft(id);
+          toast('回忆记录已补充', 'success');
+          await this.load();
+        }
       } else {
+        this.setPostProgress(id, '');
         toast(error.message);
       }
     } finally {
