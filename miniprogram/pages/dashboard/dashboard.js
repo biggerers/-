@@ -1,6 +1,6 @@
 const { request, getToken } = require('../../utils/request.js');
 const cache = require('../../utils/cache.js');
-const { haptic, toast, prompt } = require('../../utils/ui.js');
+const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 const weeklyTaskTone = status => ({ DONE: 'success', DONE_BEFORE_WEEK: 'muted', SUBMITTED: 'blue', PENDING: 'warning' }[status] || 'soft');
@@ -388,17 +388,33 @@ Page({
       this.setData({ togglingLike: false });
     }
   },
-  async suggestTask() {
-    const { selectedTask } = this.data;
-    if (!selectedTask) return;
-    const content = await prompt({ title: '私下提建议', placeholderText: '写下你的建议，仅对方可见', maxlength: 200 });
-    if (content === null) return;
-    if (!content) { toast('请填写建议内容'); return; }
+  async toggleDislike() {
+    const { selectedTask, selectedLeader, togglingLike } = this.data;
+    if (!selectedTask || togglingLike) return;
+    const previousTask = selectedTask;
+    const previousLeader = selectedLeader;
+    const previousBoard = this.data.leaderboard;
+    const nextCount = Number(selectedTask.dislikeCount || 0) + 1;
+    const nextTask = { ...selectedTask, dislikeCount: nextCount, dislikedByMe: true };
+    const nextLeaderDislike = selectedLeader ? Number(selectedLeader.dislikedCount || 0) + 1 : 0;
+    haptic();
+    this.setData({
+      togglingLike: true, taskError: '', selectedTask: nextTask,
+      ...this.patchLeaderTask(selectedTask.id, { dislikeCount: nextCount, dislikedByMe: true }, { dislikedCount: nextLeaderDislike })
+    });
     try {
-      await request(`/api/tasks/${selectedTask.id}/feedback`, { method: 'POST', data: { content } });
-      haptic();
-      toast('建议已私下发送');
-    } catch (error) { toast(error.message); }
+      const result = await request(`/api/tasks/${selectedTask.id}/dislike`, { method: 'POST' });
+      const finalCount = result && result.dislikeCount != null ? result.dislikeCount : nextCount;
+      const finalTask = { ...nextTask, dislikeCount: finalCount };
+      const finalLeaderDislike = selectedLeader ? nextLeaderDislike + (finalCount - nextCount) : 0;
+      this.setData({ selectedTask: finalTask, ...this.patchLeaderTask(selectedTask.id, { dislikeCount: finalCount }, { dislikedCount: finalLeaderDislike }) });
+      toast('已点踩');
+      this.load();
+    } catch (error) {
+      this.setData({ taskError: error.message, selectedTask: previousTask, selectedLeader: previousLeader, leaderboard: previousBoard });
+    } finally {
+      this.setData({ togglingLike: false });
+    }
   },
   goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
   goTasks() { wx.switchTab({ url: '/pages/tasks/tasks' }); },

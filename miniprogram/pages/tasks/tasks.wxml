@@ -14,7 +14,7 @@
       <view wx:else class="flex-1"></view>
       <view wx:if="{{canLike}}" class="react-group">
         <view class="react-btn {{likedByMe ? 'liked' : ''}}" data-id="{{id}}" catchtap="toggleLike" aria-label="鼓励"><ui-icon name="like" tone="red" size="26" /><text>{{likeCount || 0}}</text></view>
-        <view class="react-btn suggest" data-id="{{id}}" catchtap="suggestTask" aria-label="私下建议"><ui-icon name="feedback" tone="gray" size="26" /><text>建议</text></view>
+        <view class="react-btn dislike {{dislikedByMe ? 'disliked' : ''}}" data-id="{{id}}" catchtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text>{{dislikeCount || 0}}</text></view>
       </view>
     </view>
   </view>
@@ -136,7 +136,7 @@
         </view>
         <view wx:if="{{detailTask.canLike}}" class="task-reactions">
           <view class="react-btn {{detailTask.likedByMe ? 'liked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleLike" aria-label="鼓励"><ui-icon name="like" tone="red" size="30" /><text class="strong">{{detailTask.likeCount || 0}}</text></view>
-          <view class="react-btn suggest" data-id="{{detailTask.id}}" bindtap="suggestTask" aria-label="私下建议"><ui-icon name="feedback" tone="gray" size="30" /><text class="strong">私密建议</text></view>
+          <view class="react-btn dislike {{detailTask.dislikedByMe ? 'disliked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text class="strong">{{detailTask.dislikeCount || 0}}</text></view>
         </view>
         <view wx:if="{{detailTask.canUpdate}}" class="task-progress-panel">
           <view class="between">

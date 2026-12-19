@@ -166,8 +166,8 @@
           <view class="react-btn {{selectedTask.likedByMe ? 'liked' : ''}}" bindtap="toggleLike" aria-label="鼓励">
             <ui-icon name="like" tone="red" size="28" /><text class="strong">{{selectedTask.likeCount || 0}}</text>
           </view>
-          <view class="react-btn suggest" bindtap="suggestTask" aria-label="私下建议">
-            <ui-icon name="feedback" tone="gray" size="28" /><text>私密建议</text>
+          <view class="react-btn dislike {{selectedTask.dislikedByMe ? 'disliked' : ''}}" bindtap="toggleDislike" aria-label="踩">
+            <text class="react-icon">👎</text><text class="strong">{{selectedTask.dislikeCount || 0}}</text>
           </view>
         </view>
         <view wx:if="{{canUpdate}}" class="task-progress-panel">

@@ -1,6 +1,6 @@
 const { request, uploadFile, downloadFiles, getToken } = require('../../utils/request.js');
 const cache = require('../../utils/cache.js');
-const { haptic, toast, prompt } = require('../../utils/ui.js');
+const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 const thisSaturday = () => {
@@ -250,17 +250,26 @@ Page({
       toast(error.message);
     } finally { this._likeBusy = false; }
   },
-  async suggestTask(event) {
+  async toggleDislike(event) {
     const id = (event && event.currentTarget.dataset.id) || (this.data.detailTask && this.data.detailTask.id);
-    if (!id) return;
-    const content = await prompt({ title: '私下提建议', placeholderText: '写下你的建议，仅对方可见', maxlength: 200 });
-    if (content === null) return;
-    if (!content) { toast('请填写建议内容'); return; }
+    if (!id || this._likeBusy) return;
+    const task = this.findTask(id);
+    if (!task) return;
+    this._likeBusy = true;
+    const previousCount = Number(task.dislikeCount || 0);
+    const previousDisliked = Boolean(task.dislikedByMe);
+    const nextCount = previousCount + 1;
+    haptic();
+    this.patchTask(id, { dislikeCount: nextCount, dislikedByMe: true });
     try {
-      await request(`/api/tasks/${id}/feedback`, { method: 'POST', data: { content } });
-      haptic();
-      toast('建议已私下发送');
-    } catch (error) { toast(error.message); }
+      const result = await request(`/api/tasks/${id}/dislike`, { method: 'POST' });
+      this.patchTask(id, { dislikeCount: result && result.dislikeCount != null ? result.dislikeCount : nextCount, dislikedByMe: true });
+      toast('已点踩');
+      this.load(this.data.detailTask && this.data.detailTask.id);
+    } catch (error) {
+      this.patchTask(id, { dislikeCount: previousCount, dislikedByMe: previousDisliked });
+      toast(error.message);
+    } finally { this._likeBusy = false; }
   },
   deleteTask() {
     const task = this.data.detailTask;

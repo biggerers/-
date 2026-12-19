@@ -1,6 +1,6 @@
 const { request, getToken } = require('../../utils/request.js');
 const cache = require('../../utils/cache.js');
-const { haptic, toast, prompt } = require('../../utils/ui.js');
+const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 Page({
@@ -309,17 +309,26 @@ Page({
       toast(error.message);
     } finally { this._reactBusy = false; }
   },
-  async suggestRecord(event) {
+  async dislikeRecord(event) {
     const id = event.currentTarget.dataset.id;
-    if (!id) return;
-    const content = await prompt({ title: '私下提建议', placeholderText: '写下你的建议，仅对方可见', maxlength: 200 });
-    if (content === null) return;
-    if (!content) { toast('请填写建议内容'); return; }
+    if (!id || this._reactBusy) return;
+    const record = this.findRecord(id);
+    if (!record) return;
+    this._reactBusy = true;
+    const previousCount = Number(record.dislikeCount || 0);
+    const previousDisliked = Boolean(record.dislikedByMe);
+    const nextCount = previousCount + 1;
+    haptic();
+    this.patchRecord(id, { dislikeCount: nextCount, dislikedByMe: true });
     try {
-      await request(`/api/sports/records/${id}/feedback`, { method: 'POST', data: { content } });
-      haptic();
-      toast('建议已私下发送');
-    } catch (error) { toast(error.message); }
+      const result = await request(`/api/sports/records/${id}/dislike`, { method: 'POST' });
+      this.patchRecord(id, { dislikeCount: result && result.dislikeCount != null ? result.dislikeCount : nextCount, dislikedByMe: true });
+      toast('已点踩');
+      this.load();
+    } catch (error) {
+      this.patchRecord(id, { dislikeCount: previousCount, dislikedByMe: previousDisliked });
+      toast(error.message);
+    } finally { this._reactBusy = false; }
   },
   toggleShowAll() { const next = !this.data.showAllRecords; this.setData({ showAllRecords: next, visibleRecords: next ? this.data.records : this.data.records.slice(0, 3) }); },
   toggleActivity(event) {

@@ -95,7 +95,8 @@
               <view class="row gap-sm record-reactions">
                 <view wx:if="{{!record.isMine}}" class="react-btn {{record.likedByMe ? 'liked' : ''}}" data-id="{{record.id}}" catchtap="likeRecord"><ui-icon name="like" tone="red" size="26" /><text>{{record.likeCount || 0}}</text></view>
                 <view wx:else class="react-stat icon-inline"><ui-icon name="like" tone="red" size="26" /><text>{{record.likeCount || 0}}</text></view>
-                <view wx:if="{{!record.isMine}}" class="react-btn suggest" data-id="{{record.id}}" catchtap="suggestRecord"><ui-icon name="feedback" tone="gray" size="26" /><text>建议</text></view>
+                <view wx:if="{{!record.isMine}}" class="react-btn dislike {{record.dislikedByMe ? 'disliked' : ''}}" data-id="{{record.id}}" catchtap="dislikeRecord"><text class="react-icon">👎</text><text>{{record.dislikeCount || 0}}</text></view>
+                <view wx:else class="react-stat icon-inline"><text class="react-icon">👎</text><text>{{record.dislikeCount || 0}}</text></view>
               </view>
             </view>
           </view>
@@ -138,7 +139,8 @@
             <view class="row gap-sm record-reactions">
               <view wx:if="{{!item.isMine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="likeRecord"><ui-icon name="like" tone="red" size="26" /><text>{{item.likeCount || 0}}</text></view>
               <view wx:else class="react-stat icon-inline"><ui-icon name="like" tone="red" size="26" /><text>{{item.likeCount || 0}}</text></view>
-              <view wx:if="{{!item.isMine}}" class="react-btn suggest" data-id="{{item.id}}" catchtap="suggestRecord"><ui-icon name="feedback" tone="gray" size="26" /><text>建议</text></view>
+              <view wx:if="{{!item.isMine}}" class="react-btn dislike {{item.dislikedByMe ? 'disliked' : ''}}" data-id="{{item.id}}" catchtap="dislikeRecord"><text class="react-icon">👎</text><text>{{item.dislikeCount || 0}}</text></view>
+              <view wx:else class="react-stat icon-inline"><text class="react-icon">👎</text><text>{{item.dislikeCount || 0}}</text></view>
             </view>
           </view>
           <view wx:if="{{historyCount > 3}}" class="text-center mt">
