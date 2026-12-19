@@ -43,7 +43,8 @@ const locationTextOf = activity => {
   return `${name} · ${address}`;
 };
 
-const emptyForm = () => ({ title: '', description: '', startsAt: '', location: '' });
+const defaultActivityTime = '14:00';
+const emptyForm = () => ({ title: '', description: '', startsDate: '', startsTime: defaultActivityTime, location: '' });
 const emptyPostDraft = () => ({ content: '', files: [] });
 
 function AuthImage({ url, alt, className, onClick }) {
@@ -144,10 +145,12 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   };
   const openEdit = activity => {
     clearEditorDrafts();
+    const startsInput = toShanghaiDateTimeInput(activity.startsAt);
     setForm({
       title: activity.title || '',
       description: activity.description || '',
-      startsAt: toShanghaiDateTimeInput(activity.startsAt),
+      startsDate: startsInput.slice(0, 10),
+      startsTime: startsInput.slice(11, 16) || defaultActivityTime,
       location: locationTextOf(activity)
     });
     setExistingImages((activity.images || []).map(image => ({ ...image, removed: false })));
@@ -179,10 +182,10 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const saveActivity = async event => {
     event.preventDefault();
     if (!editor || saving) return;
-    const { title, description, location, startsAt } = form;
+    const { title, description, location, startsDate, startsTime } = form;
     const locationText = location.trim();
-    if (!title.trim() || !description.trim() || !locationText || !startsAt) { notify('请填写活动主题、时间、地点/地址和活动介绍', 'error'); return; }
-    const iso = toIsoFromInput(startsAt);
+    if (!title.trim() || !description.trim() || !locationText || !startsDate) { notify('请填写活动主题、日期、地点/地址和活动介绍', 'error'); return; }
+    const iso = toIsoFromInput(`${startsDate}T${startsTime || defaultActivityTime}`);
     if (!iso) { notify('活动时间格式不正确', 'error'); return; }
     if (existingImages.filter(image => !image.removed).length + newFiles.length > 9) { notify('活动照片附件最多 9 张', 'error'); return; }
     setSaving(true);
@@ -409,7 +412,13 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       <form id="activity-editor-form" className="form-grid" onSubmit={saveActivity}>
         <Field label="活动主题" required><input value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="例如：周末塘朗山徒步" maxLength={80} required /></Field>
         <div className="grid-2">
-          <Field label="活动时间" required><input type="datetime-local" value={form.startsAt} onChange={event => setForm({ ...form, startsAt: event.target.value })} required /></Field>
+          <div className="field">
+            <span className="field-label">活动时间<b>*</b><small>时间默认 {defaultActivityTime}</small></span>
+            <div className="activity-time-inputs">
+              <input type="date" aria-label="活动日期" value={form.startsDate} onChange={event => setForm({ ...form, startsDate: event.target.value })} required />
+              <input type="time" aria-label="活动时间" value={form.startsTime} onChange={event => setForm({ ...form, startsTime: event.target.value })} />
+            </div>
+          </div>
           <Field label="活动地点 / 地址" required hint="定位或详细地址"><input value={form.location} onChange={event => setForm({ ...form, location: event.target.value })} placeholder="例如：塘朗山郊野公园 或 深圳市南山区龙珠大道" maxLength={120} required /></Field>
         </div>
         <Field label="活动介绍" required hint="讲讲这次活动的安排和想说的话"><textarea rows="4" value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} placeholder="例如：一起爬山、看城市天际线，记得穿运动鞋，带一瓶水。" maxLength={2000} required /></Field>
