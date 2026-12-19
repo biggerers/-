@@ -35,7 +35,15 @@ const mapUrlOf = activity => {
   return `https://uri.amap.com/marker?position=${activity.longitude},${activity.latitude}&name=${encodeURIComponent(activity.locationName || activity.title || '活动地点')}&src=tongchuang&coordinate=gaode&callnative=1`;
 };
 
-const emptyForm = () => ({ title: '', description: '', startsAt: '', locationName: '', address: '', latitude: '', longitude: '' });
+const locationTextOf = activity => {
+  const name = String(activity?.locationName || '').trim();
+  const address = String(activity?.address || '').trim();
+  if (!address || name.includes(address)) return name;
+  if (!name) return address;
+  return `${name} · ${address}`;
+};
+
+const emptyForm = () => ({ title: '', description: '', startsAt: '', location: '' });
 const emptyPostDraft = () => ({ content: '', files: [] });
 
 function AuthImage({ url, alt, className, onClick }) {
@@ -140,10 +148,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       title: activity.title || '',
       description: activity.description || '',
       startsAt: toShanghaiDateTimeInput(activity.startsAt),
-      locationName: activity.locationName || '',
-      address: activity.address || '',
-      latitude: activity.latitude == null ? '' : String(activity.latitude),
-      longitude: activity.longitude == null ? '' : String(activity.longitude)
+      location: locationTextOf(activity)
     });
     setExistingImages((activity.images || []).map(image => ({ ...image, removed: false })));
     setEditor({ mode: 'edit', activity });
@@ -174,13 +179,9 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const saveActivity = async event => {
     event.preventDefault();
     if (!editor || saving) return;
-    const { title, description, locationName, address, latitude, longitude, startsAt } = form;
-    if (!title.trim() || !description.trim() || !locationName.trim() || !startsAt) { notify('请填写活动主题、时间、地点和活动介绍', 'error'); return; }
-    const latRaw = String(latitude).trim();
-    const lngRaw = String(longitude).trim();
-    if ((latRaw && !lngRaw) || (!latRaw && lngRaw)) { notify('纬度和经度需要同时填写，或都留空', 'error'); return; }
-    if (latRaw && (!Number.isFinite(Number(latRaw)) || Math.abs(Number(latRaw)) > 90)) { notify('纬度需为 -90 到 90 之间的数字', 'error'); return; }
-    if (lngRaw && (!Number.isFinite(Number(lngRaw)) || Math.abs(Number(lngRaw)) > 180)) { notify('经度需为 -180 到 180 之间的数字', 'error'); return; }
+    const { title, description, location, startsAt } = form;
+    const locationText = location.trim();
+    if (!title.trim() || !description.trim() || !locationText || !startsAt) { notify('请填写活动主题、时间、地点/地址和活动介绍', 'error'); return; }
     const iso = toIsoFromInput(startsAt);
     if (!iso) { notify('活动时间格式不正确', 'error'); return; }
     if (existingImages.filter(image => !image.removed).length + newFiles.length > 9) { notify('活动照片附件最多 9 张', 'error'); return; }
@@ -190,10 +191,13 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       body.append('title', title.trim());
       body.append('description', description.trim());
       body.append('startsAt', iso);
-      body.append('locationName', locationName.trim());
-      body.append('address', address.trim());
-      body.append('latitude', latRaw);
-      body.append('longitude', lngRaw);
+      body.append('locationName', locationText);
+      body.append('address', '');
+      if (editor.mode === 'edit' && (editor.activity.latitude != null || editor.activity.longitude != null)) {
+        const keepCoords = locationText === locationTextOf(editor.activity) && editor.activity.latitude != null && editor.activity.longitude != null;
+        body.append('latitude', keepCoords ? String(editor.activity.latitude) : '');
+        body.append('longitude', keepCoords ? String(editor.activity.longitude) : '');
+      }
       if (posterFile) body.append('poster', posterFile, posterFile.name || 'poster.jpg');
       if (removePoster) body.append('removePoster', 'true');
       newFiles.forEach(item => body.append('attachments', item.file, item.file.name || 'activity.jpg'));
@@ -406,14 +410,8 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         <Field label="活动主题" required><input value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="例如：周末塘朗山徒步" maxLength={80} required /></Field>
         <div className="grid-2">
           <Field label="活动时间" required><input type="datetime-local" value={form.startsAt} onChange={event => setForm({ ...form, startsAt: event.target.value })} required /></Field>
-          <Field label="活动地点" required><input value={form.locationName} onChange={event => setForm({ ...form, locationName: event.target.value })} placeholder="例如：塘朗山郊野公园" maxLength={120} required /></Field>
+          <Field label="活动地点 / 地址" required hint="定位或详细地址"><input value={form.location} onChange={event => setForm({ ...form, location: event.target.value })} placeholder="例如：塘朗山郊野公园 或 深圳市南山区龙珠大道" maxLength={120} required /></Field>
         </div>
-        <Field label="详细地址" hint="选填，方便大家找到集合点"><input value={form.address} onChange={event => setForm({ ...form, address: event.target.value })} placeholder="例如：深圳市南山区龙珠大道" maxLength={200} /></Field>
-        <div className="grid-2">
-          <Field label="地图纬度" hint="选填 · -90 ~ 90"><input inputMode="decimal" value={form.latitude} onChange={event => setForm({ ...form, latitude: event.target.value })} placeholder="例如：22.5745" /></Field>
-          <Field label="地图经度" hint="选填 · -180 ~ 180"><input inputMode="decimal" value={form.longitude} onChange={event => setForm({ ...form, longitude: event.target.value })} placeholder="例如：113.9962" /></Field>
-        </div>
-        <p className="activity-coord-hint"><MapPin size={14} /><span>填写高德 / 微信地图的经纬度后，学生可在地点旁一键打开地图查看位置；不填也可以正常展示地点名称。</span></p>
         <Field label="活动介绍" required hint="讲讲这次活动的安排和想说的话"><textarea rows="4" value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} placeholder="例如：一起爬山、看城市天际线，记得穿运动鞋，带一瓶水。" maxLength={2000} required /></Field>
         <div className="field">
           <span className="field-label">活动海报<small>选填 · 1 张，JPG / PNG / WebP，不超过 10MB</small></span>
