@@ -5,19 +5,16 @@ const fmt = require('../../utils/format.js');
 const MAX_POST_PHOTOS = 300;
 const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
 const POST_VIDEO_PATTERN = /\.(mp4|mov|webm|m4v)$/i;
-const PAST_PAGE_SIZE = 4;
 const GALLERY_PREVIEW_LIMIT = 9;
 const ALBUM_PAGE_SIZE = 18;
 const MAX_POST_PICK = 20;
 
-const pad2 = value => String(value).padStart(2, '0');
-const monthKeyOf = value => {
+const formatMonth = value => {
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return 'unknown';
+  if (Number.isNaN(parsed.getTime())) return '日期待确认';
   const shifted = new Date(parsed.getTime() + 8 * 3600000);
-  return `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}`;
+  return `${shifted.getUTCFullYear()}年${shifted.getUTCMonth() + 1}月`;
 };
-const monthLabelOf = key => /^\d{4}-\d{2}$/.test(key) ? `${key.slice(0, 4)}年${Number(key.slice(5, 7))}月` : '日期待确认';
 const estimateTextLines = (value, charsPerLine = 24) => String(value || '').split(/\r?\n/).reduce((total, line) => {
   let units = 0;
   for (const character of line) units += /[\u2E80-\u9FFF\uFF00-\uFFEF]/.test(character) ? 1 : 0.56;
@@ -93,16 +90,15 @@ Page({
     error: '',
     hasData: false,
     me: null,
-    tab: 'week',
-    tabs: [
-      { key: 'week', label: '本周活动', count: 0 },
-      { key: 'past', label: '往期回忆', count: 0 }
-    ],
     thisWeek: [],
     upcoming: [],
+    lastPast: null,
     past: [],
-    visiblePast: [],
-    visiblePastCount: PAST_PAGE_SIZE,
+    historyGroups: [],
+    historyTotal: 0,
+    hotTotal: 0,
+    expandedType: '',
+    expandedHistory: null,
     descExpanded: {},
     imageMap: {},
     album: null,
@@ -126,10 +122,6 @@ Page({
   async onPullDownRefresh() {
     await this.load();
     wx.stopPullDownRefresh();
-  },
-  onReachBottom() {
-    if (this.data.album || this.data.tab !== 'past') return;
-    this.loadMorePast();
   },
   onShareAppMessage() {
     return { title: '同窗进阶 · 一起把活动回忆留在这里', path: '/pages/activities/activities', imageUrl: '/assets/share-cover.png' };
@@ -163,23 +155,27 @@ Page({
     const thisWeek = (current.thisWeek || []).map(activity => decorateActivity(activity, '本周活动', 'success', imageMap, descExpanded));
     const upcoming = (current.upcoming || []).map(activity => decorateActivity(activity, '即将开始', 'warning', imageMap, descExpanded));
     const past = (current.past || []).map(activity => decorateActivity(activity, '往期回忆', 'muted', imageMap, descExpanded));
-    const monthCounts = {};
-    (current.past || []).forEach(activity => {
-      const key = monthKeyOf(activity.startsAt);
-      monthCounts[key] = (monthCounts[key] || 0) + 1;
+    const lastPast = past[0] || null;
+    const groupMap = {};
+    const historyGroups = [];
+    past.slice(1).forEach(activity => {
+      const type = activity.type || '运动';
+      if (!groupMap[type]) {
+        groupMap[type] = { type, mark: String(type).slice(0, 1), count: 0, latestText: formatMonth(activity.startsAt), items: [] };
+        historyGroups.push(groupMap[type]);
+      }
+      groupMap[type].count += 1;
+      groupMap[type].items.push(activity);
     });
-    const visiblePastCount = past.length ? Math.min(past.length, Math.max(PAST_PAGE_SIZE, Number(this.data.visiblePastCount) || PAST_PAGE_SIZE)) : PAST_PAGE_SIZE;
-    let previousMonth = '';
-    const visiblePast = past.slice(0, visiblePastCount).map(activity => {
-      const monthKey = monthKeyOf(activity.startsAt);
-      const showMonth = monthKey !== previousMonth;
-      previousMonth = monthKey;
-      return { ...activity, showMonth, monthLabel: monthLabelOf(monthKey), monthCount: monthCounts[monthKey] || 1 };
+    historyGroups.forEach(group => {
+      group.items.sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
+      group.latestText = formatMonth(group.items[0].startsAt);
     });
-    const tabs = [
-      { key: 'week', label: '本周活动', count: thisWeek.length + upcoming.length },
-      { key: 'past', label: '往期回忆', count: past.length }
-    ];
+    historyGroups.sort((a, b) => new Date(b.items[0].startsAt).getTime() - new Date(a.items[0].startsAt).getTime());
+    const historyTotal = historyGroups.reduce((total, group) => total + group.count, 0);
+    const hotTotal = thisWeek.length + (lastPast ? 1 : 0) + upcoming.length;
+    const expandedType = historyGroups.some(group => group.type === this.data.expandedType) ? this.data.expandedType : '';
+    const expandedHistory = historyGroups.find(group => group.type === expandedType) || null;
     const currentAlbum = this.data.album;
     const album = currentAlbum ? {
       ...currentAlbum,
@@ -188,10 +184,13 @@ Page({
     this.setData({
       thisWeek,
       upcoming,
+      lastPast,
       past,
-      visiblePast,
-      visiblePastCount,
-      tabs,
+      historyGroups,
+      historyTotal,
+      hotTotal,
+      expandedType,
+      expandedHistory,
       album,
       hasData: thisWeek.length + upcoming.length + past.length > 0
     });
@@ -199,12 +198,13 @@ Page({
   activeImageUrls() {
     const urls = new Set();
     const add = url => { if (url) urls.add(url); };
-    if (this.data.tab === 'week') {
-      (this.data.thisWeek || []).forEach(activity => addActivityImageUrls(activity, add));
-      (this.data.upcoming || []).forEach(activity => addActivityImageUrls(activity, add));
-    } else {
-      (this.data.visiblePast || []).forEach(activity => addActivityImageUrls(activity, add));
-    }
+    const addActivity = activity => {
+      if (activity) addActivityImageUrls(activity, add);
+    };
+    (this.data.thisWeek || []).forEach(addActivity);
+    addActivity(this.data.lastPast);
+    (this.data.upcoming || []).forEach(addActivity);
+    if (this.data.expandedHistory) (this.data.expandedHistory.items || []).forEach(addActivity);
     if (this.data.album) (this.data.album.visibleImages || []).forEach(image => add(image.largeThumbUrl || image.url));
     return Array.from(urls);
   },
@@ -230,19 +230,15 @@ Page({
       this._imageLoading = false;
     }
   },
-  switchTab(event) {
-    const tab = event.currentTarget.dataset.key;
-    if (tab === this.data.tab) return;
+  toggleHistoryType(event) {
+    const type = event.currentTarget.dataset.type;
+    if (!type) return;
     haptic();
-    this.setData({ tab }, () => { this.loadImages().catch(() => {}); });
-  },
-  loadMorePast() {
-    if (this.data.tab !== 'past') return;
-    const nextCount = Math.min(this.data.past.length, this.data.visiblePastCount + PAST_PAGE_SIZE);
-    if (nextCount <= this.data.visiblePastCount) return;
-    this.setData({ visiblePastCount: nextCount });
-    this.applyCollection(this._collection);
-    this.loadImages().catch(() => {});
+    const expandedType = this.data.expandedType === type ? '' : type;
+    const expandedHistory = expandedType
+      ? (this.data.historyGroups || []).find(group => group.type === expandedType) || null
+      : null;
+    this.setData({ expandedType, expandedHistory }, () => { this.loadImages().catch(() => {}); });
   },
   toggleDescription(event) {
     const id = event.currentTarget.dataset.id;

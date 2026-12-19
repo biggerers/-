@@ -7,10 +7,6 @@
     </view>
   </view>
 
-  <view class="tabs">
-    <view wx:for="{{tabs}}" wx:key="key" class="tab {{tab === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="switchTab">{{item.label}} {{item.count}}</view>
-  </view>
-
   <skeleton wx:if="{{loading && !hasData}}" rows="{{3}}" />
   <view wx:elif="{{error && !hasData}}" class="card error-card">
     <view class="empty-title">暂时无法加载活动</view>
@@ -18,40 +14,60 @@
     <button class="btn btn-secondary btn-sm mt" bindtap="refresh">重新加载</button>
   </view>
   <block wx:else>
-    <block wx:if="{{tab === 'week'}}">
-      <block wx:for="{{thisWeek}}" wx:key="id">
-        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
-      </block>
-      <block wx:if="{{upcoming.length}}">
-        <view class="act-subhead"><text class="strong">即将开始</text><text class="small muted">提前留出时间，一起出发</text></view>
-        <block wx:for="{{upcoming}}" wx:key="id">
-          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
-        </block>
-      </block>
-      <view wx:if="{{!thisWeek.length && !upcoming.length}}" class="card empty act-empty-card">
-        <view class="empty-icon"><ui-icon name="friends" tone="gray" size="64" /></view>
-        <view class="empty-title">本周还没有活动安排</view>
-        <view class="small muted">等管理员发布活动后，这里会出现本周的相聚安排；往期回忆也可以先翻一翻。</view>
-      </view>
-    </block>
-    <block wx:else>
-      <block wx:for="{{visiblePast}}" wx:key="id">
-        <view wx:if="{{item.showMonth}}" class="act-month-head">
-          <text class="act-month-title">{{item.monthLabel}}</text>
-          <text class="act-month-count">{{item.monthCount}} 场活动</text>
+    <block wx:if="{{hotTotal}}">
+      <view class="act-hot">
+        <view class="act-hot-head">
+          <view class="flex-1">
+            <view class="act-hot-eyebrow">近期热活动</view>
+            <view class="act-hot-title">本周与上一次活动</view>
+            <view class="act-hot-sub">本周活动和上一次活动优先展示，随时补充照片、写下回忆。</view>
+          </view>
+          <view class="act-hot-count">{{hotTotal}} 场</view>
         </view>
-        <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
-      </block>
-      <view wx:if="{{visiblePast.length < past.length}}" class="act-load-more" bindtap="loadMorePast">
-        加载更多往期活动（已显示 {{visiblePast.length}} / {{past.length}}）
-      </view>
-      <view wx:elif="{{past.length}}" class="act-list-end">已显示全部 {{past.length}} 个往期活动</view>
-      <view wx:if="{{!past.length}}" class="card empty act-empty-card">
-        <view class="empty-icon"><ui-icon name="friends" tone="gray" size="64" /></view>
-        <view class="empty-title">还没有往期回忆</view>
-        <view class="small muted">每一次活动结束后，文字、照片和视频都会慢慢攒成我们的回忆册。</view>
+        <block wx:if="{{thisWeek.length}}">
+          <view class="act-subhead"><text class="strong">本周活动</text><text class="small muted">{{thisWeek.length}} 场正在发生，别错过</text></view>
+          <block wx:for="{{thisWeek}}" wx:key="id">
+            <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
+          </block>
+        </block>
+        <block wx:if="{{lastPast}}">
+          <view class="act-subhead"><text class="strong">上一次活动</text><text class="small muted">趁热补充照片和回忆</text></view>
+          <template is="activity-card" data="{{item: lastPast, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
+        </block>
+        <block wx:if="{{upcoming.length}}">
+          <view class="act-subhead"><text class="strong">即将开始</text><text class="small muted">提前留出时间，一起出发</text></view>
+          <block wx:for="{{upcoming}}" wx:key="id">
+            <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
+          </block>
+        </block>
       </view>
     </block>
+    <view wx:if="{{historyGroups.length}}" class="act-archive">
+      <view class="act-archive-head">
+        <view class="act-archive-title">往期活动索引</view>
+        <view class="act-archive-sub">其余 {{historyTotal}} 场活动按类型收拢，点击类型按时间倒序一次看全</view>
+      </view>
+      <view wx:for="{{historyGroups}}" wx:key="type" class="act-type-group {{expandedType === item.type ? 'is-open' : ''}}">
+        <view class="act-type-trigger" data-type="{{item.type}}" bindtap="toggleHistoryType">
+          <view class="act-type-mark">{{item.mark}}</view>
+          <view class="act-type-copy">
+            <view class="act-type-name">{{item.type}}</view>
+            <view class="act-type-meta">{{item.count}} 场活动 · 最近 {{item.latestText}}</view>
+          </view>
+          <view class="act-type-toggle">{{expandedType === item.type ? '收起' : '展开'}}</view>
+        </view>
+        <view wx:if="{{expandedType === item.type}}" class="act-type-body">
+          <block wx:for="{{item.items}}" wx:for-item="activity" wx:key="id">
+            <template is="activity-card" data="{{item: activity, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos}}" />
+          </block>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{!hotTotal}}" class="card empty act-empty-card">
+      <view class="empty-icon"><ui-icon name="friends" tone="gray" size="64" /></view>
+      <view class="empty-title">还没有活动</view>
+      <view class="small muted">等管理员发布活动后，这里会出现本周安排、上一次活动和往期索引。</view>
+    </view>
   </block>
 
   <view wx:if="{{album}}" class="act-album-mask" catchtap="closeAlbum">

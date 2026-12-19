@@ -1,6 +1,6 @@
-import React, { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Button, EmptyState, Field, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
@@ -56,7 +56,6 @@ const MAX_ACTIVITY_IMAGES = 300;
 const MAX_POST_IMAGES = 300;
 const UPLOAD_BATCH_SIZE = 9;
 const GALLERY_PREVIEW_LIMIT = 9;
-const PAST_PAGE_SIZE = 6;
 const EDITOR_PREVIEW_LIMIT = 12;
 const IMAGE_LOAD_CONCURRENCY = 6;
 const IMAGE_CACHE_LIMIT = 180;
@@ -70,15 +69,11 @@ const withImageWidth = (url, width) => {
 const thumbnailUrl = url => withImageWidth(url, LIST_IMAGE_WIDTH);
 const posterThumbnailUrl = url => withImageWidth(url, POSTER_IMAGE_WIDTH);
 
-const monthKeyOf = value => {
+const formatMonth = value => {
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '未知日期';
+  if (Number.isNaN(parsed.getTime())) return '日期待确认';
   const shifted = new Date(parsed.getTime() + 8 * 3600000);
-  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}`;
-};
-const monthLabelOf = key => {
-  if (!/^\d{4}-\d{2}$/.test(key)) return key;
-  return `${key.slice(0, 4)}年${Number(key.slice(5, 7))}月`;
+  return `${shifted.getUTCFullYear()}年${shifted.getUTCMonth() + 1}月`;
 };
 
 const authImageCache = new Map();
@@ -337,7 +332,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const me = bootstrap.user;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState('week');
+  const [expandedHistoryType, setExpandedHistoryType] = useState('');
   const [editor, setEditor] = useState(null);
   const [form, setForm] = useState(emptyForm());
   const [posterFile, setPosterFile] = useState(null);
@@ -352,7 +347,6 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const [postBusy, setPostBusy] = useState('');
   const [postUploadNote, setPostUploadNote] = useState(null);
   const [expandedPostDrafts, setExpandedPostDrafts] = useState({});
-  const [pastVisibleCount, setPastVisibleCount] = useState(PAST_PAGE_SIZE);
   const [lightbox, setLightbox] = useState(null);
   const draftPreviewsRef = useRef({ posterPreview: '', newFiles: [], postDrafts: {} });
 
@@ -377,30 +371,24 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   }, [notify]);
   useEffect(() => { load(); }, [load]);
 
-  const weekList = useMemo(() => [...(data?.thisWeek || []), ...(data?.upcoming || [])], [data]);
+  const thisWeekList = useMemo(() => data?.thisWeek || [], [data]);
+  const upcomingList = useMemo(() => data?.upcoming || [], [data]);
   const pastList = useMemo(() => data?.past || [], [data]);
-  const pastMonthCounts = useMemo(() => {
-    const counts = new Map();
-    pastList.forEach(activity => {
-      const key = monthKeyOf(activity.startsAt);
-      counts.set(key, (counts.get(key) || 0) + 1);
+  const lastPast = pastList[0] || null;
+  const historyGroups = useMemo(() => {
+    const groups = new Map();
+    pastList.slice(1).forEach(activity => {
+      const type = activity.type || DEFAULT_ACTIVITY_TYPE;
+      if (!groups.has(type)) groups.set(type, { type, items: [] });
+      groups.get(type).items.push(activity);
     });
-    return counts;
+    return Array.from(groups.values()).map(group => ({
+      ...group,
+      items: group.items.slice().sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime())
+    }));
   }, [pastList]);
-  useEffect(() => {
-    setPastVisibleCount(current => Math.min(Math.max(current, PAST_PAGE_SIZE), Math.max(pastList.length, PAST_PAGE_SIZE)));
-  }, [pastList.length]);
-  const visiblePast = useMemo(() => {
-    const items = [];
-    let previousMonth = '';
-    pastList.slice(0, Math.min(pastVisibleCount, pastList.length)).forEach(activity => {
-      const monthKey = monthKeyOf(activity.startsAt);
-      const showMonth = monthKey !== previousMonth;
-      items.push({ ...activity, showMonth, monthLabel: monthLabelOf(monthKey), monthCount: pastMonthCounts.get(monthKey) || 1 });
-      previousMonth = monthKey;
-    });
-    return items;
-  }, [pastList, pastMonthCounts, pastVisibleCount]);
+  const historyTotal = useMemo(() => historyGroups.reduce((total, group) => total + group.items.length, 0), [historyGroups]);
+  const hotTotal = thisWeekList.length + (lastPast ? 1 : 0) + upcomingList.length;
   const activityTypeOptions = useMemo(() => {
     const custom = (data?.types || []).filter(type => typeof type === 'string' && type && type !== '其他类型' && !ACTIVITY_TYPE_OPTIONS.includes(type));
     return [...ACTIVITY_TYPE_OPTIONS, ...Array.from(new Set(custom))];
@@ -860,36 +848,59 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       </div>
       {me.role === 'ADMIN' && <Button icon={Plus} onClick={openCreate}>发布活动</Button>}
     </div>
-    <div className="reading-toolbar card">
-      <div className="segmented">
-        <button type="button" className={tab === 'week' ? 'active' : ''} onClick={() => setTab('week')}>本周活动 <b>{weekList.length}</b></button>
-        <button type="button" className={tab === 'past' ? 'active' : ''} onClick={() => setTab('past')}>往期回忆 <b>{pastList.length}</b></button>
-      </div>
-    </div>
     {loading && !data ? <PageLoading label="正在翻开我们的活动相册…" /> : !data ? <EmptyState icon={FriendsIcon} title="暂时无法加载活动" description="网络恢复后可以重新加载。" action={<Button variant="secondary" onClick={() => load()}>重新加载</Button>} /> : <div className="activity-feed">
-      {tab === 'week' && <>
-        {(data.thisWeek || []).map(renderActivity)}
-        {(data.upcoming || []).length > 0 && <>
-          <div className="activity-subhead"><span>即将开始</span><small>提前留出时间，一起出发</small></div>
-          {data.upcoming.map(renderActivity)}
-        </>}
-        {weekList.length === 0 && <EmptyState icon={FriendsIcon} title="本周还没有活动安排" description={me.role === 'ADMIN' ? '点击右上角「发布活动」，把下一次相聚写进大家的期待里。' : '等管理员发布活动后，这里会出现本周的相聚安排；往期回忆也可以先翻一翻。'} action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
-      </>}
-      {tab === 'past' && (pastList.length > 0 ? <>
-        {visiblePast.map(activity => <Fragment key={activity.id}>
-          {activity.showMonth && <div className="activity-month-head">
-            <h3>{activity.monthLabel}</h3>
-            <span>{activity.monthCount} 场活动</span>
-          </div>}
-          {renderActivity(activity)}
-        </Fragment>)}
-        {pastList.length > visiblePast.length
-          ? <div className="activity-load-more">
-            <Button variant="secondary" onClick={() => setPastVisibleCount(count => Math.min(pastList.length, Math.max(count, visiblePast.length) + PAST_PAGE_SIZE))}>加载更多往期活动</Button>
-            <span>已显示 {visiblePast.length} / {pastList.length} 个活动</span>
+      {hotTotal > 0 && <section className="activity-hot-zone" aria-label="近期热活动">
+        <div className="activity-hot-head">
+          <div>
+            <span className="activity-hot-eyebrow"><Sparkles size={13} /> 近期热活动</span>
+            <h2>本周与上一次活动</h2>
+            <p>优先展示本周活动和上一次活动，随时补充照片、写下回忆，和同窗一起互动。</p>
           </div>
-          : <div className="activity-list-end">已显示全部 {pastList.length} 个往期活动</div>}
-      </> : <EmptyState icon={Camera} title="还没有往期回忆" description="每一次活动结束后，文字、照片和视频都会慢慢攒成我们的回忆册。" />)}
+          <span className="activity-hot-count">{hotTotal} 场</span>
+        </div>
+        {thisWeekList.length > 0 && <div className="activity-hot-group">
+          <div className="activity-subhead"><span>本周活动</span><small>{thisWeekList.length} 场正在发生，别错过</small></div>
+          {thisWeekList.map(renderActivity)}
+        </div>}
+        {lastPast && <div className="activity-hot-group">
+          <div className="activity-subhead"><span>上一次活动</span><small>趁热补充照片和回忆</small></div>
+          {renderActivity(lastPast)}
+        </div>}
+        {upcomingList.length > 0 && <div className="activity-hot-group">
+          <div className="activity-subhead"><span>即将开始</span><small>提前留出时间，一起出发</small></div>
+          {upcomingList.map(renderActivity)}
+        </div>}
+      </section>}
+      {historyTotal > 0 && <section className="activity-archive" aria-label="往期活动索引">
+        <div className="activity-archive-head">
+          <div>
+            <h2>往期活动索引</h2>
+            <p>其余 {historyTotal} 场活动按类型收拢，点击类型即可按时间倒序一次看全。</p>
+          </div>
+        </div>
+        <div className="activity-type-list">
+          {historyGroups.map(group => {
+            const expanded = expandedHistoryType === group.type;
+            return <section className={cn('activity-type-group', expanded && 'is-open')} key={group.type}>
+              <button
+                type="button"
+                className="activity-type-trigger"
+                aria-expanded={expanded}
+                onClick={() => setExpandedHistoryType(current => current === group.type ? '' : group.type)}
+              >
+                <span className="activity-type-mark" aria-hidden="true">{group.type.slice(0, 1)}</span>
+                <span className="activity-type-copy">
+                  <b>{group.type}</b>
+                  <small>{group.items.length} 场活动 · 最近 {formatMonth(group.items[0].startsAt)}</small>
+                </span>
+                <span className="activity-type-toggle">{expanded ? '收起' : '展开'}<ChevronDown size={15} /></span>
+              </button>
+              {expanded && <div className="activity-type-body">{group.items.map(renderActivity)}</div>}
+            </section>;
+          })}
+        </div>
+      </section>}
+      {hotTotal === 0 && historyTotal === 0 && <EmptyState icon={FriendsIcon} title="还没有活动" description={me.role === 'ADMIN' ? '点击右上角「发布活动」，把下一次相聚写进大家的期待里。' : '等管理员发布活动后，这里会出现相聚安排和往期回忆。'} action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
     </div>}
 
     {editor && <Modal
