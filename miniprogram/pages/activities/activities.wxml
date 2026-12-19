@@ -49,10 +49,6 @@
 
 <template name="activity-card">
   <view class="card act-card">
-    <view class="row gap-sm wrap act-badges">
-      <view class="badge badge-{{item.bucketTone}}">{{item.bucketLabel}}</view>
-      <view wx:if="{{item.canViewMemories}}" class="badge badge-soft">{{item.posts.length}} 条回忆</view>
-    </view>
     <view class="act-title">{{item.title}}</view>
     <view class="act-meta">
       <view class="act-meta-row">
@@ -68,11 +64,9 @@
 
     <view wx:if="{{item.posterSrc}}" class="act-poster" data-id="{{item.id}}" data-type="poster" bindtap="previewActivityImage">
       <image src="{{item.posterSrc}}" mode="aspectFill" class="act-fill" />
-      <view class="act-poster-tag">活动海报</view>
     </view>
     <view wx:elif="{{item.posterUrl}}" class="act-poster act-poster-loading">
       <ui-icon name="calendar" tone="teal" size="64" />
-      <text class="small muted mt-sm">活动海报加载中…</text>
     </view>
 
     <view class="act-desc">{{item.description}}</view>
@@ -85,16 +79,10 @@
     </view>
 
     <view wx:if="{{item.canViewMemories}}" class="act-section">
-      <view class="between act-section-head">
-        <view class="flex-1">
-          <view class="h3">回忆</view>
-          <view class="small muted act-section-sub">写下这一刻，留下文字、照片或视频</view>
-        </view>
-        <view class="badge badge-soft">{{item.posts.length}} 条记录</view>
-      </view>
+      <view class="act-section-title">回忆</view>
       <view class="act-composer">
-        <textarea class="textarea act-post-input" value="{{postContents[item.id] || ''}}" data-id="{{item.id}}" bindinput="onPostInput" maxlength="1000" placeholder="写下这一刻的心情或故事…（选填）" />
-        <view class="act-draft-photos">
+        <textarea class="act-post-input" value="{{postContents[item.id] || ''}}" data-id="{{item.id}}" bindinput="onPostInput" maxlength="1000" placeholder="写下这一刻…" />
+        <view wx:if="{{(postPreviews[item.id] && postPreviews[item.id].length) || postVideos[item.id]}}" class="act-draft-photos">
           <block wx:if="{{postPreviews[item.id] && postPreviews[item.id].length}}">
             <view wx:for="{{postPreviews[item.id]}}" wx:for-item="preview" wx:key="*this" class="act-draft-photo">
               <image src="{{preview}}" mode="aspectFill" class="act-fill" />
@@ -107,13 +95,12 @@
             <view class="act-draft-video-play">▶</view>
             <view class="act-remove-btn" data-id="{{item.id}}" catchtap="removePostVideo">×</view>
           </view>
-          <view wx:if="{{(postPreviews[item.id] ? postPreviews[item.id].length : 0) < 9 || !postVideos[item.id]}}" class="act-draft-photo act-media-add" data-id="{{item.id}}" bindtap="choosePostMedia">
-            <ui-icon name="plus" tone="gray" size="44" />
-          </view>
         </view>
-        <view class="between act-composer-foot">
-          <text class="small muted act-media-hint">点击 + 添加图片或视频（最多 9 张图片、1 个视频）</text>
-          <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">补充记录</button>
+        <view class="act-composer-bar">
+          <view wx:if="{{(postPreviews[item.id] ? postPreviews[item.id].length : 0) < 9 || !postVideos[item.id]}}" class="act-attach-btn" data-id="{{item.id}}" bindtap="choosePostMedia" aria-label="添加图片或视频">
+            <ui-icon name="plus" tone="teal" size="34" />
+          </view>
+          <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">发布</button>
         </view>
       </view>
 
@@ -147,7 +134,6 @@
           </view>
         </view>
       </view>
-      <view wx:else class="act-empty-note">还没有回忆记录，来补充第一段回忆吧。</view>
     </view>
   </view>
 </template>

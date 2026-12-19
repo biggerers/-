@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Camera, ChevronLeft, ChevronRight, Clock3, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
-import { Avatar, Badge, Button, EmptyState, Field, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
+import { Avatar, Button, EmptyState, Field, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
 
 const pad = value => String(value).padStart(2, '0');
 const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -154,11 +154,6 @@ export default function ActivitiesPage({ bootstrap, notify }) {
 
   const weekList = useMemo(() => [...(data?.thisWeek || []), ...(data?.upcoming || [])], [data]);
   const pastList = data?.past || [];
-  const bucketOf = activity => {
-    if ((data?.thisWeek || []).some(item => item.id === activity.id)) return { label: '本周活动', tone: 'success' };
-    if ((data?.upcoming || []).some(item => item.id === activity.id)) return { label: '即将开始', tone: 'warning' };
-    return { label: '往期回忆', tone: 'muted' };
-  };
 
   const clearEditorDrafts = () => {
     if (posterPreview.startsWith('blob:')) URL.revokeObjectURL(posterPreview);
@@ -340,7 +335,6 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   }), []);
 
   const renderActivity = activity => {
-    const badge = bucketOf(activity);
     const mapUrl = mapUrlOf(activity);
     const gallery = [
       ...(activity.posterUrl ? [{ url: activity.posterUrl, alt: `${activity.title} 活动海报` }] : []),
@@ -352,7 +346,6 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     return <article className="activity-card" key={activity.id}>
       <div className="activity-card-head">
         <div className="activity-card-title">
-          <div className="activity-badges"><Badge tone={badge.tone}>{badge.label}</Badge>{canViewMemories && <Badge tone="soft">{activity.postCount} 条回忆</Badge>}</div>
           <h2>{activity.title}</h2>
           <div className="activity-meta">
             <span><Clock3 size={14} />{formatActivityTime(activity.startsAt)}</span>
@@ -369,7 +362,6 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       {activity.posterUrl
         ? <button type="button" className="activity-poster" onClick={() => openLightbox(gallery, 0, `活动「${activity.title}」`)}>
           <AuthImage url={activity.posterUrl} alt={`${activity.title} 活动海报`} />
-          <span className="activity-poster-tag"><Sparkles size={13} />活动海报</span>
         </button>
         : <div className="activity-poster-placeholder">
           <FriendsIcon size={34} />
@@ -385,13 +377,10 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       </div>}
 
       {canViewMemories && <section className="activity-moments">
-        <div className="activity-section-head">
-          <div><h3>回忆</h3><p>写下这一刻，留下文字、照片或视频</p></div>
-          <Badge tone="soft">{activity.posts.length} 条记录</Badge>
-        </div>
+        <h3 className="activity-section-title">回忆</h3>
         <div className="activity-composer">
-          <textarea rows="2" value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻的心情或故事…（选填）" maxLength={1000} />
-          <div className="activity-draft-photos">
+          <textarea rows="2" value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻…" maxLength={1000} />
+          {(draft.files.length > 0 || draft.video) && <div className="activity-draft-photos">
             {draft.files.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
               <img src={item.preview} alt={`待补充图片 ${index + 1}`} />
               <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
@@ -401,17 +390,16 @@ export default function ActivitiesPage({ bootstrap, notify }) {
               <span className="activity-draft-video-play"><Play size={14} fill="currentColor" /></span>
               <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
             </div>}
-            {(draft.files.length < 9 || !draft.video) && <label className="activity-media-add" title="添加图片或视频">
-              <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple onChange={event => { selectPostMedia(activity.id, event.target.files); event.target.value = ''; }} />
-              <Plus size={24} />
-            </label>}
-          </div>
+          </div>}
           <div className="activity-composer-foot">
-            <span className="activity-media-hint">点击 + 添加图片或视频（最多 9 张图片、1 个视频）</span>
-            <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>补充记录</Button>
+            {(draft.files.length < 9 || !draft.video) && <label className="activity-media-add" title="添加图片或视频" aria-label="添加图片或视频">
+              <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple onChange={event => { selectPostMedia(activity.id, event.target.files); event.target.value = ''; }} />
+              <Plus size={19} />
+            </label>}
+            <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>发布</Button>
           </div>
         </div>
-        {activity.posts.length > 0 ? <div className="activity-moment-list">
+        {activity.posts.length > 0 && <div className="activity-moment-list">
           {activity.posts.map(post => {
             const postImages = post.images.map((image, index) => ({ url: image.url, alt: `${post.user?.displayName || '同窗'} 补充的活动图片 ${index + 1}` }));
             const postVideos = post.videos || [];
@@ -434,7 +422,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
               </div>
             </div>;
           })}
-        </div> : <p className="activity-empty-note">还没有回忆记录，来补充第一段回忆吧。</p>}
+        </div>}
       </section>}
     </article>;
   };
