@@ -25,17 +25,26 @@ const estimateTextLines = (value, charsPerLine = 24) => String(value || '').spli
 }, 0);
 const descriptionIsLong = value => estimateTextLines(value, 24) > 4;
 
+const LIST_THUMB_WIDTH = 480;
+const POSTER_THUMB_WIDTH = 800;
+const ALBUM_THUMB_WIDTH = 800;
+const appendQuery = (url, query) => `${url}${url.includes('?') ? '&' : '?'}${query}`;
+const thumbUrlOf = (url, width) => url ? appendQuery(url, `w=${width}`) : '';
+const decorateImage = (image, imageMap) => {
+  const url = image.url || '';
+  const thumbUrl = thumbUrlOf(url, LIST_THUMB_WIDTH);
+  const largeThumbUrl = thumbUrlOf(url, ALBUM_THUMB_WIDTH);
+  return { ...image, url, thumbUrl, largeThumbUrl, src: imageMap[thumbUrl] || '' };
+};
+
 const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpanded) => {
-  const version = encodeURIComponent(activity.updatedAt || activity.createdAt || '');
-  const posterUrl = activity.posterUrl ? `${activity.posterUrl}?v=${version}` : '';
-  const images = (activity.images || []).map(image => {
-    const url = `${image.url}?v=${version}`;
-    return { ...image, url, src: imageMap[url] || '' };
-  });
+  const posterUrl = activity.posterUrl || '';
+  const posterThumbUrl = thumbUrlOf(posterUrl, POSTER_THUMB_WIDTH);
+  const images = (activity.images || []).map(image => decorateImage(image, imageMap));
   const previewImages = images.slice(0, GALLERY_PREVIEW_LIMIT);
   const canViewMemories = activity.canViewMemories !== false;
   const posts = canViewMemories ? (activity.posts || []).map(post => {
-    const postImages = (post.images || []).map(image => ({ ...image, src: imageMap[image.url] || '' }));
+    const postImages = (post.images || []).map(image => decorateImage(image, imageMap));
     return {
       ...post,
       dateText: fmt.date(post.createdAt, true),
@@ -58,7 +67,8 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
     canViewMemories,
     dateText: fmt.date(activity.startsAt, true),
     posterUrl,
-    posterSrc: posterUrl ? (imageMap[posterUrl] || '') : '',
+    posterThumbUrl,
+    posterSrc: posterThumbUrl ? (imageMap[posterThumbUrl] || '') : '',
     images,
     previewImages,
     galleryMore: images.length > GALLERY_PREVIEW_LIMIT,
@@ -72,9 +82,9 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
 };
 
 const addActivityImageUrls = (activity, add) => {
-  if (activity.posterUrl) add(activity.posterUrl);
-  (activity.previewImages || []).forEach(image => add(image.url));
-  (activity.posts || []).forEach(post => (post.previewImages || []).forEach(image => add(image.url)));
+  if (activity.posterThumbUrl) add(activity.posterThumbUrl);
+  (activity.previewImages || []).forEach(image => add(image.thumbUrl || image.url));
+  (activity.posts || []).forEach(post => (post.previewImages || []).forEach(image => add(image.thumbUrl || image.url)));
 };
 
 Page({
@@ -173,7 +183,7 @@ Page({
     const currentAlbum = this.data.album;
     const album = currentAlbum ? {
       ...currentAlbum,
-      visibleImages: (currentAlbum.visibleImages || []).map(image => ({ ...image, src: imageMap[image.url] || '' }))
+      visibleImages: (currentAlbum.visibleImages || []).map(image => ({ ...image, src: imageMap[image.largeThumbUrl || image.url] || '' }))
     } : null;
     this.setData({
       thisWeek,
@@ -195,7 +205,7 @@ Page({
     } else {
       (this.data.visiblePast || []).forEach(activity => addActivityImageUrls(activity, add));
     }
-    if (this.data.album) (this.data.album.visibleImages || []).forEach(image => add(image.url));
+    if (this.data.album) (this.data.album.visibleImages || []).forEach(image => add(image.largeThumbUrl || image.url));
     return Array.from(urls);
   },
   async loadImages() {
@@ -263,14 +273,14 @@ Page({
       const post = (activity.posts || []).find(item => item.id === postId);
       if (!post || !post.images.length) return;
       title = `${post.user ? (post.user.displayName || '同窗') : '同窗'} · 活动回忆`;
-      images = post.images.map(image => ({ url: image.url }));
+      images = post.images.map(image => ({ url: image.url, largeThumbUrl: image.largeThumbUrl }));
     } else {
-      if (activity.posterUrl) images.push({ url: activity.posterUrl });
-      activity.images.forEach(image => images.push({ url: image.url }));
+      if (activity.posterUrl) images.push({ url: activity.posterUrl, largeThumbUrl: activity.posterThumbUrl });
+      activity.images.forEach(image => images.push({ url: image.url, largeThumbUrl: image.largeThumbUrl }));
     }
     if (!images.length) return;
     const imageMap = this.data.imageMap || {};
-    const visibleImages = images.slice(0, ALBUM_PAGE_SIZE).map(image => ({ ...image, src: imageMap[image.url] || '' }));
+    const visibleImages = images.slice(0, ALBUM_PAGE_SIZE).map(image => ({ ...image, src: imageMap[image.largeThumbUrl] || '' }));
     this.setData({
       album: {
         kind,
@@ -288,7 +298,7 @@ Page({
     const album = this.data.album;
     if (!album || !album.hasMore) return;
     const imageMap = this.data.imageMap || {};
-    const visibleImages = album.images.slice(0, album.visibleImages.length + ALBUM_PAGE_SIZE).map(image => ({ ...image, src: imageMap[image.url] || '' }));
+    const visibleImages = album.images.slice(0, album.visibleImages.length + ALBUM_PAGE_SIZE).map(image => ({ ...image, src: imageMap[image.largeThumbUrl] || '' }));
     this.setData({
       album: { ...album, visibleImages, hasMore: visibleImages.length < album.images.length }
     }, () => { this.loadImages().catch(() => {}); });
@@ -308,7 +318,8 @@ Page({
         this.setData({ imageMap });
         this.applyCollection(this._collection);
       }
-      const urls = album.visibleImages.map(image => imageMap[image.url]).filter(Boolean);
+      const urls = album.visibleImages.map(image => imageMap[image.url] || imageMap[image.largeThumbUrl]).filter(Boolean);
+      if (!urls.includes(imageMap[target.url])) urls.push(imageMap[target.url]);
       const current = imageMap[target.url];
       wx.previewImage({ current, urls: urls.length ? urls : [current] });
     } catch (error) {
@@ -335,10 +346,12 @@ Page({
         this.applyCollection(this._collection);
       }
       const urls = [];
-      if (activity.posterUrl && imageMap[activity.posterUrl]) urls.push(imageMap[activity.posterUrl]);
-      activity.previewImages.forEach(image => {
-        if (imageMap[image.url] && !urls.includes(imageMap[image.url])) urls.push(imageMap[image.url]);
-      });
+      const addPreview = (originalUrl, displayUrl) => {
+        const filePath = imageMap[originalUrl] || imageMap[displayUrl];
+        if (filePath && !urls.includes(filePath)) urls.push(filePath);
+      };
+      if (activity.posterUrl) addPreview(activity.posterUrl, activity.posterThumbUrl);
+      activity.previewImages.forEach(image => addPreview(image.url, image.thumbUrl || image.url));
       if (!urls.includes(imageMap[targetUrl])) urls.push(imageMap[targetUrl]);
       wx.previewImage({ current: imageMap[targetUrl], urls });
     } catch (error) {
@@ -359,7 +372,7 @@ Page({
         this.setData({ imageMap });
         this.applyCollection(this._collection);
       }
-      const urls = post.previewImages.map(image => imageMap[image.url]).filter(Boolean);
+      const urls = post.previewImages.map(image => imageMap[image.url] || imageMap[image.thumbUrl]).filter(Boolean);
       if (!urls.includes(imageMap[target.url])) urls.push(imageMap[target.url]);
       wx.previewImage({ current: imageMap[target.url], urls });
     } catch (error) {

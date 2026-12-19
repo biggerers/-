@@ -17,6 +17,7 @@ import { parsePaperPdf } from './paperParser.js';
 import { sendSubscribeMessage } from './wechatSubscribe.js';
 import { MAX_WECHAT_BINDINGS, wechatBindingsOf } from './wechatBindings.js';
 import { isTestAccount, scopeDataForViewer } from './visibility.js';
+import { ensureThumbnail, isThumbnailSource, normalizeThumbnailWidth, removeThumbnails, LIST_THUMBNAIL_WIDTH, POSTER_THUMBNAIL_WIDTH } from './thumbnails.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const asyncRoute = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -2152,6 +2153,7 @@ export async function createApp(options = {}) {
     });
     return [...ACTIVITY_TYPES, ...custom];
   };
+  const fileVersion = fileName => crypto.createHash('sha1').update(String(fileName || '')).digest('hex').slice(0, 10);
   const activitySummary = (activity, viewer, data = store.data) => {
     const canViewMemories = !isTestAccount(viewer);
     const posts = canViewMemories
@@ -2165,10 +2167,10 @@ export async function createApp(options = {}) {
           user: publicUser((data.users || []).find(user => user.id === post.userId)),
           isMine: post.userId === viewer.id,
           canDelete: viewer.role === 'ADMIN' || post.userId === viewer.id,
-          images: (post.images || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/posts/${post.id}/images/${index}` })),
+          images: (post.images || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/posts/${post.id}/images/${index}?v=${fileVersion(image.storedName)}` })),
           videos: (post.videos || []).map((video, index) => ({
             index,
-            url: `/api/activities/${activity.id}/posts/${post.id}/videos/${index}`,
+            url: `/api/activities/${activity.id}/posts/${post.id}/videos/${index}?v=${fileVersion(video.storedName)}`,
             mimeType: video.mimeType || 'video/mp4'
           }))
         }))
@@ -2183,8 +2185,8 @@ export async function createApp(options = {}) {
       address: activity.address || '',
       latitude: activity.latitude ?? null,
       longitude: activity.longitude ?? null,
-      posterUrl: activity.posterFileName ? `/api/activities/${activity.id}/poster` : null,
-      images: (activity.attachments || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/images/${index}` })),
+      posterUrl: activity.posterFileName ? `/api/activities/${activity.id}/poster?v=${fileVersion(activity.posterFileName)}` : null,
+      images: (activity.attachments || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/images/${index}?v=${fileVersion(image.storedName)}` })),
       createdBy: activity.createdBy || null,
       canManage: viewer.role === 'ADMIN',
       canViewMemories,
@@ -2194,12 +2196,34 @@ export async function createApp(options = {}) {
       posts
     };
   };
-  const sendStoredActivityFile = (res, fileName, notFoundMessage = '文件不存在') => {
+  const uploadsDirectory = path.join(store.directory, 'uploads');
+  const thumbnailsDirectory = path.join(store.directory, 'thumbnails');
+  const prewarmStoredImages = (fileNames, widths = [LIST_THUMBNAIL_WIDTH, POSTER_THUMBNAIL_WIDTH]) => {
+    for (const fileName of fileNames) {
+      if (!fileName || !isThumbnailSource(fileName)) continue;
+      for (const width of widths) {
+        ensureThumbnail({ uploadsDirectory, thumbnailsDirectory, sourceName: fileName, width }).catch(() => {});
+      }
+    }
+  };
+  const sendStoredActivityFile = async (req, res, fileName, notFoundMessage = '文件不存在') => {
     if (!fileName) fail(404, notFoundMessage, 'NOT_FOUND');
-    const filePath = path.join(store.directory, 'uploads', path.basename(fileName));
+    const safeName = path.basename(fileName);
+    const filePath = path.join(uploadsDirectory, safeName);
     if (!fs.existsSync(filePath)) fail(404, notFoundMessage, 'NOT_FOUND');
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.sendFile(filePath);
+    const width = isThumbnailSource(safeName) ? normalizeThumbnailWidth(req.query.w) : null;
+    let servedPath = filePath;
+    if (width) {
+      try {
+        servedPath = await ensureThumbnail({ uploadsDirectory, thumbnailsDirectory, sourceName: safeName, width });
+      } catch (error) {
+        console.warn(`[thumbnail] 生成失败，回退原图：${safeName}@${width}`, error?.message || error);
+        servedPath = filePath;
+      }
+    }
+    res.vary('Authorization');
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.sendFile(servedPath);
   };
   const activityCollectionResponse = (viewer, data) => {
     const weekStart = weekStartOf(new Date());
@@ -2246,6 +2270,7 @@ export async function createApp(options = {}) {
       rememberActivityType(data, input.type);
       addAudit(data, req.user.id, 'ACTIVITY_PUBLISHED', 'ACTIVITY', id, `发布活动「${input.title}」`, null, { type: input.type, startsAt: input.startsAt, locationName: input.locationName, poster: Boolean(posterFileName), attachments: attachments.length });
     });
+    prewarmStoredImages([posterFileName, ...attachments.map(item => item.storedName)]);
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === id), req.user, data), 201);
   }));
@@ -2284,7 +2309,11 @@ export async function createApp(options = {}) {
       rememberActivityType(data, input.type);
       addAudit(data, req.user.id, 'ACTIVITY_UPDATED', 'ACTIVITY', activity.id, `更新活动「${input.title}」`, before, { type: input.type, startsAt: input.startsAt, locationName: input.locationName, posterFileName, attachmentCount: activity.attachments.length });
     });
-    if (previousPoster && previousPoster !== posterFileName) await fsPromises.rm(path.join(store.directory, 'uploads', path.basename(previousPoster)), { force: true }).catch(() => {});
+    if (previousPoster && previousPoster !== posterFileName) {
+      await fsPromises.rm(path.join(uploadsDirectory, path.basename(previousPoster)), { force: true }).catch(() => {});
+      await removeThumbnails(thumbnailsDirectory, previousPoster);
+    }
+    prewarmStoredImages([posterFile ? posterFileName : null, ...newAttachments.map(item => item.storedName)]);
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === existing.id), req.user, data));
   }));
@@ -2314,9 +2343,10 @@ export async function createApp(options = {}) {
         addAudit(data, req.user.id, 'ACTIVITY_IMAGE_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」补充 ${newAttachments.length} 张照片`, null, { attached: newAttachments.length, total: activity.attachments.length });
       });
     } catch (error) {
-      await Promise.all(newAttachments.map(item => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(item.storedName)), { force: true }).catch(() => {})));
+      await Promise.all(newAttachments.map(item => fsPromises.rm(path.join(uploadsDirectory, path.basename(item.storedName)), { force: true }).catch(() => {})));
       throw error;
     }
+    prewarmStoredImages(newAttachments.map(item => item.storedName));
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === existing.id), req.user, fresh), 201);
   }));
@@ -2337,7 +2367,8 @@ export async function createApp(options = {}) {
       activity.updatedAt = now();
       addAudit(data, req.user.id, 'ACTIVITY_IMAGE_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的附件图片`, { index }, null);
     });
-    await fsPromises.rm(path.join(store.directory, 'uploads', path.basename(removed.storedName)), { force: true }).catch(() => {});
+    await fsPromises.rm(path.join(uploadsDirectory, path.basename(removed.storedName)), { force: true }).catch(() => {});
+    await removeThumbnails(thumbnailsDirectory, removed.storedName);
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === existing.id), req.user, data));
   }));
@@ -2359,21 +2390,22 @@ export async function createApp(options = {}) {
       data.activityPosts = (data.activityPosts || []).filter(item => item.activityId !== existing.id);
       addAudit(data, req.user.id, 'ACTIVITY_DELETED', 'ACTIVITY', existing.id, `删除活动「${existing.title}」`, { title: existing.title, startsAt: existing.startsAt }, null);
     });
-    await Promise.all(files.map(name => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(name)), { force: true }).catch(() => {})));
+    await Promise.all(files.map(name => fsPromises.rm(path.join(uploadsDirectory, path.basename(name)), { force: true }).catch(() => {})));
+    await Promise.all([existing.posterFileName, ...(existing.attachments || []).map(item => item.storedName), ...posts.flatMap(post => (post.images || []).map(image => image.storedName))].map(name => removeThumbnails(thumbnailsDirectory, name)));
     send(res, { id: existing.id, deleted: true });
   }));
-  app.get('/api/activities/:id/poster', auth, (req, res) => {
+  app.get('/api/activities/:id/poster', auth, asyncRoute(async (req, res) => {
     const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     if (!activity?.posterFileName) fail(404, '活动海报不存在', 'NOT_FOUND');
-    sendStoredActivityFile(res, activity.posterFileName, '活动海报不存在');
-  });
-  app.get('/api/activities/:id/images/:index', auth, (req, res) => {
+    await sendStoredActivityFile(req, res, activity.posterFileName, '活动海报不存在');
+  }));
+  app.get('/api/activities/:id/images/:index', auth, asyncRoute(async (req, res) => {
     const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     const index = Number(req.params.index);
     const image = Number.isInteger(index) ? activity?.attachments?.[index] : null;
     if (!image) fail(404, '活动图片不存在', 'NOT_FOUND');
-    sendStoredActivityFile(res, image.storedName, '活动图片不存在');
-  });
+    await sendStoredActivityFile(req, res, image.storedName, '活动图片不存在');
+  }));
   app.post('/api/activities/:id/posts', auth, activityMemoryUpload.fields([{ name: 'images', maxCount: ACTIVITY_IMAGE_BATCH }, { name: 'videos', maxCount: 1 }]), asyncRoute(async (req, res) => {
     if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const data = viewOf(req);
@@ -2390,8 +2422,8 @@ export async function createApp(options = {}) {
     const images = imageFiles.map((file, index) => ({ storedName: `${id}_${index}_${crypto.randomUUID()}${activityImageExtension(file)}`, mimeType: file.mimetype }));
     const videos = videoFiles.map((file, index) => ({ storedName: `${id}_video_${index}_${crypto.randomUUID()}${activityVideoExtension(file)}`, mimeType: file.mimetype }));
     await Promise.all([
-      ...imageFiles.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', images[index].storedName), file.buffer)),
-      ...videoFiles.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', videos[index].storedName), file.buffer))
+      ...imageFiles.map((file, index) => fsPromises.writeFile(path.join(uploadsDirectory, images[index].storedName), file.buffer)),
+      ...videoFiles.map((file, index) => fsPromises.writeFile(path.join(uploadsDirectory, videos[index].storedName), file.buffer))
     ]);
     await store.transaction(data => {
       data.activityPosts ||= [];
@@ -2402,6 +2434,7 @@ export async function createApp(options = {}) {
         addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 在活动「${activity.title}」补充了回忆记录`, targetType: 'activity', targetId: activity.id, refId: id });
       }
     });
+    prewarmStoredImages(images.map(item => item.storedName));
     if (activity.createdBy && activity.createdBy !== req.user.id) pushSubscribe(activity.createdBy, 'interaction', { title: '收到新的活动回忆', content: `${req.user.displayName} 在活动中补充了回忆记录`, page: 'pages/activities/activities' }, req.user.id);
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
@@ -2424,7 +2457,7 @@ export async function createApp(options = {}) {
       mimeType: file.mimetype
     }));
     try {
-      await Promise.all(files.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', images[index].storedName), file.buffer)));
+      await Promise.all(files.map((file, index) => fsPromises.writeFile(path.join(uploadsDirectory, images[index].storedName), file.buffer)));
       await store.transaction(data => {
         const target = (data.activityPosts || []).find(item => item.id === post.id);
         if (!target) fail(404, '回忆记录不存在', 'NOT_FOUND');
@@ -2434,9 +2467,10 @@ export async function createApp(options = {}) {
         addAudit(data, req.user.id, 'ACTIVITY_PHOTO_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」的回忆记录补充 ${images.length} 张图片`, null, { postId: post.id, images: images.length, total: target.images.length });
       });
     } catch (error) {
-      await Promise.all(images.map(item => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(item.storedName)), { force: true }).catch(() => {})));
+      await Promise.all(images.map(item => fsPromises.rm(path.join(uploadsDirectory, path.basename(item.storedName)), { force: true }).catch(() => {})));
       throw error;
     }
+    prewarmStoredImages(images.map(item => item.storedName));
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
   }));
@@ -2478,28 +2512,29 @@ export async function createApp(options = {}) {
       data.activityPosts = (data.activityPosts || []).filter(item => item.id !== post.id);
       addAudit(data, req.user.id, 'ACTIVITY_PHOTO_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的一条回忆记录`, { postId: post.id, images: imageFiles.length, videos: videoFiles.length }, null);
     });
-    await Promise.all(files.map(name => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(name)), { force: true }).catch(() => {})));
+    await Promise.all(files.map(name => fsPromises.rm(path.join(uploadsDirectory, path.basename(name)), { force: true }).catch(() => {})));
+    await Promise.all(imageFiles.map(name => removeThumbnails(thumbnailsDirectory, name)));
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh));
   }));
-  app.get('/api/activities/:id/posts/:postId/images/:index', auth, (req, res) => {
+  app.get('/api/activities/:id/posts/:postId/images/:index', auth, asyncRoute(async (req, res) => {
     if (isTestAccount(req.user)) fail(404, '活动照片不存在', 'NOT_FOUND');
     const data = viewOf(req);
     const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === req.params.id);
     const index = Number(req.params.index);
     const image = Number.isInteger(index) ? post?.images?.[index] : null;
     if (!image) fail(404, '活动照片不存在', 'NOT_FOUND');
-    sendStoredActivityFile(res, image.storedName, '活动照片不存在');
-  });
-  app.get('/api/activities/:id/posts/:postId/videos/:index', auth, (req, res) => {
+    await sendStoredActivityFile(req, res, image.storedName, '活动照片不存在');
+  }));
+  app.get('/api/activities/:id/posts/:postId/videos/:index', auth, asyncRoute(async (req, res) => {
     if (isTestAccount(req.user)) fail(404, '活动视频不存在', 'NOT_FOUND');
     const data = viewOf(req);
     const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === req.params.id);
     const index = Number(req.params.index);
     const video = Number.isInteger(index) ? post?.videos?.[index] : null;
     if (!video) fail(404, '活动视频不存在', 'NOT_FOUND');
-    sendStoredActivityFile(res, video.storedName, '活动视频不存在');
-  });
+    await sendStoredActivityFile(req, res, video.storedName, '活动视频不存在');
+  }));
 
   app.get('/api/audit-logs', auth, adminOnly, (req, res) => {
     const data = viewOf(req);

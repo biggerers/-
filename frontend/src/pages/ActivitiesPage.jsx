@@ -58,9 +58,17 @@ const UPLOAD_BATCH_SIZE = 9;
 const GALLERY_PREVIEW_LIMIT = 9;
 const PAST_PAGE_SIZE = 6;
 const EDITOR_PREVIEW_LIMIT = 12;
-const IMAGE_LOAD_CONCURRENCY = 4;
-const IMAGE_CACHE_LIMIT = 80;
-const AUTH_IMAGE_MARGIN = '600px 0px';
+const IMAGE_LOAD_CONCURRENCY = 6;
+const IMAGE_CACHE_LIMIT = 180;
+const AUTH_IMAGE_MARGIN = '360px 0px';
+const LIST_IMAGE_WIDTH = 480;
+const POSTER_IMAGE_WIDTH = 800;
+const withImageWidth = (url, width) => {
+  if (!url || url.startsWith('blob:') || url.startsWith('data:')) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}w=${width}`;
+};
+const thumbnailUrl = url => withImageWidth(url, LIST_IMAGE_WIDTH);
+const posterThumbnailUrl = url => withImageWidth(url, POSTER_IMAGE_WIDTH);
 
 const monthKeyOf = value => {
   const parsed = new Date(value);
@@ -744,7 +752,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
 
       {activity.posterUrl
         ? <button type="button" className="activity-poster" onClick={() => openLightbox(gallery, 0, `活动「${activity.title}」`)}>
-          <AuthImage url={activity.posterUrl} alt={`${activity.title} 活动海报`} />
+          <AuthImage url={posterThumbnailUrl(activity.posterUrl)} alt={`${activity.title} 活动海报`} />
         </button>
         : <div className="activity-poster-placeholder">
           <FriendsIcon size={34} />
@@ -763,7 +771,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
             aria-label={showMore ? `查看全部 ${gallery.length} 张照片` : `查看 ${activity.title} 活动照片 ${index + 1}`}
             onClick={() => openLightbox(gallery, posterOffset + index, `活动「${activity.title}」`)}
           >
-            <AuthImage url={image.url} alt={`${activity.title} 活动照片 ${index + 1}`} />
+            <AuthImage url={thumbnailUrl(image.url)} alt={`${activity.title} 活动照片 ${index + 1}`} />
             {showMore && <span className="activity-gallery-more"><Camera size={20} /><b>查看全部</b><small>共 {gallery.length} 张</small></span>}
           </button>;
         })}
@@ -821,7 +829,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
                   {previewPostImages.map((image, index) => {
                     const showMore = hasPostMore && index === GALLERY_PREVIEW_LIMIT - 1;
                     return <button type="button" key={image.url} aria-label={showMore ? `查看全部 ${postImages.length} 张照片` : image.alt} onClick={() => openLightbox(postImages, index, `${post.user?.displayName || '同窗'} 的活动回忆`)}>
-                      <AuthImage url={image.url} alt={image.alt} />
+                      <AuthImage url={thumbnailUrl(image.url)} alt={image.alt} />
                       {showMore && <span className="activity-moment-more"><Camera size={16} /><b>查看全部</b><small>{postImages.length} 张</small></span>}
                     </button>;
                   })}
@@ -915,7 +923,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           <span className="field-label">活动海报<small>选填 · 1 张，JPG / PNG / WebP，不超过 10MB</small></span>
           <div className="activity-poster-editor">
             <div className="activity-poster-preview">
-              {posterPreview ? <img src={posterPreview} alt="活动海报预览" /> : (editor.activity?.posterUrl && !removePoster ? <AuthImage url={editor.activity.posterUrl} alt="当前活动海报" /> : <span className="activity-poster-empty"><ImagePlus size={22} /></span>)}
+              {posterPreview ? <img src={posterPreview} alt="活动海报预览" /> : (editor.activity?.posterUrl && !removePoster ? <AuthImage url={posterThumbnailUrl(editor.activity.posterUrl)} alt="当前活动海报" /> : <span className="activity-poster-empty"><ImagePlus size={22} /></span>)}
             </div>
             <div className="activity-poster-actions">
               <label className="plan-file-input"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { choosePoster(event.target.files?.[0] || null); event.target.value = ''; }} /><span>{posterFile ? posterFile.name : '选择海报图片'}</span></label>
@@ -929,7 +937,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           {(existingImages.length > 0 || newFiles.length > 0) && <>
             <div className="activity-editor-gallery">
               {visibleExistingImages.map(image => <div className={cn('activity-editor-photo', image.removed && 'removed')} key={image.index}>
-                <AuthImage url={image.url} alt={`活动附件 ${image.index + 1}`} />
+                <AuthImage url={thumbnailUrl(image.url)} alt={`活动附件 ${image.index + 1}`} />
                 <button type="button" onClick={() => toggleExistingImage(image.index)} aria-label={image.removed ? '恢复图片' : '移除图片'}><X size={13} /></button>
                 {image.removed && <span className="activity-photo-removed-tag">保存后移除</span>}
               </div>)}

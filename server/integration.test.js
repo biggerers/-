@@ -8,6 +8,7 @@ import { Store } from './store.js';
 import { createSeedData } from './seed.js';
 import { weekStartTime } from './services.js';
 import PDFDocument from 'pdfkit';
+import sharp from 'sharp';
 
 async function startServer(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'tongchuang-test-'));
@@ -1278,7 +1279,8 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   createForm.append('address', '深圳市南山区');
   createForm.append('latitude', '22.57');
   createForm.append('longitude', '113.99');
-  createForm.append('poster', imageBlob(), 'poster.png');
+  const posterBuffer = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#2f8f86' } }).png().toBuffer();
+  createForm.append('poster', new Blob([posterBuffer], { type: 'image/png' }), 'poster.png');
   createForm.append('attachments', imageBlob(), 'a.png');
   createForm.append('attachments', imageBlob(), 'b.png');
   const created = await request(base, '/api/activities', { token: admin, method: 'POST', body: createForm });
@@ -1290,7 +1292,9 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(activity.latitude, 22.57);
   assert.equal(activity.longitude, 113.99);
   assert.ok(activity.posterUrl);
+  assert.match(activity.posterUrl, /\?v=[0-9a-f]{10}$/);
   assert.equal(activity.images.length, 2);
+  assert.match(activity.images[0].url, /\?v=[0-9a-f]{10}$/);
   assert.equal(activity.canManage, true);
 
   const studentView = await request(base, '/api/activities', { token: student });
@@ -1306,10 +1310,23 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const poster = await fetch(`${base}${activity.posterUrl}`, { headers: { Authorization: `Bearer ${student}` } });
   assert.equal(poster.status, 200);
   assert.ok((await poster.arrayBuffer()).byteLength > 0);
+  assert.match(poster.headers.get('cache-control') || '', /private/);
+  assert.match(poster.headers.get('cache-control') || '', /immutable/);
+  assert.match(poster.headers.get('vary') || '', /Authorization/i);
+  const posterThumb = await fetch(`${base}${activity.posterUrl}&w=480`, { headers: { Authorization: `Bearer ${student}` } });
+  assert.equal(posterThumb.status, 200);
+  assert.equal(posterThumb.headers.get('content-type'), 'image/jpeg');
+  assert.match(posterThumb.headers.get('cache-control') || '', /immutable/);
+  assert.ok((await posterThumb.arrayBuffer()).byteLength > 0);
   const posterNoAuth = await fetch(`${base}${activity.posterUrl}`);
   assert.equal(posterNoAuth.status, 401);
+  const posterThumbNoAuth = await fetch(`${base}${activity.posterUrl}&w=480`);
+  assert.equal(posterThumbNoAuth.status, 401);
   const image = await fetch(`${base}${activity.images[0].url}`, { headers: { Authorization: `Bearer ${student}` } });
   assert.equal(image.status, 200);
+  const fallbackImage = await fetch(`${base}${activity.images[0].url}&w=480`, { headers: { Authorization: `Bearer ${student}` } });
+  assert.equal(fallbackImage.status, 200);
+  assert.equal(fallbackImage.headers.get('content-type'), 'image/png');
 
   const postForm = new FormData();
   postForm.append('content', '山顶的风好舒服');
