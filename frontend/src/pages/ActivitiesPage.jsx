@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, ChevronDown, ChevronLeft, ChevronRight, Heart, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, ChevronLeft, ChevronRight, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Button, EmptyState, Field, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
@@ -69,6 +69,72 @@ const withImageWidth = (url, width) => {
 };
 const thumbnailUrl = url => withImageWidth(url, LIST_IMAGE_WIDTH);
 const posterThumbnailUrl = url => withImageWidth(url, POSTER_IMAGE_WIDTH);
+
+const HEART_SHAPE = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
+const Heart3D = ({ filled, size = 17 }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const bodyId = `heart-body-${uid}`;
+  const shadeId = `heart-shade-${uid}`;
+  const glossId = `heart-gloss-${uid}`;
+  const rimId = `heart-rim-${uid}`;
+  const tone = filled ? { deep: '#8e0f36', rim: '#7a0c2d' } : { deep: '#7f95aa', rim: '#7b91a6' };
+  return <svg className="activity-like-heart" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id={bodyId} x1="4.2" y1="2.8" x2="19.2" y2="22" gradientUnits="userSpaceOnUse">
+        {filled ? <>
+          <stop offset="0" stopColor="#ffc0d1" />
+          <stop offset="0.34" stopColor="#ff6f95" />
+          <stop offset="0.68" stopColor="#f23d6d" />
+          <stop offset="1" stopColor="#b51745" />
+        </> : <>
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.45" stopColor="#dbe8f2" />
+          <stop offset="1" stopColor="#a8bccf" />
+        </>}
+      </linearGradient>
+      <radialGradient id={shadeId} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(16.4 17.9) rotate(-125) scale(8.4 9.2)">
+        <stop offset="0" stopColor={tone.deep} stopOpacity=".42" />
+        <stop offset="1" stopColor={tone.deep} stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id={glossId} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(8.1 6.4) rotate(-25) scale(6.2 3.7)">
+        <stop offset="0" stopColor="#ffffff" stopOpacity=".92" />
+        <stop offset=".55" stopColor="#ffffff" stopOpacity=".3" />
+        <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id={rimId} x1="6" y1="3.2" x2="17.5" y2="21" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#ffffff" stopOpacity=".85" />
+        <stop offset=".45" stopColor="#ffffff" stopOpacity=".12" />
+        <stop offset="1" stopColor={tone.rim} stopOpacity=".35" />
+      </linearGradient>
+    </defs>
+    <path d={HEART_SHAPE} fill={`url(#${bodyId})`} />
+    <path d={HEART_SHAPE} fill={`url(#${shadeId})`} />
+    <path d={HEART_SHAPE} fill={`url(#${glossId})`} />
+    <path d={HEART_SHAPE} fill="none" stroke={`url(#${rimId})`} strokeWidth=".7" />
+    <ellipse cx="7.7" cy="6.9" rx="1.7" ry=".8" transform="rotate(-28 7.7 6.9)" fill="#ffffff" opacity=".85" />
+    <ellipse cx="6.6" cy="8.4" rx=".55" ry=".5" fill="#ffffff" opacity=".7" />
+  </svg>;
+};
+const ActivityLikeButton = ({ activity, onLike }) => {
+  const [burst, setBurst] = useState(0);
+  const handleClick = () => {
+    setBurst(value => value + 1);
+    onLike(activity);
+  };
+  return <button
+    type="button"
+    className={cn('activity-like', activity.likedByMe && 'liked')}
+    onClick={handleClick}
+    aria-label={`为活动「${activity.title}」点赞`}
+    title="点赞，可连续点击累加"
+  >
+    <span key={burst} className={cn('activity-like-icon', burst > 0 && 'is-popping')}>
+      <Heart3D filled={Boolean(activity.likedByMe)} />
+    </span>
+    <span className="activity-like-count">{activity.likeCount || 0}</span>
+    {burst > 0 && <span key={`burst-${burst}`} className="activity-like-burst" aria-hidden="true">+1</span>}
+  </button>;
+};
 
 const authImageCache = new Map();
 const authImageQueue = [];
@@ -694,16 +760,28 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       await load(true);
     } catch (err) { notify(err.message, 'error'); }
   };
-  const toggleActivityLike = async activity => {
+  const patchActivityLike = (id, updater) => setData(current => {
+    if (!current) return current;
+    const patch = list => (list || []).map(item => item.id === id ? { ...item, ...updater(item) } : item);
+    return { ...current, thisWeek: patch(current.thisWeek), upcoming: patch(current.upcoming), past: patch(current.past) };
+  });
+  const likeActivity = async activity => {
+    const wasLiked = Boolean(activity.likedByMe);
+    patchActivityLike(activity.id, item => ({ likeCount: Number(item.likeCount || 0) + 1, likedByMe: true }));
     try {
       const result = await api(`/api/activities/${activity.id}/like`, { method: 'POST' });
-      setData(current => {
-        if (!current) return current;
-        const patch = list => (list || []).map(item => item.id === activity.id ? { ...item, likeCount: result.likeCount, likedByMe: result.likedByMe } : item);
-        return { ...current, thisWeek: patch(current.thisWeek), upcoming: patch(current.upcoming), past: patch(current.past) };
+      patchActivityLike(activity.id, item => ({
+        likeCount: Math.max(Number(item.likeCount || 0), Number(result.likeCount || 0)),
+        likedByMe: true
+      }));
+      notify(`已为活动「${activity.title}」点赞`);
+    } catch (err) {
+      patchActivityLike(activity.id, item => {
+        const nextCount = Math.max(0, Number(item.likeCount || 0) - 1);
+        return { likeCount: nextCount, likedByMe: nextCount > Number(activity.likeCount || 0) ? true : wasLiked };
       });
-      notify(result.likedByMe ? `已为活动「${activity.title}」点赞` : '已撤回点赞');
-    } catch (err) { notify(err.message, 'error'); }
+      notify(err.message, 'error');
+    }
   };
   const openMemoryTextComposer = activityId => {
     cancelMemoryLongPress();
@@ -835,16 +913,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           ? <a className="activity-location" href={mapUrl} target="_blank" rel="noreferrer" aria-label={`查看活动地点：${locationLabel}`}><MapPin size={14} /><span>{locationLabel}</span></a>
           : <span className="activity-location"><MapPin size={14} /><span>{locationLabel}</span></span>}
         <div className="activity-card-actions">
-          {activity.canLike !== false && <button
-            type="button"
-            className={cn('activity-like', activity.likedByMe && 'liked')}
-            onClick={() => toggleActivityLike(activity)}
-            aria-label={activity.likedByMe ? `取消点赞活动「${activity.title}」` : `为活动「${activity.title}」点赞`}
-            aria-pressed={Boolean(activity.likedByMe)}
-          >
-            <Heart size={15} fill={activity.likedByMe ? 'currentColor' : 'none'} />
-            <span>{activity.likeCount || 0}</span>
-          </button>}
+          {activity.canLike !== false && <ActivityLikeButton activity={activity} onLike={likeActivity} />}
           {canViewMemories && <button
             type="button"
             className={cn('activity-plus', hasPostDraft && 'has-draft', (composerOpen || draft.appendPostId) && 'is-open')}

@@ -1487,13 +1487,19 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(peerLike.status, 200, JSON.stringify(peerLike.body));
   assert.equal(peerLike.body.data.likeCount, 3);
   assert.equal(peerLike.body.data.likedByMe, true);
-  const canceledLike = await request(base, `/api/activities/${activity.id}/like`, { token: student, method: 'POST' });
-  assert.equal(canceledLike.status, 200, JSON.stringify(canceledLike.body));
-  assert.equal(canceledLike.body.data.likeCount, 2);
-  assert.equal(canceledLike.body.data.likedByMe, false);
+  const repeatLike = await request(base, `/api/activities/${activity.id}/like`, { token: student, method: 'POST' });
+  assert.equal(repeatLike.status, 200, JSON.stringify(repeatLike.body));
+  assert.equal(repeatLike.body.data.likeCount, 4);
+  assert.equal(repeatLike.body.data.likedByMe, true);
+  const repeatedLikeNotice = await request(base, '/api/notifications', { token: admin });
+  assert.equal(repeatedLikeNotice.status, 200, JSON.stringify(repeatedLikeNotice.body));
+  assert.equal(
+    repeatedLikeNotice.body.data.items.filter(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id && item.actor?.id === 'user_wang').length,
+    adminLikeNotice.body.data.items.filter(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id && item.actor?.id === 'user_wang').length
+  );
   const peerLikedView = await request(base, '/api/activities', { token: peer });
   const peerLikedItem = peerLikedView.body.data.past.find(item => item.id === activity.id);
-  assert.equal(peerLikedItem.likeCount, 2);
+  assert.equal(peerLikedItem.likeCount, 4);
   assert.equal(peerLikedItem.likedByMe, true);
 
   const createdTestUser = await request(base, '/api/users', { token: admin, method: 'POST', body: { account: 'test', displayName: '测试用户', role: 'STUDENT', initialPassword: 'Test@1234' } });
@@ -1519,8 +1525,8 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.ok(studentActivity);
   assert.equal(studentActivity.canViewMemories, true);
   assert.equal(studentActivity.canLike, true);
-  assert.equal(studentActivity.likeCount, 2);
-  assert.equal(studentActivity.likedByMe, false);
+  assert.equal(studentActivity.likeCount, 4);
+  assert.equal(studentActivity.likedByMe, true);
   assert.ok(studentActivity.posts.some(item => item.id === post.id));
   assert.ok(studentActivity.posts.some(item => item.id === adminPostId));
   assert.equal(studentActivity.posts.some(item => item.id === 'activitypost_test_visible'), false);

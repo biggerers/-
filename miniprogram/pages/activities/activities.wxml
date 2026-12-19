@@ -143,8 +143,9 @@
         <text class="act-loc-text">{{item.locationName}}{{item.address ? ' · ' + item.address : ''}}</text>
       </view>
       <view class="act-foot-actions">
-        <view wx:if="{{item.canLike !== false}}" class="react-btn act-like-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeActivity" aria-label="{{item.likedByMe ? '取消点赞' : '为活动点赞'}}">
-          <ui-icon name="heart" tone="red" size="24" /><text>{{item.likeCount || 0}}</text>
+        <view wx:if="{{item.canLike !== false}}" class="react-btn act-like-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeActivity" hover-class="act-like-btn-hover" hover-stay-time="90" aria-label="为活动点赞，可连续点赞累加">
+          <image class="act-like-heart" src="{{item.likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" />
+          <text class="act-like-count">{{item.likeCount || 0}}</text>
         </view>
         <view wx:if="{{item.canViewMemories}}" class="act-plus-btn {{postDraftFlags[item.id] || postResume[item.id] || postContents[item.id] || (postFiles[item.id] && postFiles[item.id].length) || postVideos[item.id] ? 'has-draft' : ''}}" data-id="{{item.id}}" bindtouchstart="onMemoryPlusTouchStart" bindtap="onMemoryPlusTap" bindlongpress="onMemoryPlusLongPress" aria-label="写回忆：长按写文字，点击上传图片或视频">
           <ui-icon name="plus" tone="teal" size="28" />

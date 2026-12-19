@@ -2277,29 +2277,26 @@ export async function createApp(options = {}) {
     if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
-    let likedByMe = false;
     let recipients = [];
+    let firstLike = false;
     await store.transaction(data => {
       data.activityLikes ||= [];
-      const index = data.activityLikes.findIndex(item => item.activityId === activity.id && item.userId === req.user.id);
-      if (index >= 0) {
-        data.activityLikes.splice(index, 1);
-        addAudit(data, req.user.id, 'ACTIVITY_LIKE_REMOVED', 'ACTIVITY', activity.id, `撤回活动「${activity.title}」的点赞`);
-      } else {
-        data.activityLikes.push({ id: uid('activitylike'), activityId: activity.id, userId: req.user.id, createdAt: now() });
-        addAudit(data, req.user.id, 'ACTIVITY_LIKE_ADDED', 'ACTIVITY', activity.id, `给活动「${activity.title}」点赞`);
+      const hadLiked = data.activityLikes.some(item => item.activityId === activity.id && item.userId === req.user.id);
+      data.activityLikes.push({ id: uid('activitylike'), activityId: activity.id, userId: req.user.id, createdAt: now() });
+      addAudit(data, req.user.id, 'ACTIVITY_LIKE_ADDED', 'ACTIVITY', activity.id, `给活动「${activity.title}」点赞`);
+      if (!hadLiked) {
         recipients = notifyActivityAudience(data, activity, req.user, {
           type: 'like',
           content: `${req.user.displayName} 赞了活动「${activity.title}」`
         });
+        firstLike = true;
       }
-      likedByMe = index < 0;
     });
-    if (likedByMe && recipients.length) {
+    if (firstLike && recipients.length) {
       pushActivityAudience(recipients, req.user.id, { title: '活动收到新点赞', content: `${req.user.displayName} 赞了活动「${activity.title}」` });
     }
     const likeCount = (viewOf(req).activityLikes || []).filter(item => item.activityId === activity.id).length;
-    send(res, { id: activity.id, likeCount, likedByMe });
+    send(res, { id: activity.id, likeCount, likedByMe: true });
   }));
   app.post('/api/activities', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
     const input = readActivityInput(req.body, null);

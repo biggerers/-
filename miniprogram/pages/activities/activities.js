@@ -250,27 +250,25 @@ Page({
   },
   async likeActivity(event) {
     const id = event.currentTarget.dataset.id;
-    if (!id || this._likeBusy) return;
+    if (!id) return;
     const target = this.findActivity(id);
     if (!target) return;
-    this._likeBusy = true;
     const wasLiked = Boolean(target.likedByMe);
     const previousCount = Number(target.likeCount || 0);
-    const nextCount = Math.max(0, previousCount + (wasLiked ? -1 : 1));
     haptic();
-    this.patchActivityLike(id, { likedByMe: !wasLiked, likeCount: nextCount });
+    this.patchActivityLike(id, { likedByMe: true, likeCount: previousCount + 1 });
     try {
       const result = await request(`/api/activities/${id}/like`, { method: 'POST' });
-      this.patchActivityLike(id, {
-        likedByMe: result && result.likedByMe != null ? Boolean(result.likedByMe) : !wasLiked,
-        likeCount: result && result.likeCount != null ? result.likeCount : nextCount
-      });
-      toast(result && result.likedByMe ? '已点赞' : '已撤回点赞');
+      const current = this.findActivity(id);
+      const currentCount = Number((current || {}).likeCount || 0);
+      const serverCount = result && result.likeCount != null ? Number(result.likeCount) : 0;
+      this.patchActivityLike(id, { likedByMe: true, likeCount: Math.max(currentCount, serverCount) });
+      toast('已点赞');
     } catch (error) {
-      this.patchActivityLike(id, { likedByMe: wasLiked, likeCount: previousCount });
+      const current = this.findActivity(id);
+      const nextCount = Math.max(0, Number((current || {}).likeCount || 0) - 1);
+      this.patchActivityLike(id, { likedByMe: nextCount > previousCount ? true : wasLiked, likeCount: nextCount });
       toast(error.message);
-    } finally {
-      this._likeBusy = false;
     }
   },
   toggleHistoryType(event) {
