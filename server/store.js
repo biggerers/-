@@ -113,6 +113,13 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), projectsCollections: '2026-12-13' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.activityCollections) {
+      this.data.activities ||= [];
+      this.data.activityPosts ||= [];
+      this.data.activityComments ||= [];
+      this.data.migrations = { ...(this.data.migrations || {}), activityCollections: '2026-12-19' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.userAvatars) {
       (this.data.users || []).forEach(user => {
         const defaultUrl = defaultAvatarUrl(user);

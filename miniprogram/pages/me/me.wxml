@@ -34,6 +34,11 @@
         <view class="strong flex-1">项目</view>
         <view class="chevron">›</view>
       </view>
+      <view class="menu-row row-click" bindtap="goActivities">
+        <view class="icon-tile sm warm"><ui-icon name="calendar" tone="warm" size="34" /></view>
+        <view class="strong flex-1">活动</view>
+        <view class="chevron">›</view>
+      </view>
       <view class="menu-row row-click" bindtap="goTopics">
         <view class="icon-tile sm warm"><ui-icon name="folder" tone="warm" size="34" /></view>
         <view class="strong flex-1">专题</view>

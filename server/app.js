@@ -50,6 +50,44 @@ const projectUpload = multer({ storage: multer.memoryStorage(), limits: { fileSi
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '项目图片仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
 } });
+const activityUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10 }, fileFilter: (req, file, callback) => {
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '活动图片仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
+} });
+const activityPhotoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 9 }, fileFilter: (req, file, callback) => {
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '活动照片仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
+} });
+const parseActivityStartsAt = value => {
+  const raw = text(value, 40);
+  if (!raw) fail(400, '请填写活动时间', 'MISSING_FIELDS');
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00+08:00` : raw;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) fail(400, '活动时间格式不正确', 'INVALID_DATE');
+  return parsed.toISOString();
+};
+const parseOptionalCoordinate = (value, min, max, label) => {
+  if (value === undefined || value === null || String(value).trim() === '') return null;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric < min || numeric > max) fail(400, `${label}格式不正确`, 'INVALID_COORDINATE');
+  return numeric;
+};
+const readActivityInput = (body, existing = null) => {
+  const title = body.title !== undefined ? text(body.title, 80) : existing?.title;
+  const description = body.description !== undefined ? text(body.description, 2000) : existing?.description;
+  const startsAt = body.startsAt !== undefined ? parseActivityStartsAt(body.startsAt) : existing?.startsAt;
+  const locationName = body.locationName !== undefined ? text(body.locationName, 120) : existing?.locationName;
+  const address = body.address !== undefined ? text(body.address, 200) : (existing?.address || '');
+  let latitude = existing?.latitude ?? null;
+  let longitude = existing?.longitude ?? null;
+  if (body.latitude !== undefined || body.longitude !== undefined) {
+    latitude = parseOptionalCoordinate(body.latitude, -90, 90, '纬度');
+    longitude = parseOptionalCoordinate(body.longitude, -180, 180, '经度');
+    if ((latitude == null) !== (longitude == null)) fail(400, '纬度和经度需要同时填写', 'INVALID_COORDINATE');
+  }
+  if (!title || !description || !startsAt || !locationName) fail(400, '请填写活动主题、时间、地点和活动介绍', 'MISSING_FIELDS');
+  return { title, description, startsAt, locationName, address, latitude, longitude };
+};
 const normalizeSubItemScores = (subject, values, total) => {
   const entries = Array.isArray(values) ? values
     : values && typeof values === 'object' ? Object.entries(values).map(([subItemId, score]) => ({ subItemId, score }))
@@ -2066,6 +2104,297 @@ export async function createApp(options = {}) {
     if (parent) pushSubscribe(parent.userId, 'interaction', { title: '收到新回复', content: `${req.user.displayName} 回复了你的项目评论`, page: 'pages/projects/projects' }, req.user.id);
     else pushSubscribe(project.ownerId, 'interaction', { title: '收到新评论', content: `${req.user.displayName} 评论了你的项目`, page: 'pages/projects/projects' }, req.user.id);
     send(res, projectSummary(store.data.projects.find(item => item.id === project.id), req.user.id, viewOf(req)), 201);
+  }));
+
+  const activityImageExtension = file => file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
+  const activitySummary = (activity, viewer, data = store.data) => {
+    const posts = (data.activityPosts || [])
+      .filter(item => item.activityId === activity.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(post => ({
+        id: post.id,
+        content: post.content || '',
+        createdAt: post.createdAt,
+        user: publicUser((data.users || []).find(user => user.id === post.userId)),
+        isMine: post.userId === viewer.id,
+        canDelete: viewer.role === 'ADMIN' || post.userId === viewer.id,
+        images: (post.images || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/posts/${post.id}/images/${index}` }))
+      }));
+    const comments = (data.activityComments || [])
+      .filter(item => item.activityId === activity.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(comment => ({
+        id: comment.id,
+        content: comment.content,
+        createdAt: comment.createdAt,
+        user: publicUser((data.users || []).find(user => user.id === comment.userId)),
+        isMine: comment.userId === viewer.id,
+        canDelete: viewer.role === 'ADMIN' || comment.userId === viewer.id
+      }));
+    return {
+      id: activity.id,
+      title: activity.title,
+      description: activity.description,
+      startsAt: activity.startsAt,
+      locationName: activity.locationName,
+      address: activity.address || '',
+      latitude: activity.latitude ?? null,
+      longitude: activity.longitude ?? null,
+      posterUrl: activity.posterFileName ? `/api/activities/${activity.id}/poster` : null,
+      images: (activity.attachments || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/images/${index}` })),
+      createdBy: activity.createdBy || null,
+      canManage: viewer.role === 'ADMIN',
+      createdAt: activity.createdAt,
+      updatedAt: activity.updatedAt || null,
+      postCount: posts.length,
+      commentCount: comments.length,
+      posts,
+      comments
+    };
+  };
+  const sendStoredActivityImage = (res, fileName) => {
+    if (!fileName) fail(404, '图片不存在', 'NOT_FOUND');
+    const filePath = path.join(store.directory, 'uploads', path.basename(fileName));
+    if (!fs.existsSync(filePath)) fail(404, '图片不存在', 'NOT_FOUND');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.sendFile(filePath);
+  };
+  const activityCollectionResponse = (viewer, data) => {
+    const weekStart = weekStartOf(new Date());
+    const startMs = new Date(`${weekStart}T00:00:00+08:00`).getTime();
+    const nextStartMs = startMs + 7 * 86400000;
+    const weekEndDate = new Date(`${weekStart}T00:00:00Z`);
+    weekEndDate.setUTCDate(weekEndDate.getUTCDate() + 6);
+    const weekEnd = weekEndDate.toISOString().slice(0, 10);
+    const buckets = { thisWeek: [], upcoming: [], past: [] };
+    (data.activities || [])
+      .slice()
+      .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
+      .forEach(activity => {
+        const time = new Date(activity.startsAt).getTime();
+        const summary = activitySummary(activity, viewer, data);
+        if (time < startMs) buckets.past.push(summary);
+        else if (time < nextStartMs) buckets.thisWeek.push(summary);
+        else buckets.upcoming.push(summary);
+      });
+    buckets.past.reverse();
+    return { weekStart, weekEnd, ...buckets };
+  };
+
+  app.get('/api/activities', auth, (req, res) => {
+    const data = viewOf(req);
+    send(res, activityCollectionResponse(req.user, data));
+  });
+  app.post('/api/activities', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: 9 }]), asyncRoute(async (req, res) => {
+    const input = readActivityInput(req.body, null);
+    const posterFile = req.files?.poster?.[0] || null;
+    const attachmentFiles = req.files?.attachments || [];
+    if (attachmentFiles.length > 9) fail(400, '活动附件最多上传 9 张图片', 'FILE_LIMIT');
+    const id = uid('activity');
+    const posterFileName = posterFile ? `${id}_poster_${crypto.randomUUID()}${activityImageExtension(posterFile)}` : null;
+    const attachments = attachmentFiles.map((file, index) => ({
+      storedName: `${id}_img_${index}_${crypto.randomUUID()}${activityImageExtension(file)}`,
+      mimeType: file.mimetype
+    }));
+    if (posterFile) await fsPromises.writeFile(path.join(store.directory, 'uploads', posterFileName), posterFile.buffer);
+    await Promise.all(attachmentFiles.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', attachments[index].storedName), file.buffer)));
+    await store.transaction(data => {
+      data.activities ||= [];
+      data.activities.push({ id, ...input, posterFileName, attachments, createdBy: req.user.id, createdAt: now(), updatedAt: null });
+      addAudit(data, req.user.id, 'ACTIVITY_PUBLISHED', 'ACTIVITY', id, `发布活动「${input.title}」`, null, { startsAt: input.startsAt, locationName: input.locationName, poster: Boolean(posterFileName), attachments: attachments.length });
+    });
+    const data = viewOf(req);
+    send(res, activitySummary(data.activities.find(item => item.id === id), req.user, data), 201);
+  }));
+  app.put('/api/activities/:id', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: 9 }]), asyncRoute(async (req, res) => {
+    const existing = (viewOf(req).activities || []).find(item => item.id === req.params.id);
+    if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
+    const input = readActivityInput(req.body, existing);
+    const posterFile = req.files?.poster?.[0] || null;
+    const attachmentFiles = req.files?.attachments || [];
+    const existingAttachments = existing.attachments || [];
+    if (existingAttachments.length + attachmentFiles.length > 9) fail(400, '活动附件最多上传 9 张图片', 'FILE_LIMIT');
+    let posterFileName = existing.posterFileName || null;
+    let previousPoster = null;
+    if (posterFile) {
+      previousPoster = posterFileName;
+      posterFileName = `${existing.id}_poster_${crypto.randomUUID()}${activityImageExtension(posterFile)}`;
+      await fsPromises.writeFile(path.join(store.directory, 'uploads', posterFileName), posterFile.buffer);
+    } else if (['true', '1', 'yes'].includes(String(req.body.removePoster || '').toLowerCase())) {
+      previousPoster = posterFileName;
+      posterFileName = null;
+    }
+    const newAttachments = attachmentFiles.map((file, index) => ({
+      storedName: `${existing.id}_img_${existingAttachments.length + index}_${crypto.randomUUID()}${activityImageExtension(file)}`,
+      mimeType: file.mimetype
+    }));
+    await Promise.all(attachmentFiles.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', newAttachments[index].storedName), file.buffer)));
+    await store.transaction(data => {
+      const activity = (data.activities || []).find(item => item.id === existing.id);
+      if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+      const before = { title: activity.title, startsAt: activity.startsAt, locationName: activity.locationName, posterFileName: activity.posterFileName, attachmentCount: (activity.attachments || []).length };
+      Object.assign(activity, input, { posterFileName });
+      activity.attachments = [...(activity.attachments || []), ...newAttachments];
+      activity.updatedBy = req.user.id;
+      activity.updatedAt = now();
+      addAudit(data, req.user.id, 'ACTIVITY_UPDATED', 'ACTIVITY', activity.id, `更新活动「${input.title}」`, before, { startsAt: input.startsAt, locationName: input.locationName, posterFileName, attachmentCount: activity.attachments.length });
+    });
+    if (previousPoster && previousPoster !== posterFileName) await fsPromises.rm(path.join(store.directory, 'uploads', path.basename(previousPoster)), { force: true }).catch(() => {});
+    const data = viewOf(req);
+    send(res, activitySummary(data.activities.find(item => item.id === existing.id), req.user, data));
+  }));
+  app.delete('/api/activities/:id/images/:index', auth, adminOnly, asyncRoute(async (req, res) => {
+    const existing = (viewOf(req).activities || []).find(item => item.id === req.params.id);
+    if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
+    const index = Number(req.params.index);
+    const attachments = existing.attachments || [];
+    if (!Number.isInteger(index) || index < 0 || index >= attachments.length) fail(404, '活动图片不存在', 'NOT_FOUND');
+    const removed = attachments[index];
+    await store.transaction(data => {
+      const activity = (data.activities || []).find(item => item.id === existing.id);
+      const list = activity?.attachments || [];
+      if (!list[index]) fail(404, '活动图片不存在', 'NOT_FOUND');
+      list.splice(index, 1);
+      activity.attachments = list;
+      activity.updatedBy = req.user.id;
+      activity.updatedAt = now();
+      addAudit(data, req.user.id, 'ACTIVITY_IMAGE_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的附件图片`, { index }, null);
+    });
+    await fsPromises.rm(path.join(store.directory, 'uploads', path.basename(removed.storedName)), { force: true }).catch(() => {});
+    const data = viewOf(req);
+    send(res, activitySummary(data.activities.find(item => item.id === existing.id), req.user, data));
+  }));
+  app.delete('/api/activities/:id', auth, adminOnly, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const existing = (data.activities || []).find(item => item.id === req.params.id);
+    if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
+    const posts = (data.activityPosts || []).filter(item => item.activityId === existing.id);
+    const files = [
+      ...(existing.posterFileName ? [existing.posterFileName] : []),
+      ...(existing.attachments || []).map(item => item.storedName),
+      ...posts.flatMap(post => (post.images || []).map(image => image.storedName))
+    ];
+    await store.transaction(data => {
+      data.activities = (data.activities || []).filter(item => item.id !== existing.id);
+      data.activityPosts = (data.activityPosts || []).filter(item => item.activityId !== existing.id);
+      data.activityComments = (data.activityComments || []).filter(item => item.activityId !== existing.id);
+      addAudit(data, req.user.id, 'ACTIVITY_DELETED', 'ACTIVITY', existing.id, `删除活动「${existing.title}」`, { title: existing.title, startsAt: existing.startsAt }, null);
+    });
+    await Promise.all(files.map(name => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(name)), { force: true }).catch(() => {})));
+    send(res, { id: existing.id, deleted: true });
+  }));
+  app.get('/api/activities/:id/poster', auth, (req, res) => {
+    const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
+    if (!activity?.posterFileName) fail(404, '活动海报不存在', 'NOT_FOUND');
+    sendStoredActivityImage(res, activity.posterFileName);
+  });
+  app.get('/api/activities/:id/images/:index', auth, (req, res) => {
+    const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
+    const index = Number(req.params.index);
+    const image = Number.isInteger(index) ? activity?.attachments?.[index] : null;
+    if (!image) fail(404, '活动图片不存在', 'NOT_FOUND');
+    sendStoredActivityImage(res, image.storedName);
+  });
+  app.post('/api/activities/:id/posts', auth, activityPhotoUpload.array('images', 9), asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const activity = (data.activities || []).find(item => item.id === req.params.id);
+    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, activity.createdBy);
+    const files = req.files || [];
+    if (!files.length) fail(400, '请至少选择一张活动照片', 'MISSING_FILE');
+    if (files.length > 9) fail(400, '每次最多分享 9 张照片', 'FILE_LIMIT');
+    const content = text(req.body.content, 1000);
+    const id = uid('activitypost');
+    const images = files.map((file, index) => ({ storedName: `${id}_${index}_${crypto.randomUUID()}${activityImageExtension(file)}`, mimeType: file.mimetype }));
+    await Promise.all(files.map((file, index) => fsPromises.writeFile(path.join(store.directory, 'uploads', images[index].storedName), file.buffer)));
+    await store.transaction(data => {
+      data.activityPosts ||= [];
+      data.activityPosts.push({ id, activityId: activity.id, userId: req.user.id, content, images, createdAt: now() });
+      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_POSTED', 'ACTIVITY', activity.id, `在活动「${activity.title}」分享 ${images.length} 张照片`, null, { postId: id, images: images.length });
+      if (activity.createdBy && activity.createdBy !== req.user.id) {
+        addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 在活动「${activity.title}」分享了现场照片`, targetType: 'activity', targetId: activity.id, refId: id });
+      }
+    });
+    if (activity.createdBy && activity.createdBy !== req.user.id) pushSubscribe(activity.createdBy, 'interaction', { title: '收到新的活动照片', content: `${req.user.displayName} 在活动中分享了照片`, page: 'pages/activities/activities' }, req.user.id);
+    const fresh = viewOf(req);
+    send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
+  }));
+  app.post('/api/activities/:id/posts/:postId/images', auth, activityPhotoUpload.single('image'), asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const activity = (data.activities || []).find(item => item.id === req.params.id);
+    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+    const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === activity.id);
+    if (!post) fail(404, '照片分享不存在', 'NOT_FOUND');
+    if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能补充自己的活动照片', 'FORBIDDEN');
+    if (!req.file) fail(400, '请选择活动照片', 'MISSING_FILE');
+    if ((post.images || []).length >= 9) fail(400, '每条分享最多 9 张照片', 'FILE_LIMIT');
+    const storedName = `${post.id}_${(post.images || []).length}_${crypto.randomUUID()}${activityImageExtension(req.file)}`;
+    await fsPromises.writeFile(path.join(store.directory, 'uploads', storedName), req.file.buffer);
+    await store.transaction(data => {
+      const target = (data.activityPosts || []).find(item => item.id === post.id);
+      if (!target) fail(404, '照片分享不存在', 'NOT_FOUND');
+      target.images ||= [];
+      target.images.push({ storedName, mimeType: req.file.mimetype });
+      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_APPENDED', 'ACTIVITY', activity.id, `为活动「${activity.title}」的照片分享补充图片`, null, { postId: post.id });
+    });
+    const fresh = viewOf(req);
+    send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
+  }));
+  app.delete('/api/activities/:id/posts/:postId', auth, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const activity = (data.activities || []).find(item => item.id === req.params.id);
+    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+    const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === activity.id);
+    if (!post) fail(404, '照片分享不存在', 'NOT_FOUND');
+    if (post.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己分享的照片', 'FORBIDDEN');
+    const files = (post.images || []).map(image => image.storedName);
+    await store.transaction(data => {
+      data.activityPosts = (data.activityPosts || []).filter(item => item.id !== post.id);
+      addAudit(data, req.user.id, 'ACTIVITY_PHOTO_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的一条照片分享`, { postId: post.id, images: files.length }, null);
+    });
+    await Promise.all(files.map(name => fsPromises.rm(path.join(store.directory, 'uploads', path.basename(name)), { force: true }).catch(() => {})));
+    const fresh = viewOf(req);
+    send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh));
+  }));
+  app.get('/api/activities/:id/posts/:postId/images/:index', auth, (req, res) => {
+    const data = viewOf(req);
+    const post = (data.activityPosts || []).find(item => item.id === req.params.postId && item.activityId === req.params.id);
+    const index = Number(req.params.index);
+    const image = Number.isInteger(index) ? post?.images?.[index] : null;
+    if (!image) fail(404, '活动照片不存在', 'NOT_FOUND');
+    sendStoredActivityImage(res, image.storedName);
+  });
+  app.post('/api/activities/:id/comments', auth, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const activity = (data.activities || []).find(item => item.id === req.params.id);
+    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, activity.createdBy);
+    const content = text(req.body.content, 500);
+    if (!content) fail(400, '请填写留言内容', 'MISSING_CONTENT');
+    const id = uid('activitycomment');
+    await store.transaction(data => {
+      data.activityComments ||= [];
+      data.activityComments.push({ id, activityId: activity.id, userId: req.user.id, content, createdAt: now() });
+      addAudit(data, req.user.id, 'ACTIVITY_COMMENTED', 'ACTIVITY', activity.id, `在活动「${activity.title}」留言`);
+      if (activity.createdBy && activity.createdBy !== req.user.id) addNotification(data, { userId: activity.createdBy, actorId: req.user.id, type: 'comment', content: `${req.user.displayName} 在活动「${activity.title}」留言`, targetType: 'activity', targetId: activity.id, refId: id });
+    });
+    if (activity.createdBy && activity.createdBy !== req.user.id) pushSubscribe(activity.createdBy, 'interaction', { title: '活动有新留言', content: `${req.user.displayName} 在活动中留言`, page: 'pages/activities/activities' }, req.user.id);
+    const fresh = viewOf(req);
+    send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh), 201);
+  }));
+  app.delete('/api/activities/:id/comments/:commentId', auth, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const activity = (data.activities || []).find(item => item.id === req.params.id);
+    if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
+    const comment = (data.activityComments || []).find(item => item.id === req.params.commentId && item.activityId === activity.id);
+    if (!comment) fail(404, '留言不存在', 'NOT_FOUND');
+    if (comment.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己的留言', 'FORBIDDEN');
+    await store.transaction(data => {
+      data.activityComments = (data.activityComments || []).filter(item => item.id !== comment.id);
+      addAudit(data, req.user.id, 'ACTIVITY_COMMENT_DELETED', 'ACTIVITY', activity.id, `删除活动「${activity.title}」的一条留言`, { commentId: comment.id }, null);
+    });
+    const fresh = viewOf(req);
+    send(res, activitySummary((fresh.activities || []).find(item => item.id === activity.id), req.user, fresh));
   }));
 
   app.get('/api/audit-logs', auth, adminOnly, (req, res) => {

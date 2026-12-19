@@ -8,6 +8,7 @@
     "pages/me/me",
     "pages/reading/reading",
     "pages/projects/projects",
+    "pages/activities/activities",
     "pages/topics/topics",
     "pages/settings/settings",
     "pages/notifications/notifications",

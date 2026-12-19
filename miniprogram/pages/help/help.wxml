@@ -7,6 +7,7 @@
     <view class="help-item"><view class="strong">学习总览</view><view class="small muted mt-sm">查看目标达成率、本周任务、学科进度和趋势。下拉页面可刷新最新数据。</view></view>
     <view class="help-item"><view class="strong">任务与互动</view><view class="small muted mt-sm">在任务页更新完成进度、发布个人任务，给同伴的任务送出鼓励或踩一踩。</view></view>
     <view class="help-item"><view class="strong">成绩、体育、阅读与项目</view><view class="small muted mt-sm">成绩提交后即时生效；体育记录支持刷新个人最佳；阅读可记录好书并回复点评；项目可记录过程与评论。</view></view>
+    <view class="help-item"><view class="strong">线下活动</view><view class="small muted mt-sm">在「活动」页查看本周活动安排与往期回忆，为活动分享最多 9 张现场照片、留下留言；活动由管理员在网页端发布。</view></view>
   </view>
 
   <view class="card help-card">

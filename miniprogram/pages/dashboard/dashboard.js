@@ -417,6 +417,7 @@ Page({
     }
   },
   goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
+  goActivities() { wx.navigateTo({ url: '/pages/activities/activities' }); },
   goTasks() { wx.switchTab({ url: '/pages/tasks/tasks' }); },
   goSports() { wx.switchTab({ url: '/pages/sports/sports' }); }
 });

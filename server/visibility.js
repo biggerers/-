@@ -26,6 +26,8 @@ export function scopeDataForViewer(data, viewer) {
     scoped.projects = projects;
     scoped.projectUpdates = (data.projectUpdates || []).filter(item => projectIds.has(item.projectId));
     scoped.projectComments = (data.projectComments || []).filter(item => projectIds.has(item.projectId));
+    scoped.activityPosts = (data.activityPosts || []).filter(item => item.userId === viewer.id);
+    scoped.activityComments = (data.activityComments || []).filter(item => item.userId === viewer.id);
     return scoped;
   }
 
@@ -54,6 +56,9 @@ export function scopeDataForViewer(data, viewer) {
   );
   const projectIds = new Set(
     (data.projects || []).filter(project => !testIds.has(project.ownerId) && !testIds.has(project.createdBy)).map(project => project.id)
+  );
+  const activityIds = new Set(
+    (data.activities || []).filter(activity => !testIds.has(activity.createdBy) && !testIds.has(activity.updatedBy)).map(activity => activity.id)
   );
 
   scoped.users = (data.users || []).filter(user => !testIds.has(user.id));
@@ -101,6 +106,10 @@ export function scopeDataForViewer(data, viewer) {
   scoped.projects = (data.projects || []).filter(project => projectIds.has(project.id));
   scoped.projectUpdates = (data.projectUpdates || []).filter(item => projectIds.has(item.projectId) && !testIds.has(item.authorId));
   scoped.projectComments = (data.projectComments || []).filter(item => projectIds.has(item.projectId) && !testIds.has(item.userId) && !testIds.has(item.replyToUserId));
+
+  scoped.activities = (data.activities || []).filter(activity => activityIds.has(activity.id));
+  scoped.activityPosts = (data.activityPosts || []).filter(item => activityIds.has(item.activityId) && !testIds.has(item.userId));
+  scoped.activityComments = (data.activityComments || []).filter(item => activityIds.has(item.activityId) && !testIds.has(item.userId));
 
   scoped.notifications = (data.notifications || []).filter(item => !testIds.has(item.actorId) && !testIds.has(item.userId));
   scoped.auditLogs = (data.auditLogs || []).filter(log => !testIds.has(log.actorId) && !testIds.has(log.entityId));
