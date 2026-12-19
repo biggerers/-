@@ -15,6 +15,14 @@ const formatMonth = value => {
   const shifted = new Date(parsed.getTime() + 8 * 3600000);
   return `${shifted.getUTCFullYear()}年${shifted.getUTCMonth() + 1}月`;
 };
+const formatActivityDate = value => {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  const shifted = new Date(parsed.getTime() + 8 * 3600000);
+  const year = shifted.getUTCFullYear();
+  const currentYear = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
+  return `${year === currentYear ? '' : `${year}年`}${shifted.getUTCMonth() + 1}月${shifted.getUTCDate()}日`;
+};
 const estimateTextLines = (value, charsPerLine = 24) => String(value || '').split(/\r?\n/).reduce((total, line) => {
   let units = 0;
   for (const character of line) units += /[\u2E80-\u9FFF\uFF00-\uFFEF]/.test(character) ? 1 : 0.56;
@@ -62,7 +70,7 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
     bucketLabel,
     bucketTone,
     canViewMemories,
-    dateText: fmt.date(activity.startsAt, true),
+    dateText: formatActivityDate(activity.startsAt),
     posterUrl,
     posterThumbUrl,
     posterSrc: posterThumbUrl ? (imageMap[posterThumbUrl] || '') : '',
@@ -425,11 +433,25 @@ Page({
     const id = event.currentTarget.dataset.id;
     this.setData({ postContents: { ...this.data.postContents, [id]: event.detail.value } });
   },
-  openPostComposer(event) {
+  onMemoryPlusTouchStart() {
+    this._memoryLongPressSuppressTap = false;
+  },
+  onMemoryPlusLongPress(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) return;
+    this._memoryLongPressSuppressTap = true;
+    haptic();
+    this.setData({ postComposerOpen: { ...this.data.postComposerOpen, [id]: true } });
+  },
+  onMemoryPlusTap(event) {
+    if (this._memoryLongPressSuppressTap) {
+      this._memoryLongPressSuppressTap = false;
+      return;
+    }
     const id = event.currentTarget.dataset.id;
     if (!id) return;
     haptic();
-    this.setData({ postComposerOpen: { ...this.data.postComposerOpen, [id]: true } });
+    this.choosePostMedia({ currentTarget: { dataset: { id } } });
   },
   closePostComposer(event) {
     const id = event.currentTarget.dataset.id;
@@ -493,7 +515,10 @@ Page({
           nextData.postVideos = { ...this.data.postVideos, [id]: videoFile.tempFilePath };
           nextData.postVideoThumbs = { ...this.data.postVideoThumbs, [id]: videoFile.thumbTempFilePath || '' };
         }
-        if (Object.keys(nextData).length) this.setData(nextData);
+        if (Object.keys(nextData).length) {
+          nextData.postComposerOpen = { ...this.data.postComposerOpen, [id]: true };
+          this.setData(nextData);
+        }
       }
     });
   },

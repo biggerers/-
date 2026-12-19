@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, ChevronDown, ChevronLeft, ChevronRight, Clock3, Heart, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, ChevronLeft, ChevronRight, Heart, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
 import { Avatar, Button, EmptyState, Field, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
 
 const pad = value => String(value).padStart(2, '0');
-const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
-const formatActivityTime = value => {
+const formatActivityDate = value => {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return '';
   const shifted = new Date(parsed.getTime() + 8 * 3600000);
-  return `${shifted.getUTCMonth() + 1}月${shifted.getUTCDate()}日 ${weekdays[shifted.getUTCDay()]} ${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+  const year = shifted.getUTCFullYear();
+  const currentYear = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
+  return `${year === currentYear ? '' : `${year}年`}${shifted.getUTCMonth() + 1}月${shifted.getUTCDate()}日`;
 };
 
 const toShanghaiDateTimeInput = value => {
@@ -68,13 +69,6 @@ const withImageWidth = (url, width) => {
 };
 const thumbnailUrl = url => withImageWidth(url, LIST_IMAGE_WIDTH);
 const posterThumbnailUrl = url => withImageWidth(url, POSTER_IMAGE_WIDTH);
-
-const formatMonth = value => {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '日期待确认';
-  const shifted = new Date(parsed.getTime() + 8 * 3600000);
-  return `${shifted.getUTCFullYear()}年${shifted.getUTCMonth() + 1}月`;
-};
 
 const authImageCache = new Map();
 const authImageQueue = [];
@@ -350,11 +344,15 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const [expandedPostDrafts, setExpandedPostDrafts] = useState({});
   const [lightbox, setLightbox] = useState(null);
   const draftPreviewsRef = useRef({ posterPreview: '', newFiles: [], postDrafts: {} });
+  const postFileInputsRef = useRef({});
+  const memoryLongPressTimerRef = useRef(null);
+  const memoryLongPressTriggeredRef = useRef(false);
 
   useEffect(() => {
     draftPreviewsRef.current = { posterPreview, newFiles, postDrafts };
   });
   useEffect(() => () => {
+    clearTimeout(memoryLongPressTimerRef.current);
     const current = draftPreviewsRef.current;
     if (current.posterPreview.startsWith('blob:')) URL.revokeObjectURL(current.posterPreview);
     current.newFiles.forEach(item => URL.revokeObjectURL(item.preview));
@@ -555,7 +553,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   });
   const selectPostMedia = (activityId, fileList) => {
     const files = Array.from(fileList || []);
-    if (!files.length) return;
+    if (!files.length) return false;
     const draft = postDrafts[activityId] || emptyPostDraft();
     const imageFiles = [];
     let unsupportedFile = false;
@@ -572,13 +570,14 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     if (oversizedVideo) notify('单个视频不能超过 50 MB', 'error');
     if (usableVideos.length > 1) notify('每条回忆最多添加 1 个视频', 'error');
     if (unsupportedFile) notify('仅支持 JPG、PNG、WebP 图片或 MP4、WebM、MOV 视频', 'error');
-    if (!acceptedImages.length && !videoFile) return;
+    if (!acceptedImages.length && !videoFile) return false;
     const imageItems = acceptedImages.map(file => ({ file, preview: URL.createObjectURL(file) }));
     const videoItem = videoFile ? { file: videoFile, preview: URL.createObjectURL(videoFile) } : null;
     updatePostDraft(activityId, current => {
       if (videoItem && current.video?.preview) URL.revokeObjectURL(current.video.preview);
       return { ...current, files: [...current.files, ...imageItems], video: videoItem || current.video };
     });
+    return true;
   };
   const removePostFile = (activityId, index) => updatePostDraft(activityId, current => {
     const target = current.files[index];
@@ -706,6 +705,31 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       notify(result.likedByMe ? `已为活动「${activity.title}」点赞` : '已撤回点赞');
     } catch (err) { notify(err.message, 'error'); }
   };
+  const openMemoryTextComposer = activityId => {
+    cancelMemoryLongPress();
+    setOpenComposers(current => ({ ...current, [activityId]: true }));
+  };
+  const startMemoryLongPress = activityId => {
+    memoryLongPressTriggeredRef.current = false;
+    cancelMemoryLongPress();
+    memoryLongPressTimerRef.current = setTimeout(() => {
+      memoryLongPressTimerRef.current = null;
+      memoryLongPressTriggeredRef.current = true;
+      setOpenComposers(current => ({ ...current, [activityId]: true }));
+    }, 480);
+  };
+  const cancelMemoryLongPress = () => {
+    clearTimeout(memoryLongPressTimerRef.current);
+    memoryLongPressTimerRef.current = null;
+  };
+  const openMemoryMediaPicker = activityId => {
+    if (memoryLongPressTriggeredRef.current) {
+      memoryLongPressTriggeredRef.current = false;
+      return;
+    }
+    cancelMemoryLongPress();
+    postFileInputsRef.current[activityId]?.click();
+  };
 
   const openLightbox = (images, index, label) => setLightbox({
     images: images.map((image, idx) => ({ url: image.url, alt: image.alt || `${label || '活动照片'} ${idx + 1}` })),
@@ -737,30 +761,12 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     const postCount = (activity.posts || []).length;
     const composerOpen = Boolean(openComposers[activity.id]);
     const hasPostDraft = Boolean(draft.content.trim() || draft.files.length || draft.video || draft.appendPostId);
+    const locationLabel = `${activity.locationName}${activity.address ? ` · ${activity.address}` : ''}`;
     return <article className="activity-card" key={activity.id}>
       <div className="activity-card-head">
-        <div className="activity-card-title">
-          <div className="activity-title-row">
-            <h2>{activity.title}</h2>
-            <span className="activity-type-tag">{activity.type || DEFAULT_ACTIVITY_TYPE}</span>
-          </div>
-          <div className="activity-meta">
-            <span><Clock3 size={14} />{formatActivityTime(activity.startsAt)}</span>
-            <span><MapPin size={14} />{activity.locationName}{activity.address ? ` · ${activity.address}` : ''}</span>
-            {mapUrl && <a className="activity-map-link" href={mapUrl} target="_blank" rel="noreferrer">地图查看</a>}
-          </div>
-          {activity.canLike !== false && <div className="activity-like-row">
-            <button
-              type="button"
-              className={cn('activity-like', activity.likedByMe && 'liked')}
-              onClick={() => toggleActivityLike(activity)}
-              aria-label={activity.likedByMe ? `取消点赞活动「${activity.title}」` : `为活动「${activity.title}」点赞`}
-              aria-pressed={Boolean(activity.likedByMe)}
-            >
-              <Heart size={14} fill={activity.likedByMe ? 'currentColor' : 'none'} />
-              <span>{activity.likeCount || 0} 赞</span>
-            </button>
-          </div>}
+        <div className="activity-title-row">
+          <h2>{activity.title}</h2>
+          <time className="activity-date" dateTime={activity.startsAt}>{formatActivityDate(activity.startsAt)}</time>
         </div>
         {activity.canManage && <div className="activity-card-tools">
           <IconButton icon={Pencil} label={`编辑活动「${activity.title}」`} onClick={() => openEdit(activity)} />
@@ -768,14 +774,9 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         </div>}
       </div>
 
-      {activity.posterUrl
-        ? <button type="button" className="activity-poster" onClick={() => openLightbox(gallery, 0, `活动「${activity.title}」`)}>
-          <AuthImage url={posterThumbnailUrl(activity.posterUrl)} alt={`${activity.title} 活动海报`} />
-        </button>
-        : <div className="activity-poster-placeholder">
-          <FriendsIcon size={34} />
-          <span>{formatActivityTime(activity.startsAt)} · {activity.locationName}</span>
-        </div>}
+      {activity.posterUrl && <button type="button" className="activity-poster" onClick={() => openLightbox(gallery, 0, `活动「${activity.title}」`)}>
+        <AuthImage url={posterThumbnailUrl(activity.posterUrl)} alt={`${activity.title} 活动海报`} />
+      </button>}
 
       <ExpandableText className="activity-description" lines={4}>{activity.description}</ExpandableText>
 
@@ -795,10 +796,8 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         })}
       </div>}
 
-      {canViewMemories && <section className="activity-moments">
-        <h3 className="activity-section-title">回忆{postCount > 0 && <span className="activity-section-count">{postCount}</span>}</h3>
-
-        {postCount > 0 && <div className="activity-moment-list">
+      {canViewMemories && postCount > 0 && <section className="activity-moments">
+        <div className="activity-moment-list">
           {(activity.posts || []).map(post => {
             const postImages = (post.images || []).map((image, index) => ({ url: image.url, alt: `${post.user?.displayName || '同窗'} 补充的活动图片 ${index + 1}` }));
             const hasPostMore = postImages.length > GALLERY_PREVIEW_LIMIT;
@@ -828,50 +827,82 @@ export default function ActivitiesPage({ bootstrap, notify }) {
               </div>
             </div>;
           })}
-        </div>}
-        {(composerOpen || draft.appendPostId) ? <div className="activity-composer">
-          {draft.appendPostId
-            ? <div className="activity-resume-note">回忆正文已发布，还有 {draftTotalItems} 项待上传，点击「继续上传」完成即可。</div>
-            : <textarea rows="2" autoFocus value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻…" maxLength={1000} />}
-          {(draft.files.length > 0 || draft.video) && <>
-            <div className="activity-draft-photos">
-              {visibleDraftFiles.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
-                <img src={item.preview} alt={`待补充图片 ${index + 1}`} loading="lazy" />
-                <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
-              </div>)}
-              {visibleDraftVideo && <div className="activity-draft-photo activity-draft-video-item">
-                <video src={visibleDraftVideo.preview} muted playsInline preload="metadata" />
-                <span className="activity-draft-video-play"><Play size={14} fill="currentColor" /></span>
-                <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
-              </div>}
-            </div>
-            {draftTotalItems > EDITOR_PREVIEW_LIMIT && <button
-              type="button"
-              className="text-button activity-draft-toggle"
-              onClick={() => setExpandedPostDrafts(current => ({ ...current, [activity.id]: !current[activity.id] }))}
-            >{draftExpanded ? '收起待上传' : `展开全部 ${draftTotalItems} 项（还有 ${hiddenDraftItems} 项）`}</button>}
-          </>}
-          <div className="activity-composer-foot">
-            {(draft.files.length < MAX_POST_IMAGES || !draft.video) && <label className="activity-media-add" title="添加图片或视频" aria-label="添加图片或视频">
-              <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple onChange={event => { selectPostMedia(activity.id, event.target.files); event.target.value = ''; }} />
-              <Plus size={19} />
-            </label>}
-            <div className="activity-composer-actions">
-              {!draft.appendPostId && postBusy !== activity.id && <button type="button" className="activity-composer-collapse" onClick={() => setOpenComposers(current => ({ ...current, [activity.id]: false }))}>收起</button>}
-              <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>{draft.appendPostId ? '继续上传' : '发布'}</Button>
-            </div>
-          </div>
-          {postUploadNote?.activityId === activity.id && <div className="activity-upload-status" role="status">{postUploadNote.text}</div>}
-        </div> : <button
-          type="button"
-          className={cn('activity-composer-trigger', hasPostDraft && 'has-draft')}
-          onClick={() => setOpenComposers(current => ({ ...current, [activity.id]: true }))}
-        >
-          <span className="activity-composer-trigger-icon">{hasPostDraft ? <Pencil size={14} /> : <Plus size={16} />}</span>
-          <span className="activity-composer-trigger-text">{hasPostDraft ? '继续编辑未发布的回忆' : (postCount > 0 ? '写回忆，和同窗分享这一刻…' : '还没有回忆，写下第一条吧…')}</span>
-          <span className="activity-composer-trigger-action">{hasPostDraft ? '继续写' : '写回忆'}</span>
-        </button>}
+        </div>
       </section>}
+
+      <div className="activity-card-foot">
+        {mapUrl
+          ? <a className="activity-location" href={mapUrl} target="_blank" rel="noreferrer" aria-label={`查看活动地点：${locationLabel}`}><MapPin size={14} /><span>{locationLabel}</span></a>
+          : <span className="activity-location"><MapPin size={14} /><span>{locationLabel}</span></span>}
+        <div className="activity-card-actions">
+          {activity.canLike !== false && <button
+            type="button"
+            className={cn('activity-like', activity.likedByMe && 'liked')}
+            onClick={() => toggleActivityLike(activity)}
+            aria-label={activity.likedByMe ? `取消点赞活动「${activity.title}」` : `为活动「${activity.title}」点赞`}
+            aria-pressed={Boolean(activity.likedByMe)}
+          >
+            <Heart size={15} fill={activity.likedByMe ? 'currentColor' : 'none'} />
+            <span>{activity.likeCount || 0}</span>
+          </button>}
+          {canViewMemories && <button
+            type="button"
+            className={cn('activity-plus', hasPostDraft && 'has-draft', (composerOpen || draft.appendPostId) && 'is-open')}
+            onClick={() => openMemoryMediaPicker(activity.id)}
+            onPointerDown={() => startMemoryLongPress(activity.id)}
+            onPointerUp={cancelMemoryLongPress}
+            onPointerCancel={cancelMemoryLongPress}
+            onPointerLeave={cancelMemoryLongPress}
+            onContextMenu={event => { event.preventDefault(); openMemoryTextComposer(activity.id); }}
+            aria-label="写回忆：长按写文字，点击上传图片或视频"
+            title="长按写文字，点击上传图片或视频"
+            aria-expanded={Boolean(composerOpen || draft.appendPostId)}
+          ><Plus size={18} /></button>}
+          {canViewMemories && <input
+            ref={node => { if (node) postFileInputsRef.current[activity.id] = node; else delete postFileInputsRef.current[activity.id]; }}
+            type="file"
+            className="activity-post-file-input"
+            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v"
+            multiple
+            onChange={event => {
+              const accepted = selectPostMedia(activity.id, event.target.files);
+              event.target.value = '';
+              if (accepted) setOpenComposers(current => ({ ...current, [activity.id]: true }));
+            }}
+          />}
+        </div>
+      </div>
+
+      {canViewMemories && (composerOpen || draft.appendPostId) && <div className="activity-composer">
+        {draft.appendPostId
+          ? <div className="activity-resume-note">回忆正文已发布，还有 {draftTotalItems} 项待上传，点击「继续上传」完成即可。</div>
+          : <textarea rows="2" autoFocus value={draft.content} onChange={event => updatePostDraft(activity.id, current => ({ ...current, content: event.target.value }))} placeholder="写下这一刻…" maxLength={1000} />}
+        {(draft.files.length > 0 || draft.video) && <>
+          <div className="activity-draft-photos">
+            {visibleDraftFiles.map((item, index) => <div className="activity-draft-photo" key={item.preview}>
+              <img src={item.preview} alt={`待补充图片 ${index + 1}`} loading="lazy" />
+              <button type="button" onClick={() => removePostFile(activity.id, index)} aria-label="移除图片"><X size={13} /></button>
+            </div>)}
+            {visibleDraftVideo && <div className="activity-draft-photo activity-draft-video-item">
+              <video src={visibleDraftVideo.preview} muted playsInline preload="metadata" />
+              <span className="activity-draft-video-play"><Play size={14} fill="currentColor" /></span>
+              <button type="button" onClick={() => removePostVideo(activity.id)} aria-label="移除视频"><X size={13} /></button>
+            </div>}
+          </div>
+          {draftTotalItems > EDITOR_PREVIEW_LIMIT && <button
+            type="button"
+            className="text-button activity-draft-toggle"
+            onClick={() => setExpandedPostDrafts(current => ({ ...current, [activity.id]: !current[activity.id] }))}
+          >{draftExpanded ? '收起待上传' : `展开全部 ${draftTotalItems} 项（还有 ${hiddenDraftItems} 项）`}</button>}
+        </>}
+        <div className="activity-composer-foot">
+          <div className="activity-composer-actions">
+            {!draft.appendPostId && postBusy !== activity.id && <button type="button" className="activity-composer-collapse" onClick={() => setOpenComposers(current => ({ ...current, [activity.id]: false }))}>收起</button>}
+            <Button size="sm" icon={Send} loading={postBusy === activity.id} onClick={() => submitPost(activity)}>{draft.appendPostId ? '继续上传' : '发布'}</Button>
+          </div>
+        </div>
+        {postUploadNote?.activityId === activity.id && <div className="activity-upload-status" role="status">{postUploadNote.text}</div>}
+      </div>}
     </article>;
   };
 
@@ -884,42 +915,17 @@ export default function ActivitiesPage({ bootstrap, notify }) {
 
   return <div className="page-enter activity-page">
     <div className="page-title-row">
-      <div>
-        <h1>活动</h1>
-        <p>{me.role === 'ADMIN' ? '发布线下活动，收集大家的文字、照片和视频回忆，把共同的经历好好留存。' : '一起走过的路、看过的风景，都在这里慢慢攒成我们的回忆。'}</p>
-      </div>
+      <div><h1>活动</h1></div>
       {me.role === 'ADMIN' && <Button icon={Plus} onClick={openCreate}>发布活动</Button>}
     </div>
-    {loading && !data ? <PageLoading label="正在翻开我们的活动相册…" /> : !data ? <EmptyState icon={FriendsIcon} title="暂时无法加载活动" description="网络恢复后可以重新加载。" action={<Button variant="secondary" onClick={() => load()}>重新加载</Button>} /> : <div className="activity-feed">
-      {hotTotal > 0 && <section className="activity-hot-zone" aria-label="近期热活动">
-        <div className="activity-hot-head">
-          <div>
-            <span className="activity-hot-eyebrow"><Sparkles size={13} /> 近期热活动</span>
-            <h2>本周与上一次活动</h2>
-            <p>优先展示本周活动和上一次活动，随时补充照片、写下回忆，和同窗一起互动。</p>
-          </div>
-          <span className="activity-hot-count">{hotTotal} 场</span>
-        </div>
-        {thisWeekList.length > 0 && <div className="activity-hot-group">
-          <div className="activity-subhead"><span>本周活动</span><small>{thisWeekList.length} 场正在发生，别错过</small></div>
-          {thisWeekList.map(renderActivity)}
-        </div>}
-        {lastPast && <div className="activity-hot-group">
-          <div className="activity-subhead"><span>上一次活动</span><small>趁热补充照片和回忆</small></div>
-          {renderActivity(lastPast)}
-        </div>}
-        {upcomingList.length > 0 && <div className="activity-hot-group">
-          <div className="activity-subhead"><span>即将开始</span><small>提前留出时间，一起出发</small></div>
-          {upcomingList.map(renderActivity)}
-        </div>}
+    {loading && !data ? <PageLoading label="正在翻开我们的活动相册…" /> : !data ? <EmptyState icon={FriendsIcon} title="暂时无法加载活动" action={<Button variant="secondary" onClick={() => load()}>重新加载</Button>} /> : <div className="activity-feed">
+      {hotTotal > 0 && <section className="activity-hot-zone" aria-label="近期活动">
+        {thisWeekList.map(renderActivity)}
+        {lastPast && renderActivity(lastPast)}
+        {upcomingList.map(renderActivity)}
       </section>}
-      {historyTotal > 0 && <section className="activity-archive" aria-label="往期活动索引">
-        <div className="activity-archive-head">
-          <div>
-            <h2>往期活动索引</h2>
-            <p>其余 {historyTotal} 场活动按类型收拢，点击类型即可按时间倒序一次看全。</p>
-          </div>
-        </div>
+      {historyTotal > 0 && <section className="activity-archive" aria-label="更多活动回忆">
+        <h2 className="activity-archive-title">更多活动回忆</h2>
         <div className="activity-type-list">
           {historyGroups.map(group => {
             const expanded = expandedHistoryType === group.type;
@@ -930,19 +936,18 @@ export default function ActivitiesPage({ bootstrap, notify }) {
                 aria-expanded={expanded}
                 onClick={() => setExpandedHistoryType(current => current === group.type ? '' : group.type)}
               >
-                <span className="activity-type-mark" aria-hidden="true">{group.type.slice(0, 1)}</span>
                 <span className="activity-type-copy">
                   <b>{group.type}</b>
-                  <small>{group.items.length} 场活动 · 最近 {formatMonth(group.items[0].startsAt)}</small>
+                  <small>{group.items.length} 场</small>
                 </span>
-                <span className="activity-type-toggle">{expanded ? '收起' : '展开'}<ChevronDown size={15} /></span>
+                <span className="activity-type-toggle" aria-hidden="true"><ChevronDown size={16} /></span>
               </button>
               {expanded && <div className="activity-type-body">{group.items.map(renderActivity)}</div>}
             </section>;
           })}
         </div>
       </section>}
-      {hotTotal === 0 && historyTotal === 0 && <EmptyState icon={FriendsIcon} title="还没有活动" description={me.role === 'ADMIN' ? '点击右上角「发布活动」，把下一次相聚写进大家的期待里。' : '等管理员发布活动后，这里会出现相聚安排和往期回忆。'} action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
+      {hotTotal === 0 && historyTotal === 0 && <EmptyState icon={FriendsIcon} title="还没有活动" action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
     </div>}
 
     {editor && <Modal
