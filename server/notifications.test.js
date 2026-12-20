@@ -47,6 +47,8 @@ test('互动通知、私下建议、评论回复与订阅配额', { timeout: 300
 
   const liked = await request(base, `/api/tasks/${taskId}/like`, { token: student, method: 'POST' });
   assert.equal(liked.status, 200, JSON.stringify(liked.body));
+  const disliked = await request(base, `/api/tasks/${taskId}/dislike`, { token: student, method: 'POST' });
+  assert.equal(disliked.status, 200, JSON.stringify(disliked.body));
   const suggestion = await request(base, `/api/tasks/${taskId}/feedback`, { token: student, method: 'POST', body: { content: '可以拆成两天完成，压力更小。' } });
   assert.equal(suggestion.status, 201, JSON.stringify(suggestion.body));
   const selfSuggestion = await request(base, `/api/tasks/${taskId}/feedback`, { token: peer, method: 'POST', body: { content: '自己不能提建议' } });
@@ -54,17 +56,17 @@ test('互动通知、私下建议、评论回复与订阅配额', { timeout: 300
 
   const inbox = await request(base, '/api/notifications', { token: peer });
   assert.equal(inbox.status, 200, JSON.stringify(inbox.body));
-  assert.equal(inbox.body.data.unreadCount, 2);
-  assert.equal(inbox.body.data.items.length, 2);
-  assert.ok(inbox.body.data.items.some(item => item.type === 'like' && item.actor.id === 'user_wang' && item.targetType === 'task'));
+  assert.equal(inbox.body.data.unreadCount, 1);
+  assert.equal(inbox.body.data.items.length, 1);
+  assert.equal(inbox.body.data.items.some(item => item.type === 'like'), false);
   assert.ok(inbox.body.data.items.some(item => item.type === 'feedback' && item.content.includes('私下建议')));
 
   const firstId = inbox.body.data.items[0].id;
   const read = await request(base, '/api/notifications/read', { token: peer, method: 'POST', body: { ids: [firstId] } });
   assert.equal(read.status, 200, JSON.stringify(read.body));
-  assert.equal(read.body.data.unreadCount, 1);
+  assert.equal(read.body.data.unreadCount, 0);
   const boot = await request(base, '/api/bootstrap', { token: peer });
-  assert.equal(boot.body.data.notificationsUnread, 1);
+  assert.equal(boot.body.data.notificationsUnread, 0);
 
   const book = await request(base, '/api/books', { token: student, method: 'POST', body: { title: '测试书', author: '作者', category: '其他', recommendation: '值得一读。' } });
   assert.equal(book.status, 201, JSON.stringify(book.body));

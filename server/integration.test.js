@@ -1535,9 +1535,9 @@ test('线下活动：成员发布、创建者与管理员管理、文字图片�
   assert.deepEqual(firstLike.body.data.likers, [{ id: 'user_wang', displayName: '王声与', count: 1 }]);
   const adminLikeNotice = await request(base, '/api/notifications', { token: admin });
   assert.equal(adminLikeNotice.status, 200, JSON.stringify(adminLikeNotice.body));
-  assert.ok(adminLikeNotice.body.data.items.some(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id && item.actor?.id === 'user_wang'));
+  assert.equal(adminLikeNotice.body.data.items.some(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id), false);
   const peerLikeNotice = await request(base, '/api/notifications', { token: peer });
-  assert.ok(peerLikeNotice.body.data.items.some(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id));
+  assert.equal(peerLikeNotice.body.data.items.some(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id), false);
   const likedView = await request(base, '/api/activities', { token: student });
   const likedItem = likedView.body.data.past.find(item => item.id === activity.id);
   assert.equal(likedItem.likeCount, 1);
@@ -1561,10 +1561,7 @@ test('线下活动：成员发布、创建者与管理员管理、文字图片�
   assert.deepEqual(repeatLike.body.data.likers.find(item => item.id === 'user_wang'), { id: 'user_wang', displayName: '王声与', count: 2 });
   const repeatedLikeNotice = await request(base, '/api/notifications', { token: admin });
   assert.equal(repeatedLikeNotice.status, 200, JSON.stringify(repeatedLikeNotice.body));
-  assert.equal(
-    repeatedLikeNotice.body.data.items.filter(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id && item.actor?.id === 'user_wang').length,
-    adminLikeNotice.body.data.items.filter(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id && item.actor?.id === 'user_wang').length
-  );
+  assert.equal(repeatedLikeNotice.body.data.items.some(item => item.type === 'like' && item.targetType === 'activity' && item.targetId === activity.id), false);
   const peerLikedView = await request(base, '/api/activities', { token: peer });
   const peerLikedItem = peerLikedView.body.data.past.find(item => item.id === activity.id);
   assert.equal(peerLikedItem.likeCount, 4);

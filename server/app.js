@@ -1096,9 +1096,7 @@ export async function createApp(options = {}) {
       data.sportRecordLikes ||= [];
       data.sportRecordLikes.push({ recordId: record.id, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'SPORT_RECORD_LIKE_ADDED', 'SPORT_PROJECT', record.projectId, '给同伴体育成绩点赞', null, { recordId: record.id });
-      addNotification(data, { userId: record.userId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的体育记录「${project?.name || '体育项目'}」`, targetType: 'sport', targetId: record.id });
     });
-    pushSubscribe(record.userId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的体育记录`, page: 'pages/sports/sports' }, req.user.id);
     const data = viewOf(req);
     const likes = (data.sportRecordLikes || []).filter(item => item.recordId === record.id);
     const dislikes = (data.sportRecordDislikes || []).filter(item => item.recordId === record.id);
@@ -1345,9 +1343,7 @@ export async function createApp(options = {}) {
       data.taskLikes ||= [];
       data.taskLikes.push({ taskId: task.id, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'TASK_LIKE_ADDED', 'TASK', task.id, '给同伴任务点赞');
-      addNotification(data, { userId: task.ownerId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的任务「${text(task.note, 24)}」`, targetType: 'task', targetId: task.id });
     });
-    pushSubscribe(task.ownerId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的任务`, page: 'pages/tasks/tasks' }, req.user.id);
     const data = viewOf(req);
     const likeCount = (data.taskLikes || []).filter(item => item.taskId === task.id).length;
     const dislikes = (data.taskDislikes || []).filter(item => item.taskId === task.id);
@@ -1402,9 +1398,7 @@ export async function createApp(options = {}) {
       data.taskCompletionLikes ||= [];
       data.taskCompletionLikes.push({ taskId: task.id, targetUserId, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'TASK_COMPLETION_LIKE_ADDED', 'TASK', task.id, '给同伴完成情况点赞', targetUserId, null);
-      addNotification(data, { userId: targetUserId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的任务完成情况「${text(task.note, 24)}」`, targetType: 'task', targetId: task.id });
     });
-    pushSubscribe(targetUserId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的任务完成`, page: 'pages/tasks/tasks' }, req.user.id);
     const likeCount = (viewOf(req).taskCompletionLikes || []).filter(item => item.taskId === task.id && item.targetUserId === targetUserId).length;
     send(res, { id: task.id, targetUserId, likeCount, likedByMe: true });
   }));
@@ -1944,11 +1938,9 @@ export async function createApp(options = {}) {
       } else {
         data.bookLikes.push({ id: uid('booklike'), bookId: book.id, userId: req.user.id, createdAt: now() });
         addAudit(data, req.user.id, 'BOOK_LIKE_ADDED', 'BOOK', book.id, '给书籍点赞');
-        addNotification(data, { userId: book.ownerId, actorId: req.user.id, type: 'like', content: `${req.user.displayName} 赞了你的书籍推荐《${book.title}》`, targetType: 'book', targetId: book.id });
       }
       likedByMe = index < 0;
     });
-    if (likedByMe) pushSubscribe(book.ownerId, 'interaction', { title: '收到新的赞', content: `${req.user.displayName} 赞了你的书籍推荐`, page: 'pages/reading/reading' }, req.user.id);
     const likeCount = (viewOf(req).bookLikes || []).filter(item => item.bookId === book.id).length;
     send(res, { id: book.id, likeCount, likedByMe });
   }));
@@ -2297,24 +2289,11 @@ export async function createApp(options = {}) {
     if (isTestAccount(req.user)) fail(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY');
     const activity = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     if (!activity) fail(404, '活动不存在', 'NOT_FOUND');
-    let recipients = [];
-    let firstLike = false;
     await store.transaction(data => {
       data.activityLikes ||= [];
-      const hadLiked = data.activityLikes.some(item => item.activityId === activity.id && item.userId === req.user.id);
       data.activityLikes.push({ id: uid('activitylike'), activityId: activity.id, userId: req.user.id, createdAt: now() });
       addAudit(data, req.user.id, 'ACTIVITY_LIKE_ADDED', 'ACTIVITY', activity.id, `给活动「${activity.title}」点赞`);
-      if (!hadLiked) {
-        recipients = notifyActivityAudience(data, activity, req.user, {
-          type: 'like',
-          content: `${req.user.displayName} 赞了活动「${activity.title}」`
-        });
-        firstLike = true;
-      }
     });
-    if (firstLike && recipients.length) {
-      pushActivityAudience(recipients, req.user.id, { title: '活动收到新点赞', content: `${req.user.displayName} 赞了活动「${activity.title}」` });
-    }
     const view = viewOf(req);
     const likes = (view.activityLikes || []).filter(item => item.activityId === activity.id);
     send(res, { id: activity.id, likeCount: likes.length, likedByMe: true, likers: activityLikeBreakdown(likes, view) });
