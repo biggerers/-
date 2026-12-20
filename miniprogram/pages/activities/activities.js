@@ -9,6 +9,7 @@ const GALLERY_PREVIEW_LIMIT = 9;
 const ALBUM_PAGE_SIZE = 18;
 const MAX_POST_PICK = 20;
 const MEMORY_PAGE_SIZE = 5;
+const MAX_COVER_PHOTOS = 4;
 const IMAGE_LOAD_CONCURRENCY = 5;
 const IMAGE_FLUSH_DELAY = 24;
 
@@ -74,12 +75,10 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
     seenCovers.add(url);
     coverPool.push({ url, thumbUrl: thumbUrl || thumbUrlOf(url, LIST_THUMB_WIDTH) });
   };
-  if (posterUrl) addCover(posterUrl, posterThumbUrl);
+  if (posterUrl) addCover(posterUrl);
   images.forEach(image => addCover(image.url, image.thumbUrl));
   posts.forEach(post => (post.images || []).forEach(image => addCover(image.url, image.thumbUrl)));
-  const coverImage = coverPool.length
-    ? { url: coverPool[0].url, thumbUrl: thumbUrlOf(coverPool[0].url, LIST_THUMB_WIDTH) }
-    : null;
+  const coverImages = coverPool.slice(0, MAX_COVER_PHOTOS).map(image => ({ url: image.url, thumbUrl: image.thumbUrl }));
   const type = activity.type || '运动';
   return {
     ...activity,
@@ -95,7 +94,7 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
     posterSrc: posterThumbUrl ? (imageMap[posterThumbUrl] || '') : '',
     images,
     previewImages,
-    coverImage,
+    coverImages,
     coverTotal: coverPool.length,
     memoryCount: posts.length,
     galleryMore: images.length > GALLERY_PREVIEW_LIMIT,
@@ -279,13 +278,14 @@ Page({
     });
   },
   memoryCoverUrls() {
+    const covers = [this.data.memoryFeatured, ...(this.data.memoryRest || [])]
+      .filter(Boolean)
+      .map(activity => (activity.coverImages || []).map(image => image.thumbUrl).filter(Boolean));
     const urls = [];
-    const addCover = activity => {
-      const url = activity && activity.coverImage && activity.coverImage.thumbUrl;
-      if (url) urls.push(url);
-    };
-    addCover(this.data.memoryFeatured);
-    (this.data.memoryRest || []).forEach(addCover);
+    const maxLength = covers.reduce((max, list) => Math.max(max, list.length), 0);
+    for (let index = 0; index < maxLength; index += 1) {
+      covers.forEach(list => { if (list[index]) urls.push(list[index]); });
+    }
     return urls;
   },
   pendingImageTasks() {

@@ -228,8 +228,12 @@
 <template name="memory-cover">
   <view class="act-cover {{featured ? 'act-cover-featured' : 'act-cover-small'}}" data-id="{{item.id}}" bindtap="openMemoryDetail" hover-class="act-cover-hover" hover-stay-time="80" aria-label="查看活动回忆：{{item.title}}">
     <view class="act-cover-media">
-      <image wx:if="{{item.coverImage && imageMap[item.coverImage.thumbUrl]}}" src="{{imageMap[item.coverImage.thumbUrl]}}" mode="aspectFill" class="act-fill" lazy-load />
-      <view wx:elif="{{item.coverImage}}" class="act-fill act-cover-loading"></view>
+      <view wx:if="{{item.coverImages.length}}" class="act-cover-collage n{{item.coverImages.length}}">
+        <view wx:for="{{item.coverImages}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="url" class="act-cover-tile tile-{{imageIndex}}">
+          <image wx:if="{{imageMap[image.thumbUrl]}}" src="{{imageMap[image.thumbUrl]}}" mode="aspectFill" class="act-fill" lazy-load />
+          <view wx:else class="act-fill act-cover-tile-wait tone-{{item.typeTone}}"></view>
+        </view>
+      </view>
       <view wx:else class="act-cover-fallback tone-{{item.typeTone}}">
         <text class="act-cover-initial">{{item.typeMark}}</text>
       </view>
