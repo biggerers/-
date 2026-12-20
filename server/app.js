@@ -267,12 +267,16 @@ export async function createApp(options = {}) {
   app.use(express.urlencoded({ extended: true }));
   app.use((req, res, next) => { req.requestId = crypto.randomUUID().slice(0, 8); res.setHeader('X-Request-Id', req.requestId); next(); });
 
+  const isWebPortal = req => req.get('x-web-portal') === '1' || req.body?.portal === 'web';
   const auth = (req, res, next) => {
     const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
     const session = token && sessions.get(token);
     if (!session) return next(new HttpError(401, '登录状态已失效，请重新登录', 'UNAUTHORIZED'));
     const user = store.data.users.find(item => item.id === session.userId && item.status === 'ACTIVE');
     if (!user) { sessions.delete(token); return next(new HttpError(401, '账号不可用，请联系管理员', 'ACCOUNT_DISABLED')); }
+    if (isWebPortal(req) && user.role !== 'ADMIN') {
+      return next(new HttpError(403, '网页端仅面向管理员，学生请使用微信小程序登录', 'ADMIN_WEB_ONLY'));
+    }
     req.user = user; req.token = token; next();
   };
   const adminOnly = (req, res, next) => req.user.role === 'ADMIN' ? next() : next(new HttpError(403, '当前角色无管理权限', 'FORBIDDEN'));
@@ -291,6 +295,7 @@ export async function createApp(options = {}) {
       current.count += 1; attempts.set(key, current);
       fail(401, '账号或密码不正确', 'INVALID_CREDENTIALS');
     }
+    if (isWebPortal(req) && user.role !== 'ADMIN') fail(403, '网页端仅面向管理员，学生请使用微信小程序登录', 'ADMIN_WEB_ONLY');
     attempts.delete(key);
     const token = crypto.randomBytes(32).toString('hex');
     sessions.set(token, { userId: user.id, createdAt: Date.now() });

@@ -42,7 +42,7 @@ npm start
 | 学生 · 张轩翊 | `zhangxy` | `Study@2026` |
 | 学生 · 朱墨 | `zhumo` | `Study@2026` |
 
-登录页可一键填充。以上仅用于本地演示，实际部署必须修改密码。
+登录页可一键填充。以上仅用于本地演示，实际部署必须修改密码。网页端仅管理员可登录，学生账号请通过微信小程序登录。
 
 ## 已实现功能
 
@@ -115,7 +115,9 @@ npm run build
 docker compose up --build
 ```
 
-Docker 默认访问 `http://localhost:3005`（宿主机 3005 映射容器 3000），业务数据挂载到本机 `data/`。远端部署可使用 `scripts/remote_deploy.py`，SSH 密码优先读 `DEPLOY_PASSWORD` 环境变量，未设置时自动读取项目根 `.env`；`.env` 已由 `.gitignore` 忽略，不会提交到仓库。
+Docker 部署在线上仅对外开放 3000 端口，通过 `https://quna.online:3000` 访问，业务数据挂载到本机 `data/`；本地直接运行 `npm start` 时访问 `http://localhost:3000`。远端部署可使用 `scripts/remote_deploy.py`，SSH 密码优先读 `DEPLOY_PASSWORD` 环境变量，未设置时自动读取项目根 `.env`；`.env` 已由 `.gitignore` 忽略，不会提交到仓库。
+
+网页端仅面向管理员登录；学生账号无法从网页登录，统一通过微信小程序使用。
 
 ## 微信小程序（学生端）
 
@@ -126,7 +128,7 @@ Docker 默认访问 `http://localhost:3005`（宿主机 3005 映射容器 3000�
 1. `miniprogram/utils/config.js`：
    - 当前线上配置：`baseUrl: 'https://quna.online:3000'`，`wechatMock: false`。微信公众平台「开发管理 → 开发设置 → 服务器域名」的 request、uploadFile、downloadFile 合法域名均需配置为 `https://quna.online:3000`。
    - 本地预览：可临时改回 `baseUrl: 'http://localhost:3000'`、`wechatMock: true` 使用本机后端模拟登录。
-2. 服务端 HTTPS：根目录 `Caddyfile` 由 `docker-compose.yml` 中的 `caddy` 服务加载，自动申请并续期 `quna.online` 证书，将 `https://quna.online:3000` 反向代理到应用容器；80 端口保留 HTTP 访问并用于 ACME 验证。
+2. 服务端 HTTPS：根目录 `Caddyfile` 由 `docker-compose.yml` 中的 `caddy` 服务加载，将 `https://quna.online:3000` 反向代理到应用容器；仅开放 3000 端口，80 端口已关闭。当前证书由 Caddy 自动申请，后续续期需临时开放 80 端口或改用 DNS 验证。
 3. 服务端环境变量：
    - `WECHAT_MINI_APPID`（或 `WECHAT_APPID`）
    - `WECHAT_MINI_SECRET`（或 `WECHAT_SECRET`）

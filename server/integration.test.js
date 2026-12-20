@@ -42,6 +42,19 @@ test('端到端：权限、成绩申请审核、去重 PDF、偏好和 AI 复核
   const { base, app } = await startServer(t);
   const admin = await login(base, 'admin', 'Admin@2026');
   const student = await login(base, 'wangsy', '1');
+  const webStudentLogin = await request(base, '/api/auth/login', { method: 'POST', body: { account: 'wangsy', password: '1', portal: 'web' } });
+  assert.equal(webStudentLogin.status, 403);
+  assert.equal(webStudentLogin.body.error.code, 'ADMIN_WEB_ONLY');
+  const webAdminLogin = await request(base, '/api/auth/login', { method: 'POST', body: { account: 'admin', password: 'Admin@2026', portal: 'web' } });
+  assert.equal(webAdminLogin.status, 200, JSON.stringify(webAdminLogin.body));
+  assert.equal(webAdminLogin.body.data.user.role, 'ADMIN');
+  const webStudentMe = await request(base, '/api/auth/me', { token: student, headers: { 'X-Web-Portal': '1' } });
+  assert.equal(webStudentMe.status, 403);
+  assert.equal(webStudentMe.body.error.code, 'ADMIN_WEB_ONLY');
+  const webAdminMe = await request(base, '/api/auth/me', { token: admin, headers: { 'X-Web-Portal': '1' } });
+  assert.equal(webAdminMe.status, 200);
+  const miniStudentMe = await request(base, '/api/auth/me', { token: student });
+  assert.equal(miniStudentMe.status, 200);
 
   const forbidden = await request(base, '/api/admin/overview', { token: student });
   assert.equal(forbidden.status, 403);
