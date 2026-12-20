@@ -1,4 +1,4 @@
-const { request, uploadFile, downloadFile, downloadFiles, getToken } = require('../../utils/request.js');
+const { request, uploadFile, downloadFile, getToken } = require('../../utils/request.js');
 const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
@@ -8,7 +8,9 @@ const POST_VIDEO_PATTERN = /\.(mp4|mov|webm|m4v)$/i;
 const GALLERY_PREVIEW_LIMIT = 9;
 const ALBUM_PAGE_SIZE = 18;
 const MAX_POST_PICK = 20;
-const COVER_THUMB_WIDTH = 800;
+const MEMORY_PAGE_SIZE = 5;
+const IMAGE_LOAD_CONCURRENCY = 5;
+const IMAGE_FLUSH_DELAY = 24;
 
 const formatActivityDate = value => {
   const parsed = new Date(value);
@@ -70,13 +72,13 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
   const addCover = (url, thumbUrl) => {
     if (!url || seenCovers.has(url)) return;
     seenCovers.add(url);
-    coverPool.push({ url, thumbUrl: thumbUrl || thumbUrlOf(url, COVER_THUMB_WIDTH) });
+    coverPool.push({ url, thumbUrl: thumbUrl || thumbUrlOf(url, LIST_THUMB_WIDTH) });
   };
   if (posterUrl) addCover(posterUrl, posterThumbUrl);
   images.forEach(image => addCover(image.url, image.thumbUrl));
   posts.forEach(post => (post.images || []).forEach(image => addCover(image.url, image.thumbUrl)));
   const coverImage = coverPool.length
-    ? { ...coverPool[0], src: imageMap[coverPool[0].thumbUrl] || '' }
+    ? { url: coverPool[0].url, thumbUrl: thumbUrlOf(coverPool[0].url, LIST_THUMB_WIDTH) }
     : null;
   const type = activity.type || '运动';
   return {
@@ -126,6 +128,9 @@ Page({
     memoryFeatured: null,
     memoryRest: [],
     memoryPhotoTotal: 0,
+    memoryVisibleCount: MEMORY_PAGE_SIZE,
+    memoryHasMore: false,
+    memoryRemaining: 0,
     selectedMemoryId: '',
     selectedMemory: null,
     hotTotal: 0,
@@ -156,6 +161,11 @@ Page({
   onUnload() {
     Object.values(this._likeBurstTimers || {}).forEach(timer => clearTimeout(timer));
     this._likeBurstTimers = {};
+    if (this._imageFlushTimer) { clearTimeout(this._imageFlushTimer); this._imageFlushTimer = null; }
+    this._loadedImagePatch = null;
+  },
+  onReachBottom() {
+    if (this.data.memoryHasMore) this.showMoreMemories();
   },
   async onPullDownRefresh() {
     await this.load();
@@ -235,8 +245,12 @@ Page({
     const memoryTypes = past.length ? [{ value: '', label: '全部', count: past.length }, ...typeOptions] : [];
     const memoryType = typeOptions.some(option => option.value === this.data.memoryType) ? this.data.memoryType : '';
     const filteredPast = memoryType ? past.filter(activity => activity.type === memoryType) : past;
-    const memoryFeatured = filteredPast[0] || null;
-    const memoryRest = filteredPast.slice(1);
+    const visibleLimit = Math.max(MEMORY_PAGE_SIZE, Number(this.data.memoryVisibleCount) || MEMORY_PAGE_SIZE);
+    const visiblePast = filteredPast.slice(0, visibleLimit);
+    const memoryFeatured = visiblePast[0] || null;
+    const memoryRest = visiblePast.slice(1);
+    const memoryHasMore = filteredPast.length > visiblePast.length;
+    const memoryRemaining = Math.max(0, filteredPast.length - visiblePast.length);
     const memoryPhotoTotal = past.reduce((total, activity) => total + (activity.coverTotal || 0), 0);
     const selectedMemoryId = this.data.selectedMemoryId || '';
     const selectedMemory = selectedMemoryId ? (past.find(activity => activity.id === selectedMemoryId) || null) : null;
@@ -253,6 +267,9 @@ Page({
       memoryTypes,
       memoryFeatured,
       memoryRest,
+      memoryHasMore,
+      memoryRemaining,
+      memoryVisibleCount: visibleLimit,
       memoryPhotoTotal,
       selectedMemoryId: selectedMemory ? selectedMemoryId : '',
       selectedMemory,
@@ -261,42 +278,98 @@ Page({
       hasData: thisWeek.length + upcoming.length + past.length > 0
     });
   },
-  activeImageUrls() {
-    const urls = new Set();
-    const add = url => { if (url) urls.add(url); };
-    const addActivity = activity => {
-      if (activity) addActivityImageUrls(activity, add);
+  memoryCoverUrls() {
+    const urls = [];
+    const addCover = activity => {
+      const url = activity && activity.coverImage && activity.coverImage.thumbUrl;
+      if (url) urls.push(url);
     };
-    (this.data.thisWeek || []).forEach(addActivity);
-    (this.data.upcoming || []).forEach(addActivity);
-    (this.data.past || []).forEach(activity => {
-      if (activity.coverImage && activity.coverImage.thumbUrl) add(activity.coverImage.thumbUrl);
-    });
-    addActivity(this.data.selectedMemory);
+    addCover(this.data.memoryFeatured);
+    (this.data.memoryRest || []).forEach(addCover);
+    return urls;
+  },
+  pendingImageTasks() {
+    const tasks = [];
+    const seen = new Set();
+    const imageMap = this.data.imageMap || {};
+    const buffered = this._loadedImagePatch || {};
+    const add = url => {
+      if (!url || seen.has(url) || imageMap[url] || buffered[url]) return;
+      seen.add(url);
+      tasks.push(url);
+    };
+    this.memoryCoverUrls().forEach(add);
+    if (this.data.selectedMemory) addActivityImageUrls(this.data.selectedMemory, add);
     if (this.data.album) (this.data.album.visibleImages || []).forEach(image => add(image.largeThumbUrl || image.url));
-    return Array.from(urls);
+    const hot = [...(this.data.thisWeek || []), ...(this.data.upcoming || [])];
+    hot.forEach(activity => add(activity.posterThumbUrl));
+    hot.forEach(activity => {
+      (activity.previewImages || []).forEach(image => add(image.thumbUrl || image.url));
+      (activity.posts || []).forEach(post => (post.previewImages || []).forEach(image => add(image.thumbUrl || image.url)));
+    });
+    return tasks;
+  },
+  queueLoadedImage(url, path) {
+    if (!url || !path) return;
+    if (!this._loadedImagePatch) this._loadedImagePatch = {};
+    this._loadedImagePatch[url] = path;
+    if (this._imageFlushTimer) return;
+    this._imageFlushTimer = setTimeout(() => {
+      this._imageFlushTimer = null;
+      this.flushLoadedImages();
+    }, IMAGE_FLUSH_DELAY);
+  },
+  flushLoadedImages() {
+    if (this._imageFlushTimer) { clearTimeout(this._imageFlushTimer); this._imageFlushTimer = null; }
+    const patch = this._loadedImagePatch;
+    if (!patch) return false;
+    this._loadedImagePatch = null;
+    const imageMap = { ...(this.data.imageMap || {}) };
+    let changed = false;
+    Object.keys(patch).forEach(url => {
+      if (patch[url] && !imageMap[url]) { imageMap[url] = patch[url]; changed = true; }
+    });
+    if (!changed) return false;
+    this.setData({ imageMap });
+    return true;
   },
   async loadImages() {
-    if (this._imageLoading) { this._imageReload = true; return; }
+    if (this._imageLoading) { this._imageReload = true; return this._imagePromise || Promise.resolve(); }
     this._imageLoading = true;
-    try {
-      do {
-        this._imageReload = false;
-        const pending = this.activeImageUrls().filter(url => !this.data.imageMap[url]);
-        if (!pending.length) break;
-        const loaded = await downloadFiles(pending, 6);
-        const imageMap = { ...(this.data.imageMap || {}) };
-        let changed = false;
-        pending.forEach((url, index) => {
-          if (loaded[index] && !imageMap[url]) { imageMap[url] = loaded[index]; changed = true; }
-        });
-        if (!changed) break;
-        this.setData({ imageMap });
-        this.applyCollection(this._collection);
-      } while (this._imageReload);
-    } finally {
-      this._imageLoading = false;
-    }
+    this._imageReload = false;
+    const runner = async () => {
+      try {
+        do {
+          this._imageReload = false;
+          this.flushLoadedImages();
+          const tasks = this.pendingImageTasks();
+          if (!tasks.length) break;
+          let cursor = 0;
+          const worker = async () => {
+            while (cursor < tasks.length && !this._imageReload) {
+              const url = tasks[cursor];
+              cursor += 1;
+              if (!url || this.data.imageMap[url]) continue;
+              try {
+                const localPath = await downloadFile(url);
+                if (localPath) this.queueLoadedImage(url, localPath);
+              } catch (error) {}
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(IMAGE_LOAD_CONCURRENCY, tasks.length) }, worker));
+        } while (this._imageReload);
+        this.flushLoadedImages();
+      } finally {
+        this._imageLoading = false;
+        this._imagePromise = null;
+        if (this._imageReload) {
+          this._imageReload = false;
+          this.loadImages().catch(() => {});
+        }
+      }
+    };
+    this._imagePromise = runner();
+    return this._imagePromise;
   },
   patchActivityLike(id, patch) {
     const collection = this._collection;
@@ -378,8 +451,17 @@ Page({
     const type = event.currentTarget.dataset.type || '';
     if (type === this.data.memoryType) return;
     haptic();
-    this.setData({ memoryType: type });
+    this.setData({ memoryType: type, memoryVisibleCount: MEMORY_PAGE_SIZE });
     this.applyCollection(this._collection);
+    this.loadImages().catch(() => {});
+  },
+  showMoreMemories() {
+    if (!this.data.memoryHasMore) return;
+    haptic();
+    const current = Math.max(MEMORY_PAGE_SIZE, Number(this.data.memoryVisibleCount) || MEMORY_PAGE_SIZE);
+    this.setData({ memoryVisibleCount: current + MEMORY_PAGE_SIZE });
+    this.applyCollection(this._collection);
+    this.loadImages().catch(() => {});
   },
   openMemoryDetail(event) {
     const { id } = event.currentTarget.dataset;
@@ -430,7 +512,11 @@ Page({
     }
     if (!images.length) return;
     const imageMap = this.data.imageMap || {};
-    const visibleImages = images.slice(0, ALBUM_PAGE_SIZE).map(image => ({ ...image, src: imageMap[image.largeThumbUrl] || '' }));
+    const visibleImages = images.slice(0, ALBUM_PAGE_SIZE).map(image => ({
+      ...image,
+      cacheKey: image.largeThumbUrl || image.url,
+      src: imageMap[image.largeThumbUrl] || ''
+    }));
     this.setData({
       album: {
         kind,
@@ -448,7 +534,11 @@ Page({
     const album = this.data.album;
     if (!album || !album.hasMore) return;
     const imageMap = this.data.imageMap || {};
-    const visibleImages = album.images.slice(0, album.visibleImages.length + ALBUM_PAGE_SIZE).map(image => ({ ...image, src: imageMap[image.largeThumbUrl] || '' }));
+    const visibleImages = album.images.slice(0, album.visibleImages.length + ALBUM_PAGE_SIZE).map(image => ({
+      ...image,
+      cacheKey: image.largeThumbUrl || image.url,
+      src: imageMap[image.largeThumbUrl] || ''
+    }));
     this.setData({
       album: { ...album, visibleImages, hasMore: visibleImages.length < album.images.length }
     }, () => { this.loadImages().catch(() => {}); });

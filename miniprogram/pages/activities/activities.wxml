@@ -19,10 +19,10 @@
     <block wx:if="{{hotTotal}}">
       <view class="act-hot">
         <block wx:for="{{thisWeek}}" wx:key="id">
-          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
+          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags, imageMap: imageMap}}" />
         </block>
         <block wx:for="{{upcoming}}" wx:key="id">
-          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
+          <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags, imageMap: imageMap}}" />
         </block>
       </view>
     </block>
@@ -40,12 +40,16 @@
         </view>
       </scroll-view>
       <view class="act-memory-grid">
-        <template is="memory-cover" data="{{item: memoryFeatured, featured: true}}" />
+        <template is="memory-cover" data="{{item: memoryFeatured, featured: true, imageMap: imageMap}}" />
         <view wx:if="{{memoryRest.length}}" class="act-memory-rest">
           <block wx:for="{{memoryRest}}" wx:key="id">
-            <template is="memory-cover" data="{{item: item, featured: false}}" />
+            <template is="memory-cover" data="{{item: item, featured: false, imageMap: imageMap}}" />
           </block>
         </view>
+      </view>
+      <view wx:if="{{memoryHasMore}}" class="act-memory-more" bindtap="showMoreMemories" hover-class="act-memory-more-hover" hover-stay-time="80">
+        <text>加载更多回忆</text>
+        <text class="act-memory-more-count">还有 {{memoryRemaining}} 场</text>
       </view>
     </view>
     <view wx:if="{{!hasData}}" class="card empty act-empty-card">
@@ -62,7 +66,7 @@
       <view class="act-detail-close" catchtap="closeMemoryDetail" aria-label="关闭回忆详情"><ui-icon name="close" tone="gray" size="28" /></view>
       <scroll-view scroll-y class="act-detail-scroll" enhanced show-scrollbar="{{false}}">
         <view class="act-detail-body">
-          <template is="activity-card" data="{{item: selectedMemory, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
+          <template is="activity-card" data="{{item: selectedMemory, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags, imageMap: imageMap}}" />
         </view>
       </scroll-view>
     </view>
@@ -77,8 +81,8 @@
       </view>
       <scroll-view scroll-y class="act-album-scroll">
         <view class="act-album-grid">
-          <view wx:for="{{album.visibleImages}}" wx:key="url" class="act-album-item" data-index="{{index}}" bindtap="previewAlbumImage">
-            <image wx:if="{{item.src}}" src="{{item.src}}" mode="aspectFill" class="act-fill" lazy-load />
+          <view wx:for="{{album.visibleImages}}" wx:key="cacheKey" class="act-album-item" data-index="{{index}}" bindtap="previewAlbumImage">
+            <image wx:if="{{imageMap[item.cacheKey]}}" src="{{imageMap[item.cacheKey]}}" mode="aspectFill" class="act-fill" lazy-load />
             <view wx:else class="act-fill act-img-placeholder"><ui-icon name="calendar" tone="gray" size="42" /></view>
           </view>
         </view>
@@ -97,8 +101,8 @@
       <text class="act-date">{{item.dateText}}</text>
     </view>
 
-    <view wx:if="{{item.posterSrc}}" class="act-poster" data-id="{{item.id}}" data-type="poster" bindtap="previewActivityImage">
-      <image src="{{item.posterSrc}}" mode="aspectFill" class="act-fill" />
+    <view wx:if="{{imageMap[item.posterThumbUrl]}}" class="act-poster" data-id="{{item.id}}" data-type="poster" bindtap="previewActivityImage">
+      <image src="{{imageMap[item.posterThumbUrl]}}" mode="aspectFill" class="act-fill" />
     </view>
     <view wx:elif="{{item.posterUrl}}" class="act-poster act-poster-loading">
       <ui-icon name="calendar" tone="teal" size="64" />
@@ -111,7 +115,7 @@
 
     <view wx:if="{{item.previewImages.length}}" class="act-gallery cols-{{item.previewImages.length === 1 ? 1 : item.previewImages.length === 2 ? 2 : 3}}">
       <view wx:for="{{item.previewImages}}" wx:for-item="image" wx:key="index" class="act-gallery-item" data-id="{{item.id}}" data-type="image" data-index="{{index}}" bindtap="previewActivityImage">
-        <image wx:if="{{image.src}}" src="{{image.src}}" mode="aspectFill" class="act-fill" lazy-load />
+        <image wx:if="{{imageMap[image.thumbUrl]}}" src="{{imageMap[image.thumbUrl]}}" mode="aspectFill" class="act-fill" lazy-load />
         <view wx:else class="act-fill act-img-placeholder"><ui-icon name="calendar" tone="gray" size="42" /></view>
         <view wx:if="{{item.galleryMore && index === 8}}" class="act-more-mask" data-kind="activity" data-id="{{item.id}}" catchtap="openAlbum">
           <text class="act-more-title">查看全部</text>
@@ -137,7 +141,7 @@
           </view>
           <view wx:if="{{post.imagesTotal}}" class="act-moment-photos count-{{post.photoClass}}">
             <view wx:for="{{post.previewImages}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="url" class="act-moment-photo" data-activity-id="{{item.id}}" data-post-id="{{post.id}}" data-index="{{imageIndex}}" bindtap="previewPostImage">
-              <image wx:if="{{image.src}}" src="{{image.src}}" mode="aspectFill" class="act-fill" lazy-load />
+              <image wx:if="{{imageMap[image.thumbUrl]}}" src="{{imageMap[image.thumbUrl]}}" mode="aspectFill" class="act-fill" lazy-load />
               <view wx:else class="act-fill act-img-placeholder"><ui-icon name="calendar" tone="gray" size="36" /></view>
               <view wx:if="{{post.imagesMore && imageIndex === 8}}" class="act-more-mask" data-kind="post" data-id="{{item.id}}" data-post-id="{{post.id}}" catchtap="openAlbum">
                 <text class="act-more-title">查看全部</text>
@@ -224,7 +228,7 @@
 <template name="memory-cover">
   <view class="act-cover {{featured ? 'act-cover-featured' : 'act-cover-small'}}" data-id="{{item.id}}" bindtap="openMemoryDetail" hover-class="act-cover-hover" hover-stay-time="80" aria-label="查看活动回忆：{{item.title}}">
     <view class="act-cover-media">
-      <image wx:if="{{item.coverImage && item.coverImage.src}}" src="{{item.coverImage.src}}" mode="aspectFill" class="act-fill" lazy-load />
+      <image wx:if="{{item.coverImage && imageMap[item.coverImage.thumbUrl]}}" src="{{imageMap[item.coverImage.thumbUrl]}}" mode="aspectFill" class="act-fill" lazy-load />
       <view wx:elif="{{item.coverImage}}" class="act-fill act-cover-loading"></view>
       <view wx:else class="act-cover-fallback tone-{{item.typeTone}}">
         <text class="act-cover-initial">{{item.typeMark}}</text>
