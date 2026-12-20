@@ -8,13 +8,9 @@ const POST_VIDEO_PATTERN = /\.(mp4|mov|webm|m4v)$/i;
 const GALLERY_PREVIEW_LIMIT = 9;
 const ALBUM_PAGE_SIZE = 18;
 const MAX_POST_PICK = 20;
+const MAX_COVER_PHOTOS = 4;
+const COVER_THUMB_WIDTH = 800;
 
-const formatMonth = value => {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '日期待确认';
-  const shifted = new Date(parsed.getTime() + 8 * 3600000);
-  return `${shifted.getUTCFullYear()}年${shifted.getUTCMonth() + 1}月`;
-};
 const formatActivityDate = value => {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return '';
@@ -22,6 +18,12 @@ const formatActivityDate = value => {
   const year = shifted.getUTCFullYear();
   const currentYear = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
   return `${year === currentYear ? '' : `${year}年`}${shifted.getUTCMonth() + 1}月${shifted.getUTCDate()}日`;
+};
+const typeToneOf = value => {
+  const text = String(value || '活动');
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) % 997;
+  return hash % 4;
 };
 const estimateTextLines = (value, charsPerLine = 24) => String(value || '').split(/\r?\n/).reduce((total, line) => {
   let units = 0;
@@ -64,9 +66,26 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
     };
   }) : [];
   const description = activity.description || '';
+  const coverPool = [];
+  const seenCovers = new Set();
+  const addCover = (url, thumbUrl) => {
+    if (!url || seenCovers.has(url)) return;
+    seenCovers.add(url);
+    coverPool.push({ url, thumbUrl: thumbUrl || thumbUrlOf(url, COVER_THUMB_WIDTH) });
+  };
+  if (posterUrl) addCover(posterUrl, posterThumbUrl);
+  images.forEach(image => addCover(image.url, image.thumbUrl));
+  posts.forEach(post => (post.images || []).forEach(image => addCover(image.url, image.thumbUrl)));
+  const coverImages = coverPool.slice(0, MAX_COVER_PHOTOS).map(image => ({
+    ...image,
+    src: imageMap[image.thumbUrl] || ''
+  }));
+  const type = activity.type || '运动';
   return {
     ...activity,
-    type: activity.type || '运动',
+    type,
+    typeMark: String(type).slice(0, 1),
+    typeTone: typeToneOf(type),
     bucketLabel,
     bucketTone,
     canViewMemories,
@@ -76,6 +95,9 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
     posterSrc: posterThumbUrl ? (imageMap[posterThumbUrl] || '') : '',
     images,
     previewImages,
+    coverImages,
+    coverTotal: coverPool.length,
+    memoryCount: posts.length,
     galleryMore: images.length > GALLERY_PREVIEW_LIMIT,
     galleryTotal: images.length + (posterUrl ? 1 : 0),
     description,
@@ -100,13 +122,15 @@ Page({
     me: null,
     thisWeek: [],
     upcoming: [],
-    lastPast: null,
     past: [],
-    historyGroups: [],
-    historyTotal: 0,
+    memoryType: '',
+    memoryTypes: [],
+    memoryFeatured: null,
+    memoryRest: [],
+    memoryPhotoTotal: 0,
+    selectedMemoryId: '',
+    selectedMemory: null,
     hotTotal: 0,
-    expandedType: '',
-    expandedHistory: null,
     descExpanded: {},
     imageMap: {},
     album: null,
@@ -203,27 +227,21 @@ Page({
     const thisWeek = (current.thisWeek || []).map(activity => decorateActivity(activity, '本周活动', 'success', imageMap, descExpanded));
     const upcoming = (current.upcoming || []).map(activity => decorateActivity(activity, '即将开始', 'warning', imageMap, descExpanded));
     const past = (current.past || []).map(activity => decorateActivity(activity, '往期回忆', 'muted', imageMap, descExpanded));
-    const lastPast = past[0] || null;
-    const groupMap = {};
-    const historyGroups = [];
-    past.slice(1).forEach(activity => {
-      const type = activity.type || '运动';
-      if (!groupMap[type]) {
-        groupMap[type] = { type, mark: String(type).slice(0, 1), count: 0, latestText: formatMonth(activity.startsAt), items: [] };
-        historyGroups.push(groupMap[type]);
-      }
-      groupMap[type].count += 1;
-      groupMap[type].items.push(activity);
+    const typeMap = {};
+    past.forEach(activity => {
+      const type = activity.type || '活动';
+      if (!typeMap[type]) typeMap[type] = { value: type, label: type, count: 0 };
+      typeMap[type].count += 1;
     });
-    historyGroups.forEach(group => {
-      group.items.sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
-      group.latestText = formatMonth(group.items[0].startsAt);
-    });
-    historyGroups.sort((a, b) => new Date(b.items[0].startsAt).getTime() - new Date(a.items[0].startsAt).getTime());
-    const historyTotal = historyGroups.reduce((total, group) => total + group.count, 0);
-    const hotTotal = thisWeek.length + (lastPast ? 1 : 0) + upcoming.length;
-    const expandedType = historyGroups.some(group => group.type === this.data.expandedType) ? this.data.expandedType : '';
-    const expandedHistory = historyGroups.find(group => group.type === expandedType) || null;
+    const typeOptions = Object.values(typeMap).sort((a, b) => b.count - a.count);
+    const memoryTypes = past.length ? [{ value: '', label: '全部', count: past.length }, ...typeOptions] : [];
+    const memoryType = typeOptions.some(option => option.value === this.data.memoryType) ? this.data.memoryType : '';
+    const filteredPast = memoryType ? past.filter(activity => activity.type === memoryType) : past;
+    const memoryFeatured = filteredPast[0] || null;
+    const memoryRest = filteredPast.slice(1);
+    const memoryPhotoTotal = past.reduce((total, activity) => total + (activity.coverTotal || 0), 0);
+    const selectedMemoryId = this.data.selectedMemoryId || '';
+    const selectedMemory = selectedMemoryId ? (past.find(activity => activity.id === selectedMemoryId) || null) : null;
     const currentAlbum = this.data.album;
     const album = currentAlbum ? {
       ...currentAlbum,
@@ -232,13 +250,15 @@ Page({
     this.setData({
       thisWeek,
       upcoming,
-      lastPast,
       past,
-      historyGroups,
-      historyTotal,
-      hotTotal,
-      expandedType,
-      expandedHistory,
+      memoryType,
+      memoryTypes,
+      memoryFeatured,
+      memoryRest,
+      memoryPhotoTotal,
+      selectedMemoryId: selectedMemory ? selectedMemoryId : '',
+      selectedMemory,
+      hotTotal: thisWeek.length + upcoming.length,
       album,
       hasData: thisWeek.length + upcoming.length + past.length > 0
     });
@@ -250,9 +270,9 @@ Page({
       if (activity) addActivityImageUrls(activity, add);
     };
     (this.data.thisWeek || []).forEach(addActivity);
-    addActivity(this.data.lastPast);
     (this.data.upcoming || []).forEach(addActivity);
-    if (this.data.expandedHistory) (this.data.expandedHistory.items || []).forEach(addActivity);
+    (this.data.past || []).forEach(activity => (activity.coverImages || []).forEach(image => add(image.thumbUrl)));
+    addActivity(this.data.selectedMemory);
     if (this.data.album) (this.data.album.visibleImages || []).forEach(image => add(image.largeThumbUrl || image.url));
     return Array.from(urls);
   },
@@ -354,15 +374,25 @@ Page({
       toast(error.message);
     }
   },
-  toggleHistoryType(event) {
-    const type = event.currentTarget.dataset.type;
-    if (!type) return;
+  selectMemoryType(event) {
+    const type = event.currentTarget.dataset.type || '';
+    if (type === this.data.memoryType) return;
     haptic();
-    const expandedType = this.data.expandedType === type ? '' : type;
-    const expandedHistory = expandedType
-      ? (this.data.historyGroups || []).find(group => group.type === expandedType) || null
-      : null;
-    this.setData({ expandedType, expandedHistory }, () => { this.loadImages().catch(() => {}); });
+    this.setData({ memoryType: type });
+    this.applyCollection(this._collection);
+  },
+  openMemoryDetail(event) {
+    const { id } = event.currentTarget.dataset;
+    const activity = (this.data.past || []).find(item => item.id === id);
+    if (!activity) return;
+    haptic();
+    this.setData({ selectedMemoryId: id, selectedMemory: activity }, () => {
+      this.loadImages().catch(() => {});
+    });
+  },
+  closeMemoryDetail() {
+    if (!this.data.selectedMemory) return;
+    this.setData({ selectedMemoryId: '', selectedMemory: null });
   },
   toggleDescription(event) {
     const id = event.currentTarget.dataset.id;

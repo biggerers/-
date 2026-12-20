@@ -21,35 +21,52 @@
         <block wx:for="{{thisWeek}}" wx:key="id">
           <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
         </block>
-        <template wx:if="{{lastPast}}" is="activity-card" data="{{item: lastPast, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
         <block wx:for="{{upcoming}}" wx:key="id">
           <template is="activity-card" data="{{item: item, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
         </block>
       </view>
     </block>
-    <view wx:if="{{historyGroups.length}}" class="act-archive">
-      <view class="act-archive-title">更多活动回忆</view>
-      <view wx:for="{{historyGroups}}" wx:key="type" class="act-type-group {{expandedType === item.type ? 'is-open' : ''}}">
-        <view class="act-type-trigger" data-type="{{item.type}}" bindtap="toggleHistoryType">
-          <view class="act-type-copy">
-            <view class="act-type-name">{{item.type}}</view>
-            <view class="act-type-meta">{{item.count}} 场</view>
+    <view wx:if="{{memoryFeatured}}" class="act-memories">
+      <view class="act-memories-head">
+        <view class="act-memories-title">美好回忆</view>
+        <view class="act-memories-count">{{past.length}} 场{{memoryPhotoTotal ? ' · ' + memoryPhotoTotal + ' 张照片' : ''}}</view>
+      </view>
+      <scroll-view wx:if="{{memoryTypes.length > 1}}" scroll-x class="act-filter-scroll" enhanced show-scrollbar="{{false}}">
+        <view class="act-filter-row">
+          <view wx:for="{{memoryTypes}}" wx:key="label" class="act-filter-chip {{memoryType === item.value ? 'is-active' : ''}}" data-type="{{item.value}}" bindtap="selectMemoryType">
+            <text>{{item.label}}</text>
+            <text class="act-filter-count">{{item.count}}</text>
           </view>
-          <view class="act-type-arrow"></view>
         </view>
-        <view wx:if="{{expandedType === item.type}}" class="act-type-body">
-          <block wx:for="{{item.items}}" wx:for-item="activity" wx:key="id">
-            <template is="activity-card" data="{{item: activity, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
+      </scroll-view>
+      <view class="act-memory-grid">
+        <template is="memory-cover" data="{{item: memoryFeatured, featured: true}}" />
+        <view wx:if="{{memoryRest.length}}" class="act-memory-rest">
+          <block wx:for="{{memoryRest}}" wx:key="id">
+            <template is="memory-cover" data="{{item: item, featured: false}}" />
           </block>
         </view>
       </view>
     </view>
-    <view wx:if="{{!hotTotal}}" class="card empty act-empty-card">
+    <view wx:if="{{!hasData}}" class="card empty act-empty-card">
       <view class="empty-icon"><ui-icon name="friends" tone="gray" size="64" /></view>
       <view class="empty-title">还没有活动</view>
       <view wx:if="{{canPublish}}" class="btn btn-soft btn-sm empty-action" bindtap="createActivity"><ui-icon name="plus" tone="teal" size="24" /><text>发布活动</text></view>
     </view>
   </block>
+
+  <view wx:if="{{selectedMemory}}" class="act-detail-mask">
+    <view class="act-detail-backdrop" catchtap="closeMemoryDetail" catchtouchmove="noop"></view>
+    <view class="act-detail-sheet">
+      <view class="act-detail-handle"></view>
+      <view class="act-detail-close" catchtap="closeMemoryDetail" aria-label="关闭回忆详情"><ui-icon name="close" tone="gray" size="28" /></view>
+      <scroll-view scroll-y class="act-detail-scroll" enhanced show-scrollbar="{{false}}">
+        <view class="act-detail-body">
+          <template is="activity-card" data="{{item: selectedMemory, postContents: postContents, postPreviews: postPreviews, postVideos: postVideos, postVideoThumbs: postVideoThumbs, postVideoMap: postVideoMap, postVideoBusy: postVideoBusy, postBusyId: postBusyId, postResume: postResume, postUploadProgress: postUploadProgress, postDraftExpanded: postDraftExpanded, maxPostPhotos: maxPostPhotos, postComposerOpen: postComposerOpen, postDraftFlags: postDraftFlags}}" />
+        </view>
+      </scroll-view>
+    </view>
+  </view>
 
   <view wx:if="{{album}}" class="act-album-mask" catchtap="closeAlbum">
     <view class="act-album" catchtap="noop">
@@ -200,6 +217,30 @@
         <button class="btn btn-sm" loading="{{postBusyId === item.id}}" data-id="{{item.id}}" bindtap="submitPost">{{postResume[item.id] ? '继续上传' : '发布'}}</button>
       </view>
       <view wx:if="{{postUploadProgress[item.id]}}" class="act-upload-progress">{{postUploadProgress[item.id]}}</view>
+    </view>
+  </view>
+</template>
+
+<template name="memory-cover">
+  <view class="act-cover {{featured ? 'act-cover-featured' : 'act-cover-small'}}" data-id="{{item.id}}" bindtap="openMemoryDetail" hover-class="act-cover-hover" hover-stay-time="80" aria-label="查看活动回忆：{{item.title}}">
+    <view wx:if="{{item.coverImages.length}}" class="act-cover-collage n{{item.coverImages.length}}">
+      <view wx:for="{{item.coverImages}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="url" class="act-cover-tile tile-{{imageIndex}}">
+        <image wx:if="{{image.src}}" src="{{image.src}}" mode="aspectFill" class="act-fill" lazy-load />
+      </view>
+    </view>
+    <view wx:else class="act-cover-fallback tone-{{item.typeTone}}">
+      <text class="act-cover-initial">{{item.typeMark}}</text>
+    </view>
+    <view class="act-cover-shade"></view>
+    <view class="act-cover-tag">{{item.type}}</view>
+    <view wx:if="{{item.coverTotal}}" class="act-cover-count">{{item.coverTotal}} 张</view>
+    <view class="act-cover-copy">
+      <view class="act-cover-title">{{item.title}}</view>
+      <view class="act-cover-meta">
+        <text>{{item.dateText}}</text>
+        <text wx:if="{{item.memoryCount}}" class="act-cover-sep">·</text>
+        <text wx:if="{{item.memoryCount}}">{{item.memoryCount}} 条回忆</text>
+      </view>
     </view>
   </view>
 </template>
