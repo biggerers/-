@@ -33,50 +33,6 @@
     <view class="badge badge-muted">已过期 {{expiredCount}}</view>
   </view>
 
-  <view wx:if="{{showForm}}" class="card mt">
-    <view class="between">
-      <view class="h2">{{editingTaskId ? '编辑个人任务' : '发布个人任务'}}</view>
-      <view class="modal-close" bindtap="closeForm">×</view>
-    </view>
-    <view class="field mt">
-      <view class="field-label">科目（可选）</view>
-      <picker range="{{subjectOptions}}" range-key="name" value="{{subjectIndex}}" bindchange="onSubjectChange">
-        <view class="picker-box"><text>{{subjectOptions[subjectIndex].name}}</text><text class="chevron">›</text></view>
-      </picker>
-    </view>
-    <view class="field">
-      <view class="field-label">任务说明 *</view>
-      <textarea class="textarea" value="{{formNote}}" bindinput="onNoteInput" maxlength="300" placeholder="例如：每天背 20 个单词，本周完成 140 个。"></textarea>
-    </view>
-    <view class="field">
-      <view class="field-label">截止日期</view>
-      <picker mode="date" value="{{formDeadline}}" bindchange="onDeadlineChange">
-        <view class="picker-box"><text>{{formDeadline || '不设截止'}}</text><text class="chevron">›</text></view>
-      </picker>
-    </view>
-    <view class="field">
-      <view class="field-label">附图</view>
-      <view wx:if="{{editingTaskId && editFiles.length}}" class="row gap mt-sm wrap">
-        <view wx:for="{{editFiles}}" wx:key="index" class="image-tile">
-          <image src="{{item.src}}" mode="aspectFill"></image>
-          <view class="image-remove" data-index="{{item.index}}" bindtap="removeEditFile">×</view>
-        </view>
-      </view>
-      <button wx:if="{{editingTaskId ? editExistingCount + publishImages.length < 4 : publishImages.length < 4}}" class="btn btn-secondary btn-sm mt-sm" bindtap="chooseImages">选择图片（{{(editingTaskId ? editExistingCount : 0) + publishImages.length}}/4）</button>
-      <view wx:if="{{publishImages.length}}" class="row gap mt-sm wrap">
-        <view wx:for="{{publishImages}}" wx:key="*this" class="image-tile">
-          <image src="{{item}}" mode="aspectFill"></image>
-          <view class="image-remove" data-index="{{index}}" bindtap="removeImage">×</view>
-        </view>
-      </view>
-    </view>
-    <view wx:if="{{formError}}" class="form-error">{{formError}}</view>
-    <view class="row gap mt">
-      <button class="btn" loading="{{publishing}}" bindtap="publishPersonal">{{editingTaskId ? '保存修改' : '发布个人任务'}}</button>
-      <button class="btn btn-ghost" bindtap="closeForm">取消</button>
-    </view>
-  </view>
-
   <skeleton wx:if="{{loading && !activeGroups.length && !expiredGroups.length}}" rows="{{3}}" />
   <view wx:elif="{{error && !activeGroups.length && !expiredGroups.length}}" class="card error-card">
     <view class="empty-title">暂时无法加载任务</view>
@@ -166,6 +122,54 @@
         </view>
         <view class="flex-1"></view>
         <button wx:if="{{detailTask.canUpdate}}" class="btn task-save-btn" loading="{{savingProgress}}" bindtap="saveProgress">更新进度</button>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{showForm}}" class="overlay" bindtap="closeForm">
+    <view class="modal task-form-modal" catchtap="noop">
+      <view class="modal-head task-form-head">
+        <view class="h2 flex-1">{{editingTaskId ? '编辑个人任务' : '发布个人任务'}}</view>
+        <view class="modal-close" bindtap="closeForm">×</view>
+      </view>
+      <scroll-view scroll-y class="modal-body task-form-body">
+        <view class="field">
+          <view class="field-label">科目（可选）</view>
+          <picker range="{{subjectOptions}}" range-key="name" value="{{subjectIndex}}" bindchange="onSubjectChange">
+            <view class="picker-box"><text>{{subjectOptions[subjectIndex].name}}</text><text class="chevron">›</text></view>
+          </picker>
+        </view>
+        <view class="field">
+          <view class="field-label">任务说明 *</view>
+          <textarea class="textarea" value="{{formNote}}" bindinput="onNoteInput" maxlength="300" placeholder="例如：每天背 20 个单词，本周完成 140 个。"></textarea>
+        </view>
+        <view class="field">
+          <view class="field-label">截止日期</view>
+          <picker mode="date" value="{{formDeadline}}" bindchange="onDeadlineChange">
+            <view class="picker-box"><text>{{formDeadline || '不设截止'}}</text><text class="chevron">›</text></view>
+          </picker>
+        </view>
+        <view class="field">
+          <view class="field-label">附图</view>
+          <view wx:if="{{editingTaskId && editFiles.length}}" class="row gap mt-sm wrap">
+            <view wx:for="{{editFiles}}" wx:key="index" class="image-tile">
+              <image src="{{item.src}}" mode="aspectFill"></image>
+              <view class="image-remove" data-index="{{item.index}}" bindtap="removeEditFile">×</view>
+            </view>
+          </view>
+          <button wx:if="{{editingTaskId ? editExistingCount + publishImages.length < 4 : publishImages.length < 4}}" class="btn btn-secondary btn-sm mt-sm" bindtap="chooseImages">选择图片（{{(editingTaskId ? editExistingCount : 0) + publishImages.length}}/4）</button>
+          <view wx:if="{{publishImages.length}}" class="row gap mt-sm wrap">
+            <view wx:for="{{publishImages}}" wx:key="*this" class="image-tile">
+              <image src="{{item}}" mode="aspectFill"></image>
+              <view class="image-remove" data-index="{{index}}" bindtap="removeImage">×</view>
+            </view>
+          </view>
+        </view>
+        <view wx:if="{{formError}}" class="form-error">{{formError}}</view>
+      </scroll-view>
+      <view class="modal-foot task-form-foot">
+        <button class="btn btn-ghost" bindtap="closeForm">取消</button>
+        <button class="btn" loading="{{publishing}}" bindtap="publishPersonal">{{editingTaskId ? '保存修改' : '发布个人任务'}}</button>
       </view>
     </view>
   </view>

@@ -27,6 +27,11 @@
 .task-slider { margin: 6rpx 0 0; }
 .task-modal-foot { padding: 16rpx 24rpx calc(18rpx + env(safe-area-inset-bottom)); }
 .task-save-btn { min-width: 190rpx; }
+.task-form-head { align-items: center; padding: 26rpx 28rpx 18rpx; }
+.task-form-body { flex: 1; min-height: 0; padding: 20rpx 26rpx 14rpx; box-sizing: border-box; }
+.task-form-body .field:last-child { margin-bottom: 0; }
+.task-form-foot { gap: 16rpx; padding: 16rpx 26rpx calc(20rpx + env(safe-area-inset-bottom)); }
+.task-form-foot .btn { min-width: 180rpx; }
 
 .react-group .react-btn { min-height: 60rpx; padding: 8rpx 18rpx; font-size: 24rpx; }
 .task-row .react-btn { min-height: 60rpx; }
