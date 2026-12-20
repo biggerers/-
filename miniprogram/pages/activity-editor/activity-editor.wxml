@@ -1,0 +1,88 @@
+<view class="page ed-page">
+  <network-banner />
+  <view wx:if="{{loading}}" class="card ed-loading"><skeleton rows="{{4}}" /></view>
+  <block wx:else>
+    <view class="ed-cover {{posterPreview || (existingPoster && !removePoster) ? 'has-image' : ''}}">
+      <image wx:if="{{posterPreview}}" src="{{posterPreview}}" mode="aspectFill" class="ed-fill" bindtap="choosePoster" />
+      <image wx:elif="{{existingPoster && !removePoster}}" src="{{existingPoster}}" mode="aspectFill" class="ed-fill" bindtap="choosePoster" />
+      <view wx:else class="ed-cover-empty" bindtap="choosePoster">
+        <view class="ed-cover-plus"><ui-icon name="plus" tone="teal" size="38" /></view>
+        <text>添加封面</text>
+      </view>
+      <view wx:if="{{posterPreview || (existingPoster && !removePoster)}}" class="ed-cover-cam" bindtap="choosePoster">
+        <ui-icon name="edit" tone="white" size="24" />
+      </view>
+      <view wx:if="{{posterPreview || (existingPoster && !removePoster)}}" class="ed-cover-remove" catchtap="removePosterTap">
+        <ui-icon name="close" tone="white" size="22" />
+      </view>
+      <view wx:if="{{removePoster && hasExistingPoster && !posterPreview}}" class="ed-cover-undo" catchtap="undoRemovePoster">恢复原封面</view>
+    </view>
+
+    <scroll-view scroll-x class="ed-types">
+      <view class="ed-types-row">
+        <view wx:for="{{types}}" wx:key="*this" class="ed-type {{form.type === item ? 'is-active' : ''}}" data-type="{{item}}" bindtap="selectType">{{item}}</view>
+        <view class="ed-type ed-type-other {{form.type === otherTypeValue ? 'is-active' : ''}}" bindtap="selectOtherType">+ 自定义</view>
+      </view>
+    </scroll-view>
+    <view wx:if="{{form.type === otherTypeValue}}" class="ed-custom-wrap">
+      <input class="ed-custom-input" value="{{form.customType}}" bindinput="onCustomTypeInput" placeholder="输入活动类型" maxlength="20" focus="{{form.type === otherTypeValue}}" />
+    </view>
+
+    <input class="ed-title" value="{{form.title}}" bindinput="onTitleInput" placeholder="活动主题" maxlength="80" />
+
+    <view class="ed-meta">
+      <view class="ed-meta-row">
+        <ui-icon name="calendar" tone="teal" size="32" />
+        <picker class="ed-date-picker" mode="date" value="{{form.startsDate}}" bindchange="onDateChange">
+          <view class="ed-picker">{{form.startsDate || '选择日期'}}</view>
+        </picker>
+        <picker mode="time" value="{{form.startsTime}}" bindchange="onTimeChange">
+          <view class="ed-picker ed-picker-time">{{form.startsTime || '14:00'}}</view>
+        </picker>
+      </view>
+      <view class="ed-meta-row">
+        <ui-icon name="home" tone="teal" size="32" />
+        <input class="ed-location-input" value="{{form.location}}" bindinput="onLocationInput" placeholder="地点 / 地址" maxlength="120" />
+        <view wx:if="{{hasCoords}}" class="ed-coord-chip" bindtap="clearCoords">
+          <text>已定位</text>
+          <text class="ed-coord-x">×</text>
+        </view>
+        <view class="ed-locate-btn" bindtap="chooseLocation" aria-label="选择地图位置">
+          <ui-icon name="target" tone="teal" size="30" />
+        </view>
+      </view>
+    </view>
+
+    <textarea class="ed-desc" value="{{form.description}}" bindinput="onDescInput" placeholder="安排与想说的话…" maxlength="2000" auto-height />
+
+    <view class="ed-photos-head">
+      <text class="ed-photos-title">照片</text>
+      <text class="ed-photos-count">还可添加 {{remainingSlots}} 张</text>
+    </view>
+    <view class="ed-grid">
+      <view wx:for="{{existingImages}}" wx:key="index" class="ed-img {{item.removed ? 'is-removed' : ''}}">
+        <image wx:if="{{item.src}}" src="{{item.src}}" mode="aspectFill" class="ed-fill" />
+        <view wx:else class="ed-fill ed-img-empty"><ui-icon name="calendar" tone="gray" size="34" /></view>
+        <view class="ed-img-x" data-index="{{index}}" catchtap="toggleExistingImage">
+          <ui-icon name="{{item.removed ? 'refresh' : 'close'}}" tone="white" size="22" />
+        </view>
+        <view wx:if="{{item.removed}}" class="ed-img-tag">已移除</view>
+      </view>
+      <view wx:for="{{newFiles}}" wx:key="*this" class="ed-img">
+        <image src="{{item}}" mode="aspectFill" class="ed-fill" />
+        <view class="ed-img-x" data-index="{{index}}" catchtap="removeNewImage">
+          <ui-icon name="close" tone="white" size="22" />
+        </view>
+      </view>
+      <view wx:if="{{remainingSlots > 0}}" class="ed-img ed-add" bindtap="chooseImages">
+        <ui-icon name="plus" tone="teal" size="36" />
+        <text>添加</text>
+      </view>
+    </view>
+    <view wx:if="{{status}}" class="ed-status">{{status}}</view>
+  </block>
+
+  <view wx:if="{{!loading}}" class="ed-save-bar">
+    <button class="btn btn-lg btn-block" loading="{{saving}}" disabled="{{saving}}" bindtap="saveActivity">{{saving ? '保存中…' : (editingId ? '保存' : '发布活动')}}</button>
+  </view>
+</view>

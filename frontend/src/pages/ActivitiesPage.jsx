@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, ChevronDown, ChevronLeft, ChevronRight, ImagePlus, MapPin, Pencil, Play, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { CalendarDays, Camera, ChevronDown, ChevronLeft, ChevronRight, Clock3, ImagePlus, LocateFixed, LoaderCircle, MapPin, Pencil, Play, Plus, RotateCcw, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, getToken } from '../api.js';
 import { cn, date } from '../utils.js';
-import { Avatar, Button, EmptyState, Field, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
+import { Avatar, Button, EmptyState, FriendsIcon, IconButton, Modal, PageLoading } from '../components/UI.jsx';
+import '../activity-compose.css';
 
 const pad = value => String(value).padStart(2, '0');
+const isTestUser = user => String(user?.account || '').trim().toLowerCase() === 'test';
+const todayInShanghai = () => {
+  const shifted = new Date(Date.now() + 8 * 3600000);
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`;
+};
 
 const formatActivityDate = value => {
   const parsed = new Date(value);
@@ -48,7 +54,7 @@ const defaultActivityTime = '14:00';
 const ACTIVITY_TYPE_OPTIONS = ['运动', '桌游', '亲子游学', '读书会', '社交聚会', '娱乐休闲', '旅行'];
 const DEFAULT_ACTIVITY_TYPE = ACTIVITY_TYPE_OPTIONS[0];
 const OTHER_ACTIVITY_TYPE_VALUE = '__OTHER__';
-const emptyForm = () => ({ title: '', type: DEFAULT_ACTIVITY_TYPE, customType: '', description: '', startsDate: '', startsTime: defaultActivityTime, location: '' });
+const emptyForm = () => ({ title: '', type: DEFAULT_ACTIVITY_TYPE, customType: '', description: '', startsDate: todayInShanghai(), startsTime: defaultActivityTime, location: '' });
 const emptyPostDraft = () => ({ content: '', files: [], video: null, appendPostId: null });
 const POST_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const POST_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
@@ -425,6 +431,8 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const [existingImages, setExistingImages] = useState([]);
   const [newFiles, setNewFiles] = useState([]);
   const [editorGalleryExpanded, setEditorGalleryExpanded] = useState(false);
+  const [geo, setGeo] = useState(null);
+  const [locating, setLocating] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [postDrafts, setPostDrafts] = useState({});
@@ -437,6 +445,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const postFileInputsRef = useRef({});
   const memoryLongPressTimerRef = useRef(null);
   const memoryLongPressTriggeredRef = useRef(false);
+  const geoSeqRef = useRef(0);
 
   useEffect(() => {
     draftPreviewsRef.current = { posterPreview, newFiles, postDrafts };
@@ -491,12 +500,18 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const closeEditor = () => {
     if (saving) return;
     clearEditorDrafts();
+    geoSeqRef.current += 1;
+    setLocating(false);
+    setGeo(null);
     setEditorGalleryExpanded(false);
     setUploadStatus('');
     setEditor(null);
   };
   const openCreate = () => {
     clearEditorDrafts();
+    geoSeqRef.current += 1;
+    setLocating(false);
+    setGeo(null);
     setEditorGalleryExpanded(false);
     setUploadStatus('');
     setForm(emptyForm());
@@ -504,6 +519,9 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   };
   const openEdit = activity => {
     clearEditorDrafts();
+    geoSeqRef.current += 1;
+    setLocating(false);
+    setGeo(activity.latitude != null && activity.longitude != null ? { latitude: activity.latitude, longitude: activity.longitude, source: 'existing' } : null);
     setEditorGalleryExpanded(false);
     setUploadStatus('');
     const startsInput = toShanghaiDateTimeInput(activity.startsAt);
@@ -543,6 +561,47 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     if (!accepted.length) return;
     setNewFiles(current => [...current, ...accepted.map(file => ({ file, preview: URL.createObjectURL(file) }))]);
   };
+  const updateLocation = value => {
+    setForm(current => ({ ...current, location: value }));
+    setGeo(current => current?.source === 'existing' ? null : current);
+  };
+  const locateCurrentPosition = () => {
+    if (locating) return;
+    if (!navigator.geolocation) {
+      notify('当前浏览器不支持定位，请直接填写地点', 'error');
+      return;
+    }
+    geoSeqRef.current += 1;
+    const seq = geoSeqRef.current;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        if (geoSeqRef.current !== seq) return;
+        const latitude = Number(position.coords.latitude);
+        const longitude = Number(position.coords.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          setLocating(false);
+          notify('定位结果无效，请直接填写地点', 'error');
+          return;
+        }
+        setGeo({ latitude, longitude, source: 'device' });
+        setForm(current => current.location.trim() ? current : { ...current, location: '当前位置' });
+        setLocating(false);
+        notify('已附上地图位置');
+      },
+      () => {
+        if (geoSeqRef.current !== seq) return;
+        setLocating(false);
+        notify('无法获取当前位置，请检查定位权限或直接填写地点', 'error');
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+    );
+  };
+  const clearGeo = () => {
+    geoSeqRef.current += 1;
+    setLocating(false);
+    setGeo(null);
+  };
 
   const uploadActivityImages = async (activityId, items, startOffset, total) => {
     let uploaded = startOffset;
@@ -564,7 +623,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     const { title, type, customType, description, location, startsDate, startsTime } = form;
     const activityType = type === OTHER_ACTIVITY_TYPE_VALUE ? customType.trim() : type;
     const locationText = location.trim();
-    if (!title.trim() || !activityType || !description.trim() || !locationText || !startsDate) { notify('请填写活动主题、活动类型、日期、地点/地址和活动介绍', 'error'); return; }
+    if (!title.trim() || !activityType || !description.trim() || !locationText || !startsDate) { notify('请补全活动主题、类型、时间、地点和介绍', 'error'); return; }
     const iso = toIsoFromInput(`${startsDate}T${startsTime || defaultActivityTime}`);
     if (!iso) { notify('活动时间格式不正确', 'error'); return; }
     if (existingImages.filter(image => !image.removed).length + newFiles.length > MAX_ACTIVITY_IMAGES) { notify(`活动照片附件最多 ${MAX_ACTIVITY_IMAGES} 张`, 'error'); return; }
@@ -580,10 +639,12 @@ export default function ActivitiesPage({ bootstrap, notify }) {
       body.append('startsAt', iso);
       body.append('locationName', locationText);
       body.append('address', '');
-      if (editor.mode === 'edit' && (editor.activity.latitude != null || editor.activity.longitude != null)) {
-        const keepCoords = locationText === locationTextOf(editor.activity) && editor.activity.latitude != null && editor.activity.longitude != null;
-        body.append('latitude', keepCoords ? String(editor.activity.latitude) : '');
-        body.append('longitude', keepCoords ? String(editor.activity.longitude) : '');
+      if (geo && geo.latitude != null && geo.longitude != null) {
+        body.append('latitude', String(geo.latitude));
+        body.append('longitude', String(geo.longitude));
+      } else if (editor.mode === 'edit' && (editor.activity.latitude != null || editor.activity.longitude != null)) {
+        body.append('latitude', '');
+        body.append('longitude', '');
       }
       if (posterFile) body.append('poster', posterFile, posterFile.name || 'poster.jpg');
       if (removePoster) body.append('removePoster', 'true');
@@ -617,6 +678,9 @@ export default function ActivitiesPage({ bootstrap, notify }) {
         }
       }
       clearEditorDrafts();
+      geoSeqRef.current += 1;
+      setLocating(false);
+      setGeo(null);
       setEditorGalleryExpanded(false);
       setUploadStatus('');
       setEditor(null);
@@ -1029,11 +1093,14 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const editorRemainingSlots = Math.max(0, EDITOR_PREVIEW_LIMIT - visibleExistingImages.length);
   const visibleNewFiles = editorCollapsed ? newFiles.slice(0, editorRemainingSlots) : newFiles;
   const hiddenEditorImages = editorTotalImages - visibleExistingImages.length - visibleNewFiles.length;
+  const canPublish = !isTestUser(me) && data?.canPublish !== false;
 
   return <div className="page-enter activity-page">
-    <div className="page-title-row">
+    <div className="page-title-row with-title-icons">
       <div><h1>活动</h1></div>
-      {me.role === 'ADMIN' && <Button icon={Plus} onClick={openCreate}>发布活动</Button>}
+      {canPublish && <div className="title-icon-actions">
+        <IconButton className="title-icon-button" icon={Plus} label="发布活动" onClick={openCreate} />
+      </div>}
     </div>
     {loading && !data ? <PageLoading label="正在翻开我们的活动相册…" /> : !data ? <EmptyState icon={FriendsIcon} title="暂时无法加载活动" action={<Button variant="secondary" onClick={() => load()}>重新加载</Button>} /> : <div className="activity-feed">
       {hotTotal > 0 && <section className="activity-hot-zone" aria-label="近期活动">
@@ -1064,72 +1131,130 @@ export default function ActivitiesPage({ bootstrap, notify }) {
           })}
         </div>
       </section>}
-      {hotTotal === 0 && historyTotal === 0 && <EmptyState icon={FriendsIcon} title="还没有活动" action={me.role === 'ADMIN' ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
+      {hotTotal === 0 && historyTotal === 0 && <EmptyState icon={FriendsIcon} title="还没有活动" action={canPublish ? <Button icon={Plus} onClick={openCreate}>发布活动</Button> : null} />}
     </div>}
 
     {editor && <Modal
+      className="act-compose-modal"
       title={editor.mode === 'edit' ? '编辑活动' : '发布活动'}
-      description="选择活动类型，写下活动的时间、地点和介绍，上传海报和现场照片，邀请大家一起留下回忆。"
-      width="760px"
+      width="660px"
       onClose={closeEditor}
-      footer={<><Button variant="ghost" onClick={closeEditor}>取消</Button><Button type="submit" form="activity-editor-form" loading={saving} icon={Sparkles}>{editor.mode === 'edit' ? '保存修改' : '发布活动'}</Button></>}
+      footer={<><Button variant="ghost" onClick={closeEditor}>取消</Button><Button type="submit" form="activity-editor-form" loading={saving} icon={Sparkles}>{editor.mode === 'edit' ? '保存' : '发布'}</Button></>}
     >
-      <form id="activity-editor-form" className="form-grid" onSubmit={saveActivity}>
-        <Field label="活动主题" required><input value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="例如：周末塘朗山徒步" maxLength={80} required /></Field>
-        <Field label="活动类型" required>
-          <select value={form.type} onChange={event => setForm({ ...form, type: event.target.value })} required>
-            {activityTypeOptions.map(type => <option key={type} value={type}>{type}</option>)}
-            <option value={OTHER_ACTIVITY_TYPE_VALUE}>其他类型</option>
-          </select>
-          {form.type === OTHER_ACTIVITY_TYPE_VALUE && <input value={form.customType} onChange={event => setForm({ ...form, customType: event.target.value })} placeholder="填写新的活动类型" maxLength={20} required />}
-        </Field>
-        <div className="grid-2">
-          <div className="field">
-            <span className="field-label">活动时间<b>*</b><small>时间默认 {defaultActivityTime}</small></span>
-            <div className="activity-time-inputs">
-              <input type="date" aria-label="活动日期" value={form.startsDate} onChange={event => setForm({ ...form, startsDate: event.target.value })} required />
-              <input type="time" aria-label="活动时间" value={form.startsTime} onChange={event => setForm({ ...form, startsTime: event.target.value })} />
-            </div>
-          </div>
-          <Field label="活动地点 / 地址" required hint="定位或详细地址"><input value={form.location} onChange={event => setForm({ ...form, location: event.target.value })} placeholder="例如：塘朗山郊野公园 或 深圳市南山区龙珠大道" maxLength={120} required /></Field>
+      <form id="activity-editor-form" className="act-compose" onSubmit={saveActivity}>
+        <div className={cn('act-compose-cover', (posterPreview || (!removePoster && editor.activity?.posterUrl)) && 'has-image')}>
+          <label className="act-compose-cover-pick">
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { choosePoster(event.target.files?.[0] || null); event.target.value = ''; }} aria-label={posterPreview || (!removePoster && editor.activity?.posterUrl) ? '更换封面' : '添加封面'} />
+            {posterPreview
+              ? <img src={posterPreview} alt="活动封面预览" />
+              : (!removePoster && editor.activity?.posterUrl
+                ? <AuthImage url={posterThumbnailUrl(editor.activity.posterUrl)} alt="当前活动封面" />
+                : <span className="act-compose-cover-empty"><ImagePlus size={24} /><small>添加封面</small></span>)}
+            <span className="act-compose-cover-badge" aria-hidden="true"><Camera size={15} /></span>
+          </label>
+          {(posterPreview || (!removePoster && editor.activity?.posterUrl)) && <button
+            type="button"
+            className="act-compose-cover-remove"
+            onClick={() => posterFile ? choosePoster(null) : setRemovePoster(true)}
+            aria-label={posterFile ? '取消选择封面' : '移除活动封面'}
+          ><X size={15} /></button>}
+          {editor.mode === 'edit' && editor.activity?.posterUrl && removePoster && !posterFile && <button type="button" className="act-compose-cover-undo" onClick={() => setRemovePoster(false)}>恢复原封面</button>}
         </div>
-        <Field label="活动介绍" required hint="讲讲这次活动的安排和想说的话（较长介绍会在列表中自动折叠）"><textarea rows="4" value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} placeholder="例如：一起爬山、看城市天际线，记得穿运动鞋，带一瓶水。" maxLength={2000} required /></Field>
-        <div className="field">
-          <span className="field-label">活动海报<small>选填 · 1 张，JPG / PNG / WebP，不超过 10MB</small></span>
-          <div className="activity-poster-editor">
-            <div className="activity-poster-preview">
-              {posterPreview ? <img src={posterPreview} alt="活动海报预览" /> : (editor.activity?.posterUrl && !removePoster ? <AuthImage url={posterThumbnailUrl(editor.activity.posterUrl)} alt="当前活动海报" /> : <span className="activity-poster-empty"><ImagePlus size={22} /></span>)}
-            </div>
-            <div className="activity-poster-actions">
-              <label className="plan-file-input"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { choosePoster(event.target.files?.[0] || null); event.target.value = ''; }} /><span>{posterFile ? posterFile.name : '选择海报图片'}</span></label>
-              {posterFile && <button type="button" className="text-button muted" onClick={() => choosePoster(null)}>取消选择</button>}
-              {editor.mode === 'edit' && editor.activity?.posterUrl && !posterFile && <button type="button" className="text-button muted" onClick={() => setRemovePoster(current => !current)}>{removePoster ? '恢复原海报' : '移除海报'}</button>}
-            </div>
-          </div>
+
+        <div className="act-compose-types" role="group" aria-label="活动类型">
+          {activityTypeOptions.map(type => <button
+            type="button"
+            key={type}
+            className={cn('act-compose-type', form.type === type && 'is-active')}
+            onClick={() => setForm(current => ({ ...current, type }))}
+          >{type}</button>)}
+          <button
+            type="button"
+            className={cn('act-compose-type', form.type === OTHER_ACTIVITY_TYPE_VALUE && 'is-active')}
+            onClick={() => setForm(current => ({ ...current, type: OTHER_ACTIVITY_TYPE_VALUE }))}
+          >+ 自定义</button>
         </div>
-        <div className="field">
-          <span className="field-label">活动照片附件<small>选填 · 最多 {MAX_ACTIVITY_IMAGES} 张，支持分批上传，JPG / PNG / WebP，单张不超过 10MB</small></span>
-          {(existingImages.length > 0 || newFiles.length > 0) && <>
-            <div className="activity-editor-gallery">
-              {visibleExistingImages.map(image => <div className={cn('activity-editor-photo', image.removed && 'removed')} key={image.index}>
-                <AuthImage url={thumbnailUrl(image.url)} alt={`活动附件 ${image.index + 1}`} />
-                <button type="button" onClick={() => toggleExistingImage(image.index)} aria-label={image.removed ? '恢复图片' : '移除图片'}><X size={13} /></button>
-                {image.removed && <span className="activity-photo-removed-tag">保存后移除</span>}
-              </div>)}
-              {visibleNewFiles.map((item, index) => <div className="activity-editor-photo" key={item.preview}>
-                <img src={item.preview} alt={`待上传活动照片 ${index + 1}`} loading="lazy" />
-                <button type="button" onClick={() => removeNewFile(index)} aria-label="移除图片"><X size={13} /></button>
-              </div>)}
-            </div>
-            {editorTotalImages > EDITOR_PREVIEW_LIMIT && <button
+        {form.type === OTHER_ACTIVITY_TYPE_VALUE && <input
+          className="act-compose-custom-type"
+          value={form.customType}
+          onChange={event => setForm({ ...form, customType: event.target.value })}
+          placeholder="输入活动类型"
+          maxLength={20}
+          autoFocus
+          aria-label="自定义活动类型"
+        />}
+
+        <input
+          className="act-compose-title"
+          value={form.title}
+          onChange={event => setForm({ ...form, title: event.target.value })}
+          placeholder="活动主题"
+          maxLength={80}
+          aria-label="活动主题"
+          required
+        />
+
+        <div className="act-compose-meta">
+          <div className="act-compose-when">
+            <CalendarDays size={18} />
+            <input type="date" value={form.startsDate} onChange={event => setForm({ ...form, startsDate: event.target.value })} aria-label="活动日期" required />
+            <Clock3 size={18} />
+            <input type="time" value={form.startsTime} onChange={event => setForm({ ...form, startsTime: event.target.value })} aria-label="活动时间" />
+          </div>
+          <div className="act-compose-where">
+            <MapPin size={18} />
+            <input value={form.location} onChange={event => updateLocation(event.target.value)} placeholder="地点 / 地址" maxLength={120} aria-label="活动地点或地址" required />
+            {geo && <button type="button" className="act-compose-geo-chip" onClick={clearGeo} title="清除地图位置" aria-label="清除地图位置">已定位<X size={12} /></button>}
+            <button
               type="button"
-              className="text-button activity-editor-gallery-toggle"
-              onClick={() => setEditorGalleryExpanded(value => !value)}
-            >{editorGalleryExpanded ? '收起照片' : `展开全部 ${editorTotalImages} 张（还有 ${hiddenEditorImages} 张）`}</button>}
-          </>}
-          <label className="plan-file-input"><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { chooseAttachments(event.target.files); event.target.value = ''; }} /><span><Camera size={15} />添加活动照片（还可添加 {Math.max(0, MAX_ACTIVITY_IMAGES - existingImages.filter(image => !image.removed).length - newFiles.length)} 张）</span></label>
-          {uploadStatus && <div className="activity-upload-status" role="status">{uploadStatus}</div>}
+              className={cn('act-compose-locate', locating && 'is-busy')}
+              onClick={locateCurrentPosition}
+              disabled={locating}
+              title="使用当前位置"
+              aria-label="使用当前位置"
+            >{locating ? <LoaderCircle size={17} className="spin" /> : <LocateFixed size={17} />}</button>
+          </div>
         </div>
+
+        <textarea
+          className="act-compose-desc"
+          rows="3"
+          value={form.description}
+          onChange={event => setForm({ ...form, description: event.target.value })}
+          placeholder="安排与想说的话…"
+          maxLength={2000}
+          aria-label="活动介绍"
+          required
+        />
+
+        <div className="act-compose-gallery-head">
+          <span><Camera size={16} />照片</span>
+          <small>{Math.max(0, MAX_ACTIVITY_IMAGES - existingImages.filter(image => !image.removed).length - newFiles.length)} 张可添加</small>
+        </div>
+        <div className="act-compose-gallery">
+          {visibleExistingImages.map(image => <div className={cn('act-compose-thumb', image.removed && 'is-removed')} key={`existing-${image.index}`}>
+            <AuthImage url={thumbnailUrl(image.url)} alt={`活动照片 ${image.index + 1}`} />
+            <button type="button" onClick={() => toggleExistingImage(image.index)} aria-label={image.removed ? '恢复照片' : '移除照片'}>
+              {image.removed ? <RotateCcw size={13} /> : <X size={13} />}
+            </button>
+            {image.removed && <span>已移除</span>}
+          </div>)}
+          {visibleNewFiles.map((item, index) => <div className="act-compose-thumb" key={item.preview}>
+            <img src={item.preview} alt={`待上传活动照片 ${index + 1}`} loading="lazy" />
+            <button type="button" onClick={() => removeNewFile(index)} aria-label="移除图片"><X size={13} /></button>
+          </div>)}
+          {Math.max(0, MAX_ACTIVITY_IMAGES - existingImages.filter(image => !image.removed).length - newFiles.length) > 0 && <label className="act-compose-add">
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { chooseAttachments(event.target.files); event.target.value = ''; }} aria-label="添加活动照片" />
+            <Plus size={20} />
+            <small>添加</small>
+          </label>}
+        </div>
+        {editorTotalImages > EDITOR_PREVIEW_LIMIT && <button
+          type="button"
+          className="act-compose-more"
+          onClick={() => setEditorGalleryExpanded(value => !value)}
+        >{editorGalleryExpanded ? '收起照片' : `展开全部 ${editorTotalImages} 张（还有 ${hiddenEditorImages} 张）`}</button>}
+        {uploadStatus && <div className="act-compose-status" role="status"><LoaderCircle size={14} className="spin" />{uploadStatus}</div>}
       </form>
     </Modal>}
 

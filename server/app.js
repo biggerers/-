@@ -281,6 +281,8 @@ export async function createApp(options = {}) {
   };
   const adminOnly = (req, res, next) => req.user.role === 'ADMIN' ? next() : next(new HttpError(403, '当前角色无管理权限', 'FORBIDDEN'));
   const ownsOrAdmin = (req, userId) => req.user.role === 'ADMIN' || req.user.id === userId;
+  const canManageActivity = (user, activity) => Boolean(user && activity) && !isTestAccount(user) && (user.role === 'ADMIN' || (Boolean(activity.createdBy) && activity.createdBy === user.id));
+  const rejectTestActivityWrite = (req, res, next) => isTestAccount(req.user) ? next(new HttpError(403, '测试账号仅可查看活动内容', 'TEST_READ_ONLY')) : next();
 
   app.get('/api/health', (req, res) => send(res, { status: 'ok', service: '同窗进阶 API', time: now(), aiMode: 'mock' }));
 
@@ -2224,7 +2226,7 @@ export async function createApp(options = {}) {
       posterUrl: activity.posterFileName ? `/api/activities/${activity.id}/poster?v=${fileVersion(activity.posterFileName)}` : null,
       images: (activity.attachments || []).map((image, index) => ({ index, url: `/api/activities/${activity.id}/images/${index}?v=${fileVersion(image.storedName)}` })),
       createdBy: activity.createdBy || null,
-      canManage: viewer.role === 'ADMIN',
+      canManage: canManageActivity(viewer, activity),
       canViewMemories,
       canLike: !isTestAccount(viewer),
       likeCount: likes.length,
@@ -2284,7 +2286,7 @@ export async function createApp(options = {}) {
         else buckets.upcoming.push(summary);
       });
     buckets.past.reverse();
-    return { weekStart, weekEnd, types: activityTypeList(data), ...buckets };
+    return { weekStart, weekEnd, canPublish: !isTestAccount(viewer), types: activityTypeList(data), ...buckets };
   };
 
   app.get('/api/activities', auth, (req, res) => {
@@ -2317,7 +2319,7 @@ export async function createApp(options = {}) {
     const likes = (view.activityLikes || []).filter(item => item.activityId === activity.id);
     send(res, { id: activity.id, likeCount: likes.length, likedByMe: true, likers: activityLikeBreakdown(likes, view) });
   }));
-  app.post('/api/activities', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
+  app.post('/api/activities', auth, rejectTestActivityWrite, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
     const input = readActivityInput(req.body, null);
     const posterFile = req.files?.poster?.[0] || null;
     const attachmentFiles = req.files?.attachments || [];
@@ -2346,9 +2348,10 @@ export async function createApp(options = {}) {
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === id), req.user, data), 201);
   }));
-  app.put('/api/activities/:id', auth, adminOnly, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
+  app.put('/api/activities/:id', auth, rejectTestActivityWrite, activityUpload.fields([{ name: 'poster', maxCount: 1 }, { name: 'attachments', maxCount: ACTIVITY_IMAGE_BATCH }]), asyncRoute(async (req, res) => {
     const existing = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
+    if (!canManageActivity(req.user, existing)) fail(403, '只能编辑自己发布的活动', 'FORBIDDEN');
     const input = readActivityInput(req.body, existing);
     const posterFile = req.files?.poster?.[0] || null;
     const attachmentFiles = req.files?.attachments || [];
@@ -2389,12 +2392,13 @@ export async function createApp(options = {}) {
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === existing.id), req.user, data));
   }));
-  app.post('/api/activities/:id/images', auth, adminOnly, activityPhotoUpload.array('images', ACTIVITY_IMAGE_BATCH), asyncRoute(async (req, res) => {
+  app.post('/api/activities/:id/images', auth, rejectTestActivityWrite, activityPhotoUpload.array('images', ACTIVITY_IMAGE_BATCH), asyncRoute(async (req, res) => {
     const files = req.files || [];
     if (!files.length) fail(400, '请选择活动照片', 'MISSING_FILE');
     const data = viewOf(req);
     const existing = (data.activities || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
+    if (!canManageActivity(req.user, existing)) fail(403, '只能为自己发布的活动添加照片', 'FORBIDDEN');
     if (files.length > ACTIVITY_IMAGE_BATCH) fail(400, `每次最多补充 ${ACTIVITY_IMAGE_BATCH} 张活动照片`, 'FILE_LIMIT');
     const existingAttachments = existing.attachments || [];
     if (existingAttachments.length + files.length > MAX_ACTIVITY_IMAGES) fail(400, `活动附件最多 ${MAX_ACTIVITY_IMAGES} 张图片`, 'FILE_LIMIT');
@@ -2422,9 +2426,10 @@ export async function createApp(options = {}) {
     const fresh = viewOf(req);
     send(res, activitySummary((fresh.activities || []).find(item => item.id === existing.id), req.user, fresh), 201);
   }));
-  app.delete('/api/activities/:id/images/:index', auth, adminOnly, asyncRoute(async (req, res) => {
+  app.delete('/api/activities/:id/images/:index', auth, rejectTestActivityWrite, asyncRoute(async (req, res) => {
     const existing = (viewOf(req).activities || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
+    if (!canManageActivity(req.user, existing)) fail(403, '只能删除自己发布的活动照片', 'FORBIDDEN');
     const index = Number(req.params.index);
     const attachments = existing.attachments || [];
     if (!Number.isInteger(index) || index < 0 || index >= attachments.length) fail(404, '活动图片不存在', 'NOT_FOUND');
@@ -2444,10 +2449,11 @@ export async function createApp(options = {}) {
     const data = viewOf(req);
     send(res, activitySummary(data.activities.find(item => item.id === existing.id), req.user, data));
   }));
-  app.delete('/api/activities/:id', auth, adminOnly, asyncRoute(async (req, res) => {
+  app.delete('/api/activities/:id', auth, rejectTestActivityWrite, asyncRoute(async (req, res) => {
     const data = viewOf(req);
     const existing = (data.activities || []).find(item => item.id === req.params.id);
     if (!existing) fail(404, '活动不存在', 'NOT_FOUND');
+    if (!canManageActivity(req.user, existing)) fail(403, '只能删除自己发布的活动', 'FORBIDDEN');
     const posts = (data.activityPosts || []).filter(item => item.activityId === existing.id);
     const files = [
       ...(existing.posterFileName ? [existing.posterFileName] : []),

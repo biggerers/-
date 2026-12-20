@@ -110,6 +110,7 @@ Page({
     descExpanded: {},
     imageMap: {},
     album: null,
+    canPublish: false,
     maxPostPhotos: MAX_POST_PHOTOS,
     postComposerOpen: {},
     postDraftFlags: {},
@@ -141,6 +142,37 @@ Page({
   onShareAppMessage() {
     return { title: '同窗进阶 · 一起把活动回忆留在这里', path: '/pages/activities/activities', imageUrl: '/assets/share-cover.png' };
   },
+  createActivity() {
+    if (!this.data.canPublish) return;
+    haptic();
+    wx.navigateTo({ url: '/pages/activity-editor/activity-editor' });
+  },
+  openEditActivity(event) {
+    const { id } = event.currentTarget.dataset;
+    const activity = this.findActivity(id);
+    if (!activity || !activity.canManage) return;
+    haptic();
+    wx.navigateTo({ url: `/pages/activity-editor/activity-editor?id=${encodeURIComponent(id)}` });
+  },
+  removeActivity(event) {
+    const { id } = event.currentTarget.dataset;
+    const activity = this.findActivity(id);
+    if (!activity || !activity.canManage) return;
+    wx.showModal({
+      title: '删除活动',
+      content: `确定删除活动「${activity.title}」吗？回忆记录、图片和视频也会一并移除。`,
+      confirmColor: '#c65353',
+      success: async res => {
+        if (!res.confirm) return;
+        try {
+          await request(`/api/activities/${id}`, { method: 'DELETE' });
+          haptic();
+          toast('活动已删除', 'success');
+          await this.load();
+        } catch (error) { toast(error.message); }
+      }
+    });
+  },
   refresh() { this.load(); },
   noop() {},
   async load() {
@@ -155,7 +187,8 @@ Page({
       const collection = await request('/api/activities');
       if (seq !== this._loadSeq) return;
       this._collection = collection;
-      this.setData({ loading: false, error: '', me, album: null });
+      const canPublish = collection.canPublish !== false && String((me && me.account) || '').trim().toLowerCase() !== 'test';
+      this.setData({ loading: false, error: '', me, album: null, canPublish });
       this.applyCollection(collection);
       this.loadImages().catch(() => {});
     } catch (error) {

@@ -115,7 +115,7 @@ export function ProgressBar({ value, color = '#0b8f87', label }) {
   return <div className="progress-wrap" aria-label={label}><div className="progress-track"><span style={{ width: `${width}%`, background: color }} /></div></div>;
 }
 
-export function Modal({ title, description, children, onClose, width = '600px', footer }) {
+export function Modal({ title, description, children, onClose, width = '600px', footer, className }) {
   useEffect(() => {
     const handler = event => event.key === 'Escape' && onClose();
     document.addEventListener('keydown', handler);
@@ -123,7 +123,7 @@ export function Modal({ title, description, children, onClose, width = '600px', 
     return () => { document.removeEventListener('keydown', handler); unlockBodyScroll(); };
   }, [onClose]);
   return createPortal(<div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
-    <section className="modal" style={{ maxWidth: width }} role="dialog" aria-modal="true" aria-label={title}>
+    <section className={cn('modal', className)} style={{ maxWidth: width }} role="dialog" aria-modal="true" aria-label={title}>
       <header className="modal-header"><div><h2>{title}</h2>{description && <p>{description}</p>}</div><IconButton icon={X} label="关闭" onClick={onClose} /></header>
       <div className="modal-body">{children}</div>
       {footer && <footer className="modal-footer">{footer}</footer>}

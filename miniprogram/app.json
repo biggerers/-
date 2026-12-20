@@ -9,6 +9,7 @@
     "pages/reading/reading",
     "pages/projects/projects",
     "pages/activities/activities",
+    "pages/activity-editor/activity-editor",
     "pages/topics/topics",
     "pages/settings/settings",
     "pages/notifications/notifications",
@@ -41,5 +42,11 @@
     "network-banner": "/components/network-banner/network-banner"
   },
   "style": "v2",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于选择活动地点并在地图上展示"
+    }
+  },
+  "requiredPrivateInfos": ["chooseLocation"]
 }

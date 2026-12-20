@@ -4,6 +4,9 @@
     <view class="flex-1">
       <view class="h1">活动</view>
     </view>
+    <view wx:if="{{canPublish}}" class="icon-actions">
+      <view class="icon-btn teal" bindtap="createActivity" aria-label="发布活动"><ui-icon name="plus" tone="teal" size="34" /></view>
+    </view>
   </view>
 
   <skeleton wx:if="{{loading && !hasData}}" rows="{{3}}" />
@@ -44,6 +47,7 @@
     <view wx:if="{{!hotTotal}}" class="card empty act-empty-card">
       <view class="empty-icon"><ui-icon name="friends" tone="gray" size="64" /></view>
       <view class="empty-title">还没有活动</view>
+      <view wx:if="{{canPublish}}" class="btn btn-soft btn-sm empty-action" bindtap="createActivity"><ui-icon name="plus" tone="teal" size="24" /><text>发布活动</text></view>
     </view>
   </block>
 
@@ -143,6 +147,10 @@
         <text class="act-loc-text">{{item.locationName}}{{item.address ? ' · ' + item.address : ''}}</text>
       </view>
       <view class="act-foot-actions">
+        <block wx:if="{{item.canManage}}">
+          <view class="act-manage-btn" data-id="{{item.id}}" catchtap="openEditActivity" aria-label="编辑活动"><ui-icon name="edit" tone="gray" size="28" /></view>
+          <view class="act-manage-btn danger" data-id="{{item.id}}" catchtap="removeActivity" aria-label="删除活动"><ui-icon name="trash" tone="red" size="28" /></view>
+        </block>
         <view wx:if="{{item.canLike !== false}}" class="react-btn act-like-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeActivity" hover-class="act-like-btn-hover" hover-stay-time="90" aria-label="为活动点赞，可连续点赞累加">
           <image class="act-like-heart" src="{{item.likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" />
           <text class="act-like-count">{{item.likeCount || 0}}</text>

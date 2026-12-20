@@ -1262,7 +1262,7 @@ test('体育成绩记录：同伴赞踩不限次数累加', async t => {
   assert.equal(feedRecord.dislikedByMe, true);
 });
 
-test('线下活动：管理员发布、文字图片回忆与 test 隔离', { timeout: 60000 }, async t => {
+test('线下活动：成员发布、创建者与管理员管理、文字图片回忆与 test 隔离', { timeout: 60000 }, async t => {
   const { base, app } = await startServer(t);
   const admin = await login(base, 'admin', 'Admin@2026');
   const student = await login(base, 'wangsy', '1');
@@ -1276,12 +1276,14 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.ok(Array.isArray(initial.body.data.upcoming));
   assert.ok(Array.isArray(initial.body.data.past));
   assert.ok(initial.body.data.weekStart);
+  assert.equal(initial.body.data.canPublish, true);
   for (const type of ['运动', '桌游', '亲子游学', '读书会', '社交聚会', '娱乐休闲', '旅行']) {
     assert.ok(initial.body.data.types.includes(type), `missing activity type ${type}`);
   }
 
-  const forbidden = await request(base, '/api/activities', { token: student, method: 'POST', body: { title: '越权发布' } });
-  assert.equal(forbidden.status, 403);
+  const incompleteCreate = await request(base, '/api/activities', { token: student, method: 'POST', body: { title: '缺少必填字段' } });
+  assert.equal(incompleteCreate.status, 400);
+  assert.equal(incompleteCreate.body.error.code, 'MISSING_FIELDS');
 
   const startsAt = new Date().toISOString();
   const createForm = new FormData();
@@ -1324,6 +1326,55 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal('comments' in inWeek, false);
   assert.equal(inWeek.commentCount, undefined);
   assert.equal(inWeek.canManage, false);
+
+  const studentActivityRes = await request(base, '/api/activities', { token: student, method: 'POST', body: { title: '学生发起的周末读书会', type: '读书会', description: '一起读一本书，交换彼此的批注', startsAt, locationName: '图书馆三楼', address: '深圳市南山区', latitude: 22.56, longitude: 113.98 } });
+  assert.equal(studentActivityRes.status, 201, JSON.stringify(studentActivityRes.body));
+  const studentActivity = studentActivityRes.body.data;
+  assert.equal(studentActivity.createdBy, 'user_wang');
+  assert.equal(studentActivity.canManage, true);
+  assert.equal(studentActivity.latitude, 22.56);
+  const adminPublishedNotice = await request(base, '/api/notifications', { token: admin });
+  assert.ok(adminPublishedNotice.body.data.items.some(item => item.type === 'activity' && item.targetType === 'activity' && item.targetId === studentActivity.id && item.content.includes('发布了新活动')));
+  const studentOwnView = await request(base, '/api/activities', { token: student });
+  assert.equal(studentOwnView.body.data.thisWeek.find(item => item.id === studentActivity.id).canManage, true);
+  const adminStudentActivityView = await request(base, '/api/activities', { token: admin });
+  assert.equal(adminStudentActivityView.body.data.thisWeek.find(item => item.id === studentActivity.id).canManage, true);
+  const peerStudentActivityView = await request(base, '/api/activities', { token: peer });
+  assert.equal(peerStudentActivityView.body.data.thisWeek.find(item => item.id === studentActivity.id).canManage, false);
+
+  const forbiddenEditAdminActivity = await request(base, `/api/activities/${activity.id}`, { token: student, method: 'PUT', body: { title: '越权编辑管理员活动' } });
+  assert.equal(forbiddenEditAdminActivity.status, 403);
+  assert.equal(forbiddenEditAdminActivity.body.error.code, 'FORBIDDEN');
+  const forbiddenDeleteAdminActivity = await request(base, `/api/activities/${activity.id}`, { token: student, method: 'DELETE' });
+  assert.equal(forbiddenDeleteAdminActivity.status, 403);
+  assert.equal(forbiddenDeleteAdminActivity.body.error.code, 'FORBIDDEN');
+  const forbiddenPeerEdit = await request(base, `/api/activities/${studentActivity.id}`, { token: peer, method: 'PUT', body: { title: '同伴越权编辑' } });
+  assert.equal(forbiddenPeerEdit.status, 403);
+  const forbiddenPeerDelete = await request(base, `/api/activities/${studentActivity.id}`, { token: peer, method: 'DELETE' });
+  assert.equal(forbiddenPeerDelete.status, 403);
+  const studentImageForm = new FormData();
+  studentImageForm.append('images', imageBlob(), 'student.png');
+  const forbiddenPeerImages = await request(base, `/api/activities/${studentActivity.id}/images`, { token: peer, method: 'POST', body: studentImageForm });
+  assert.equal(forbiddenPeerImages.status, 403);
+  const ownStudentImage = await request(base, `/api/activities/${studentActivity.id}/images`, { token: student, method: 'POST', body: studentImageForm });
+  assert.equal(ownStudentImage.status, 201, JSON.stringify(ownStudentImage.body));
+  assert.equal(ownStudentImage.body.data.images.length, 1);
+  const studentEdited = await request(base, `/api/activities/${studentActivity.id}`, { token: student, method: 'PUT', body: { title: '学生发起的周末读书会 · 改期', type: '读书会', description: '一起读一本书，交换彼此的批注', startsAt, locationName: '图书馆三楼' } });
+  assert.equal(studentEdited.status, 200, JSON.stringify(studentEdited.body));
+  assert.equal(studentEdited.body.data.title, '学生发起的周末读书会 · 改期');
+  assert.equal(studentEdited.body.data.createdBy, 'user_wang');
+  assert.equal(studentEdited.body.data.canManage, true);
+  assert.equal(studentEdited.body.data.images.length, 1);
+  const adminEditedStudent = await request(base, `/api/activities/${studentActivity.id}`, { token: admin, method: 'PUT', body: { title: '学生发起的周末读书会 · 管理员补充' } });
+  assert.equal(adminEditedStudent.status, 200, JSON.stringify(adminEditedStudent.body));
+  assert.equal(adminEditedStudent.body.data.title, '学生发起的周末读书会 · 管理员补充');
+  assert.equal(adminEditedStudent.body.data.createdBy, 'user_wang');
+  assert.equal(adminEditedStudent.body.data.canManage, true);
+  const forbiddenPeerDeleteImage = await request(base, `/api/activities/${studentActivity.id}/images/0`, { token: peer, method: 'DELETE' });
+  assert.equal(forbiddenPeerDeleteImage.status, 403);
+  const studentDeletedImage = await request(base, `/api/activities/${studentActivity.id}/images/0`, { token: student, method: 'DELETE' });
+  assert.equal(studentDeletedImage.status, 200, JSON.stringify(studentDeletedImage.body));
+  assert.equal(studentDeletedImage.body.data.images.length, 0);
 
   const poster = await fetch(`${base}${activity.posterUrl}`, { headers: { Authorization: `Bearer ${student}` } });
   assert.equal(poster.status, 200);
@@ -1536,26 +1587,43 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   const testLike = await request(base, `/api/activities/${activity.id}/like`, { token: test, method: 'POST' });
   assert.equal(testLike.status, 403);
   assert.equal(testLike.body.error.code, 'TEST_READ_ONLY');
+  const testCreateActivity = await request(base, '/api/activities', { token: test, method: 'POST', body: { title: 'test 发布活动', type: '运动', description: '不允许发布', startsAt, locationName: '测试地点' } });
+  assert.equal(testCreateActivity.status, 403);
+  assert.equal(testCreateActivity.body.error.code, 'TEST_READ_ONLY');
+  const testEditStudentActivity = await request(base, `/api/activities/${studentActivity.id}`, { token: test, method: 'PUT', body: { title: 'test 越权编辑' } });
+  assert.equal(testEditStudentActivity.status, 403);
+  assert.equal(testEditStudentActivity.body.error.code, 'TEST_READ_ONLY');
+  const testDeleteStudentActivity = await request(base, `/api/activities/${studentActivity.id}`, { token: test, method: 'DELETE' });
+  assert.equal(testDeleteStudentActivity.status, 403);
+  assert.equal(testDeleteStudentActivity.body.error.code, 'TEST_READ_ONLY');
+  const testStudentImagesForm = new FormData();
+  testStudentImagesForm.append('images', imageBlob(), 'test-student-activity.png');
+  const testStudentActivityImages = await request(base, `/api/activities/${studentActivity.id}/images`, { token: test, method: 'POST', body: testStudentImagesForm });
+  assert.equal(testStudentActivityImages.status, 403);
+  assert.equal(testStudentActivityImages.body.error.code, 'TEST_READ_ONLY');
   await app.locals.store.transaction(data => {
     data.activityPosts.push({ id: 'activitypost_test_visible', activityId: activity.id, userId: testUser.id, content: 'test 的隐藏回忆记录', images: [], createdAt: new Date().toISOString() });
   });
   const studentCheck = await request(base, '/api/activities', { token: student });
-  const studentActivity = studentCheck.body.data.past.find(item => item.id === activity.id);
-  assert.ok(studentActivity);
-  assert.equal(studentActivity.canViewMemories, true);
-  assert.equal(studentActivity.canLike, true);
-  assert.equal(studentActivity.likeCount, 4);
-  assert.equal(studentActivity.likedByMe, true);
-  assert.equal(studentActivity.likers.length, 3);
-  assert.equal(studentActivity.likers.find(item => item.id === 'user_wang').count, 2);
-  assert.ok(studentActivity.posts.some(item => item.id === post.id));
-  assert.ok(studentActivity.posts.some(item => item.id === adminPostId));
-  assert.equal(studentActivity.posts.some(item => item.id === 'activitypost_test_visible'), false);
-  assert.equal('comments' in studentActivity, false);
+  const studentActivityView = studentCheck.body.data.past.find(item => item.id === activity.id);
+  assert.ok(studentActivityView);
+  assert.equal(studentActivityView.canViewMemories, true);
+  assert.equal(studentActivityView.canLike, true);
+  assert.equal(studentActivityView.likeCount, 4);
+  assert.equal(studentActivityView.likedByMe, true);
+  assert.equal(studentActivityView.likers.length, 3);
+  assert.equal(studentActivityView.likers.find(item => item.id === 'user_wang').count, 2);
+  assert.ok(studentActivityView.posts.some(item => item.id === post.id));
+  assert.ok(studentActivityView.posts.some(item => item.id === adminPostId));
+  assert.equal(studentActivityView.posts.some(item => item.id === 'activitypost_test_visible'), false);
+  assert.equal('comments' in studentActivityView, false);
   assert.equal(JSON.stringify(studentCheck.body.data).includes('test 的隐藏'), false);
   const testView = await request(base, '/api/activities', { token: test });
+  assert.equal(testView.body.data.canPublish, false);
   const testActivity = testView.body.data.past.find(item => item.id === activity.id);
   assert.ok(testActivity);
+  assert.equal(testActivity.canManage, false);
+  assert.equal(testView.body.data.thisWeek.find(item => item.id === studentActivity.id).canManage, false);
   assert.equal(testActivity.title, '周末徒步 · 山顶看日落');
   assert.equal(testActivity.description, '一起爬山看风景，傍晚看日落');
   assert.equal(testActivity.canViewMemories, false);
@@ -1643,6 +1711,10 @@ test('线下活动：管理员发布、文字图片回忆与 test 隔离', { tim
   assert.equal(uploadsAfter.some(name => name.startsWith(`${activity.id}_`) || name.startsWith(`${post.id}_`) || name.startsWith(`${miniPostId}_`)), false);
   const posterGone = await request(base, `/api/activities/${activity.id}/poster`, { token: student });
   assert.equal(posterGone.status, 404);
+  const studentActivityDelete = await request(base, `/api/activities/${studentActivity.id}`, { token: student, method: 'DELETE' });
+  assert.equal(studentActivityDelete.status, 200, JSON.stringify(studentActivityDelete.body));
+  const afterStudentDelete = await request(base, '/api/activities', { token: student });
+  assert.equal(afterStudentDelete.body.data.thisWeek.some(item => item.id === studentActivity.id), false);
 });
 
 test('特殊测试账号 test：内容隔离与跨用户查看规则', { timeout: 60000 }, async t => {
