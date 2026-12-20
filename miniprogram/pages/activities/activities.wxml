@@ -223,23 +223,24 @@
 
 <template name="memory-cover">
   <view class="act-cover {{featured ? 'act-cover-featured' : 'act-cover-small'}}" data-id="{{item.id}}" bindtap="openMemoryDetail" hover-class="act-cover-hover" hover-stay-time="80" aria-label="查看活动回忆：{{item.title}}">
-    <view wx:if="{{item.coverImages.length}}" class="act-cover-collage n{{item.coverImages.length}}">
-      <view wx:for="{{item.coverImages}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="url" class="act-cover-tile tile-{{imageIndex}}">
-        <image wx:if="{{image.src}}" src="{{image.src}}" mode="aspectFill" class="act-fill" lazy-load />
+    <view class="act-cover-media">
+      <image wx:if="{{item.coverImage && item.coverImage.src}}" src="{{item.coverImage.src}}" mode="aspectFill" class="act-fill" lazy-load />
+      <view wx:elif="{{item.coverImage}}" class="act-fill act-cover-loading"></view>
+      <view wx:else class="act-cover-fallback tone-{{item.typeTone}}">
+        <text class="act-cover-initial">{{item.typeMark}}</text>
       </view>
     </view>
-    <view wx:else class="act-cover-fallback tone-{{item.typeTone}}">
-      <text class="act-cover-initial">{{item.typeMark}}</text>
-    </view>
-    <view class="act-cover-shade"></view>
-    <view class="act-cover-tag">{{item.type}}</view>
-    <view wx:if="{{item.coverTotal}}" class="act-cover-count">{{item.coverTotal}} 张</view>
-    <view class="act-cover-copy">
+    <view class="act-cover-body">
       <view class="act-cover-title">{{item.title}}</view>
       <view class="act-cover-meta">
+        <view class="act-cover-type">
+          <view class="act-cover-dot tone-{{item.typeTone}}"></view>
+          <text>{{item.type}}</text>
+        </view>
+        <text class="act-cover-sep">·</text>
         <text>{{item.dateText}}</text>
-        <text wx:if="{{item.memoryCount}}" class="act-cover-sep">·</text>
-        <text wx:if="{{item.memoryCount}}">{{item.memoryCount}} 条回忆</text>
+        <text wx:if="{{item.coverTotal}}" class="act-cover-sep">·</text>
+        <text wx:if="{{item.coverTotal}}">{{item.coverTotal}} 张</text>
       </view>
     </view>
   </view>

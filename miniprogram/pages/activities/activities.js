@@ -8,7 +8,6 @@ const POST_VIDEO_PATTERN = /\.(mp4|mov|webm|m4v)$/i;
 const GALLERY_PREVIEW_LIMIT = 9;
 const ALBUM_PAGE_SIZE = 18;
 const MAX_POST_PICK = 20;
-const MAX_COVER_PHOTOS = 4;
 const COVER_THUMB_WIDTH = 800;
 
 const formatActivityDate = value => {
@@ -76,10 +75,9 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
   if (posterUrl) addCover(posterUrl, posterThumbUrl);
   images.forEach(image => addCover(image.url, image.thumbUrl));
   posts.forEach(post => (post.images || []).forEach(image => addCover(image.url, image.thumbUrl)));
-  const coverImages = coverPool.slice(0, MAX_COVER_PHOTOS).map(image => ({
-    ...image,
-    src: imageMap[image.thumbUrl] || ''
-  }));
+  const coverImage = coverPool.length
+    ? { ...coverPool[0], src: imageMap[coverPool[0].thumbUrl] || '' }
+    : null;
   const type = activity.type || '运动';
   return {
     ...activity,
@@ -95,7 +93,7 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
     posterSrc: posterThumbUrl ? (imageMap[posterThumbUrl] || '') : '',
     images,
     previewImages,
-    coverImages,
+    coverImage,
     coverTotal: coverPool.length,
     memoryCount: posts.length,
     galleryMore: images.length > GALLERY_PREVIEW_LIMIT,
@@ -271,7 +269,9 @@ Page({
     };
     (this.data.thisWeek || []).forEach(addActivity);
     (this.data.upcoming || []).forEach(addActivity);
-    (this.data.past || []).forEach(activity => (activity.coverImages || []).forEach(image => add(image.thumbUrl)));
+    (this.data.past || []).forEach(activity => {
+      if (activity.coverImage && activity.coverImage.thumbUrl) add(activity.coverImage.thumbUrl);
+    });
     addActivity(this.data.selectedMemory);
     if (this.data.album) (this.data.album.visibleImages || []).forEach(image => add(image.largeThumbUrl || image.url));
     return Array.from(urls);
