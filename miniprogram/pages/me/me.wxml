@@ -67,11 +67,6 @@
         <view class="strong flex-1">意见反馈</view>
         <view class="chevron">›</view>
       </button>
-      <button class="menu-row menu-btn" open-type="contact">
-        <view class="icon-tile sm teal"><ui-icon name="comment" tone="teal" size="34" /></view>
-        <view class="strong flex-1">在线客服</view>
-        <view class="chevron">›</view>
-      </button>
       <view class="menu-row row-click" bindtap="clearCache">
         <view class="icon-tile sm"><ui-icon name="refresh" tone="gray" size="34" /></view>
         <view class="strong flex-1">清除缓存</view>

@@ -15,14 +15,13 @@
     <view class="help-item"><view class="small muted">学习数据仅用于本小组的学习闭环与成长记录，不做公开排名。</view></view>
     <view class="help-item"><view class="small muted">同伴分数默认仅展示进步幅度，可在个人设置中随时关闭绝对分展示。</view></view>
     <view class="help-item"><view class="small muted">微信绑定仅用于登录、消息提醒和头像展示，不会向第三方提供。</view></view>
-    <view class="help-item"><view class="small muted">任务和体育成绩的赞与踩会计数展示；如遇不当内容，可通过在线客服或意见反馈联系管理员处理。</view></view>
+    <view class="help-item"><view class="small muted">任务和体育成绩的赞与踩会计数展示；如遇不当内容，可通过意见反馈联系管理员处理。</view></view>
   </view>
 
   <view class="card help-card">
     <view class="row gap-sm"><ui-icon name="feedback" tone="teal" size="34" /><view class="h2">联系与反馈</view></view>
     <view class="help-actions mt">
       <button class="btn btn-soft btn-sm" open-type="feedback"><ui-icon name="feedback" tone="teal" size="26" /><text>意见反馈</text></button>
-      <button class="btn btn-secondary btn-sm" open-type="contact"><ui-icon name="comment" tone="gray" size="26" /><text>在线客服</text></button>
     </view>
   </view>
 </view>
