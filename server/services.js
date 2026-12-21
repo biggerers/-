@@ -191,6 +191,24 @@ export function buildWeeklyCompletion(data, userId) {
   const dislikesOf = taskId => (data.taskDislikes || []).filter(record => record.taskId === taskId);
   const completionLikesOf = (taskId, studentId) => (data.taskCompletionLikes || []).filter(record => record.taskId === taskId && record.targetUserId === studentId);
   const completionDislikesOf = (taskId, studentId) => (data.taskCompletionDislikes || []).filter(record => record.taskId === taskId && record.targetUserId === studentId);
+  const reactionBreakdownOf = records => {
+    const counts = new Map();
+    (records || []).forEach(record => {
+      const existing = counts.get(record.userId);
+      if (existing) existing.count += 1;
+      else counts.set(record.userId, { id: record.userId, count: 1 });
+    });
+    return [...counts.values()].map(entry => {
+      const user = (data.users || []).find(item => item.id === entry.id);
+      return {
+        id: entry.id,
+        displayName: user?.displayName || '同窗',
+        avatarColor: user?.avatarColor || '',
+        avatarUrl: user?.avatarUrl || '',
+        count: entry.count
+      };
+    }).sort((a, b) => b.count - a.count || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
+  };
   const completedTasksOf = (id, weeklyTasks) => {
     const weeklyIds = new Set(weeklyTasks.map(task => task.id));
     return statusesOf(id).filter(record => {
@@ -212,6 +230,7 @@ export function buildWeeklyCompletion(data, userId) {
       const dislikes = dislikesOf(task.id);
       const completionLikes = completionLikesOf(task.id, studentId);
       const completionDislikes = completionDislikesOf(task.id, studentId);
+      const ownPersonal = isPersonal && task.ownerId === userId && studentId === userId;
       return {
         id: task.id,
         title: task.note || subjectNameOf(task.subjectId) || '任务',
@@ -238,7 +257,10 @@ export function buildWeeklyCompletion(data, userId) {
         completionLikeCount: completionLikes.length,
         completionLikedByMe: completionLikes.some(record => record.userId === userId),
         completionDislikeCount: completionDislikes.length,
-        completionDislikedByMe: completionDislikes.some(record => record.userId === userId)
+        completionDislikedByMe: completionDislikes.some(record => record.userId === userId),
+        canViewReactions: ownPersonal,
+        likeBreakdown: ownPersonal ? reactionBreakdownOf(likes) : [],
+        dislikeBreakdown: ownPersonal ? reactionBreakdownOf(dislikes) : []
       };
     }).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
   };

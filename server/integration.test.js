@@ -653,6 +653,15 @@ test('期末倒计时、本周完成榜与任务点赞', async t => {
   const peerListAfterDislike = await request(base, '/api/tasks', { token: peer });
   assert.equal(peerListAfterDislike.body.data.find(item => item.id === taskId).dislikeCount, 2);
   assert.equal(peerListAfterDislike.body.data.find(item => item.id === taskId).dislikedByMe, false);
+  const adminTaskList = await request(base, '/api/tasks', { token: admin });
+  const adminSeenTopic = adminTaskList.body.data.find(item => item.id === taskId);
+  assert.equal(adminSeenTopic.canViewReactions, true);
+  assert.deepEqual(adminSeenTopic.likeBreakdown.map(item => [item.id, item.count]), [['user_wang', 2]]);
+  assert.deepEqual(adminSeenTopic.dislikeBreakdown.map(item => [item.id, item.count]), [['user_wang', 2]]);
+  const peerSeenTopic = peerListAfterDislike.body.data.find(item => item.id === taskId);
+  assert.equal(peerSeenTopic.canViewReactions, false);
+  assert.deepEqual(peerSeenTopic.likeBreakdown, []);
+  assert.deepEqual(peerSeenTopic.dislikeBreakdown, []);
   const completionDisliked = await request(base, `/api/tasks/${taskId}/completion-dislike`, { token: peer, method: 'POST', body: { targetUserId: 'user_wang' } });
   assert.equal(completionDisliked.status, 200, JSON.stringify(completionDisliked.body));
   assert.equal(completionDisliked.body.data.dislikeCount, 1);
@@ -671,12 +680,27 @@ test('期末倒计时、本周完成榜与任务点赞', async t => {
   assert.equal(peerReactedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').dislikedCount, 2);
   const peerLikesPersonal = await request(base, `/api/tasks/${personal.body.data.id}/like`, { token: peer, method: 'POST' });
   assert.equal(peerLikesPersonal.status, 200, JSON.stringify(peerLikesPersonal.body));
+  const ownTaskList = await request(base, '/api/tasks', { token: student });
+  const ownPersonalTask = ownTaskList.body.data.find(item => item.id === personal.body.data.id);
+  assert.equal(ownPersonalTask.canViewReactions, true);
+  assert.deepEqual(ownPersonalTask.likeBreakdown.map(item => [item.id, item.count, item.displayName]), [['user_zhang', 1, '张轩翊']]);
+  assert.deepEqual(ownPersonalTask.dislikeBreakdown, []);
+  const peerSeenPersonal = (await request(base, '/api/tasks', { token: peer })).body.data.find(item => item.id === personal.body.data.id);
+  assert.equal(peerSeenPersonal.canViewReactions, false);
+  assert.deepEqual(peerSeenPersonal.likeBreakdown, []);
+  assert.deepEqual(peerSeenPersonal.dislikeBreakdown, []);
   const summedDashboard = await request(base, '/api/dashboard', { token: student });
   assert.equal(summedDashboard.body.data.weeklyCompletion.mine.likedCount, 3);
   assert.equal(summedDashboard.body.data.weeklyCompletion.mine.tasks.find(item => item.id === personal.body.data.id).likeCount, 1);
+  const ownWeeklyTask = summedDashboard.body.data.weeklyCompletion.mine.tasks.find(item => item.id === personal.body.data.id);
+  assert.equal(ownWeeklyTask.canViewReactions, true);
+  assert.deepEqual(ownWeeklyTask.likeBreakdown.map(item => [item.id, item.count]), [['user_zhang', 1]]);
   const peerSummedDashboard = await request(base, '/api/dashboard', { token: peer });
   assert.equal(peerSummedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').likedCount, 3);
   assert.equal(peerSummedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_zhang').likedCount, 2);
+  const peerWeeklyTask = peerSummedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').tasks.find(item => item.id === personal.body.data.id);
+  assert.equal(peerWeeklyTask.canViewReactions, false);
+  assert.deepEqual(peerWeeklyTask.likeBreakdown, []);
 });
 
 test('阅读板块：管理员推荐、学生发布、点赞与点评', async t => {
@@ -1605,6 +1629,7 @@ test('线下活动：成员发布、创建者与管理员管理、文字图片�
   const studentActivityView = studentCheck.body.data.past.find(item => item.id === activity.id);
   assert.ok(studentActivityView);
   assert.equal(studentActivityView.canViewMemories, true);
+  assert.equal(studentActivityView.canViewStats, true);
   assert.equal(studentActivityView.canLike, true);
   assert.equal(studentActivityView.likeCount, 4);
   assert.equal(studentActivityView.likedByMe, true);
@@ -1624,9 +1649,11 @@ test('线下活动：成员发布、创建者与管理员管理、文字图片�
   assert.equal(testActivity.title, '周末徒步 · 山顶看日落');
   assert.equal(testActivity.description, '一起爬山看风景，傍晚看日落');
   assert.equal(testActivity.canViewMemories, false);
+  assert.equal(testActivity.canViewStats, false);
   assert.equal(testActivity.canLike, false);
   assert.equal(testActivity.likeCount, 0);
   assert.equal(testActivity.likedByMe, false);
+  assert.deepEqual(testActivity.likers, []);
   assert.equal(testActivity.postCount, 0);
   assert.deepEqual(testActivity.posts, []);
   assert.equal('comments' in testActivity, false);
@@ -1858,6 +1885,8 @@ test('特殊测试账号 test：内容隔离与跨用户查看规则', { timeout
   const likedPeerTaskForTest = testTasks.body.data.find(task => task.id === peerTaskId);
   assert.equal(likedPeerTaskForTest.likeCount, 0);
   assert.equal(likedPeerTaskForTest.likedByMe, false);
+  assert.equal(likedPeerTaskForTest.canViewReactions, false);
+  assert.deepEqual(likedPeerTaskForTest.likeBreakdown, []);
   const studentSports = await request(base, '/api/sports/overview', { token: student });
   const demoRecord = studentSports.body.data.records.find(record => record.id === 'sportrec_demo_1');
   assert.equal(demoRecord.likeCount, 0);

@@ -89,10 +89,10 @@
                 <view class="badge badge-{{record.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{record.sourceText}}</view>
               </view>
               <view class="row gap-sm record-reactions">
-                <view wx:if="{{!record.isMine}}" class="react-btn {{record.likedByMe ? 'liked' : ''}}" data-id="{{record.id}}" catchtap="likeRecord"><ui-icon name="like" tone="red" size="26" /><text>{{record.likeCount || 0}}</text></view>
-                <view wx:else class="react-stat icon-inline"><ui-icon name="like" tone="red" size="26" /><text>{{record.likeCount || 0}}</text></view>
-                <view wx:if="{{!record.isMine}}" class="react-btn dislike {{record.dislikedByMe ? 'disliked' : ''}}" data-id="{{record.id}}" catchtap="dislikeRecord"><text class="react-icon">👎</text><text>{{record.dislikeCount || 0}}</text></view>
-                <view wx:else class="react-stat icon-inline"><text class="react-icon">👎</text><text>{{record.dislikeCount || 0}}</text></view>
+                <view wx:if="{{!record.isMine}}" class="react-btn {{record.likedByMe ? 'liked' : ''}}" data-id="{{record.id}}" catchtap="likeRecord" hover-class="react-btn-hover"><image class="react-icon-like" src="{{record.likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" /><text>{{record.likeCount || 0}}</text></view>
+                <view wx:else class="react-stat"><image class="react-icon-like" src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text>{{record.likeCount || 0}}</text></view>
+                <view wx:if="{{!record.isMine}}" class="react-btn dislike {{record.dislikedByMe ? 'disliked' : ''}}" data-id="{{record.id}}" catchtap="dislikeRecord" hover-class="react-btn-hover"><image class="react-icon-dislike" src="{{record.dislikedByMe ? '/assets/icons/thumb-down-on.png' : '/assets/icons/thumb-down.png'}}" mode="aspectFit" /><text>{{record.dislikeCount || 0}}</text></view>
+                <view wx:else class="react-stat"><image class="react-icon-dislike" src="/assets/icons/thumb-down.png" mode="aspectFit" /><text>{{record.dislikeCount || 0}}</text></view>
               </view>
             </view>
           </view>
@@ -133,10 +133,10 @@
               <view class="badge badge-{{item.source === 'COMPETITION' ? 'blue' : 'soft'}}">{{item.sourceText}}</view>
             </view>
             <view class="row gap-sm record-reactions">
-              <view wx:if="{{!item.isMine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="likeRecord"><ui-icon name="like" tone="red" size="26" /><text>{{item.likeCount || 0}}</text></view>
-              <view wx:else class="react-stat icon-inline"><ui-icon name="like" tone="red" size="26" /><text>{{item.likeCount || 0}}</text></view>
-              <view wx:if="{{!item.isMine}}" class="react-btn dislike {{item.dislikedByMe ? 'disliked' : ''}}" data-id="{{item.id}}" catchtap="dislikeRecord"><text class="react-icon">👎</text><text>{{item.dislikeCount || 0}}</text></view>
-              <view wx:else class="react-stat icon-inline"><text class="react-icon">👎</text><text>{{item.dislikeCount || 0}}</text></view>
+              <view wx:if="{{!item.isMine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="likeRecord" hover-class="react-btn-hover"><image class="react-icon-like" src="{{item.likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" /><text>{{item.likeCount || 0}}</text></view>
+              <view wx:else class="react-stat"><image class="react-icon-like" src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text>{{item.likeCount || 0}}</text></view>
+              <view wx:if="{{!item.isMine}}" class="react-btn dislike {{item.dislikedByMe ? 'disliked' : ''}}" data-id="{{item.id}}" catchtap="dislikeRecord" hover-class="react-btn-hover"><image class="react-icon-dislike" src="{{item.dislikedByMe ? '/assets/icons/thumb-down-on.png' : '/assets/icons/thumb-down.png'}}" mode="aspectFit" /><text>{{item.dislikeCount || 0}}</text></view>
+              <view wx:else class="react-stat"><image class="react-icon-dislike" src="/assets/icons/thumb-down.png" mode="aspectFit" /><text>{{item.dislikeCount || 0}}</text></view>
             </view>
           </view>
           <view wx:if="{{historyCount > 3}}" class="text-center mt">

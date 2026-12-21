@@ -52,6 +52,7 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
   const images = (activity.images || []).map(image => decorateImage(image, imageMap));
   const previewImages = images.slice(0, GALLERY_PREVIEW_LIMIT);
   const canViewMemories = activity.canViewMemories !== false;
+  const canViewStats = activity.canViewStats !== false && activity.canLike !== false;
   const posts = canViewMemories ? (activity.posts || []).map(post => {
     const postImages = (post.images || []).map(image => decorateImage(image, imageMap));
     return {
@@ -88,6 +89,9 @@ const decorateActivity = (activity, bucketLabel, bucketTone, imageMap, descExpan
     bucketLabel,
     bucketTone,
     canViewMemories,
+    canViewStats,
+    likeCount: canViewStats ? Number(activity.likeCount || 0) : 0,
+    commentCount: canViewStats ? Number(activity.postCount != null ? activity.postCount : posts.length) : 0,
     dateText: formatActivityDate(activity.startsAt),
     posterUrl,
     posterThumbUrl,

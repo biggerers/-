@@ -47,7 +47,15 @@
 .act-cover-featured .act-cover-body { padding: 20rpx 10rpx 8rpx; }
 .act-cover-title { font-size: 28rpx; font-weight: 700; line-height: 1.45; color: #17324a; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
 .act-cover-featured .act-cover-title { font-size: 34rpx; line-height: 1.4; }
-.act-cover-meta { display: flex; align-items: center; gap: 8rpx; margin-top: auto; padding-top: 12rpx; font-size: 21rpx; line-height: 1.4; color: #8b9ba8; white-space: nowrap; overflow: hidden; }
+.act-cover-meta { display: flex; align-items: center; gap: 8rpx; margin-top: auto; padding-top: 10rpx; font-size: 21rpx; line-height: 1.4; color: #8b9ba8; white-space: nowrap; overflow: hidden; }
+.act-cover-stats { display: flex; align-items: center; gap: 14rpx; margin-top: 12rpx; }
+.act-cover-stat { display: inline-flex; align-items: center; gap: 5rpx; height: 44rpx; padding: 0 14rpx 0 8rpx; border-radius: 999rpx; border: 1rpx solid #e6edf1; background: linear-gradient(180deg, #ffffff, #f6f9fb); box-shadow: 0 2rpx 6rpx rgba(24, 49, 75, 0.045); font-size: 22rpx; font-weight: 700; line-height: 1; color: #5b7083; }
+.act-cover-stat.is-like { border-color: #f6dce6; background: linear-gradient(180deg, #fffafc, #fff0f5); color: #c7355c; box-shadow: 0 3rpx 8rpx rgba(224, 72, 122, 0.12); }
+.act-cover-stat.is-comment { border-color: #e4edf3; background: linear-gradient(180deg, #fafdff, #eff6fb); color: #4c6882; }
+.act-cover-stat-icon { width: 28rpx; height: 28rpx; flex: none; filter: drop-shadow(0 2rpx 2rpx rgba(216, 66, 109, 0.16)); }
+.act-cover-stat-num { font-variant-numeric: tabular-nums; }
+.act-cover-stat-label { font-size: 20rpx; font-weight: 500; opacity: 0.72; }
+.act-cover-stat.is-comment .ui-icon { width: 26rpx; height: 26rpx; flex: none; }
 .act-cover-type { display: inline-flex; align-items: center; gap: 6rpx; flex-shrink: 0; color: #6f8392; }
 .act-cover-dot { width: 10rpx; height: 10rpx; border-radius: 50%; flex-shrink: 0; }
 .act-cover-dot.tone-0 { background: #0b8f87; }

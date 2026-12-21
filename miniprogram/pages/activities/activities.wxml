@@ -240,6 +240,18 @@
     </view>
     <view class="act-cover-body">
       <view class="act-cover-title">{{item.title}}</view>
+      <view wx:if="{{item.canViewStats}}" class="act-cover-stats">
+        <view class="act-cover-stat is-like">
+          <image class="act-cover-stat-icon" src="/assets/icons/activity-heart-on.png" mode="aspectFit" />
+          <text class="act-cover-stat-num">{{item.likeCount || 0}}</text>
+          <text class="act-cover-stat-label">赞</text>
+        </view>
+        <view class="act-cover-stat is-comment">
+          <ui-icon name="comment" tone="gray" size="24" />
+          <text class="act-cover-stat-num">{{item.commentCount || 0}}</text>
+          <text class="act-cover-stat-label">评论</text>
+        </view>
+      </view>
       <view class="act-cover-meta">
         <view class="act-cover-type">
           <view class="act-cover-dot tone-{{item.typeTone}}"></view>

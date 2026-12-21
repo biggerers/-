@@ -9,12 +9,25 @@
       </view>
       <view class="strong {{overdue ? 'overdue-text' : ''}}">{{pct}}%</view>
     </view>
-    <view class="between mt-sm">
+    <view class="between mt-sm task-row-foot">
       <view wx:if="{{note || typeSub}}" class="small muted nowrap flex-1">{{typeSub}}{{note ? (typeSub ? ' · ' : '') + note : ''}}</view>
       <view wx:else class="flex-1"></view>
       <view wx:if="{{canLike}}" class="react-group">
-        <view class="react-btn {{likedByMe ? 'liked' : ''}}" data-id="{{id}}" catchtap="toggleLike" aria-label="鼓励"><ui-icon name="like" tone="red" size="26" /><text>{{likeCount || 0}}</text></view>
-        <view class="react-btn dislike {{dislikedByMe ? 'disliked' : ''}}" data-id="{{id}}" catchtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text>{{dislikeCount || 0}}</text></view>
+        <view class="react-btn {{likedByMe ? 'liked' : ''}}" data-id="{{id}}" catchtap="toggleLike" hover-class="react-btn-hover" aria-label="鼓励">
+          <image class="react-icon-like" src="{{likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" />
+          <text>{{likeCount || 0}}</text>
+        </view>
+        <view class="react-btn dislike {{dislikedByMe ? 'disliked' : ''}}" data-id="{{id}}" catchtap="toggleDislike" hover-class="react-btn-hover" aria-label="踩">
+          <image class="react-icon-dislike" src="{{dislikedByMe ? '/assets/icons/thumb-down-on.png' : '/assets/icons/thumb-down.png'}}" mode="aspectFit" />
+          <text>{{dislikeCount || 0}}</text>
+        </view>
+      </view>
+      <view wx:else class="react-group react-group-readonly" data-reason="{{reactionHint}}" catchtap="showReactionHint" aria-label="{{reactionHint}}">
+        <view class="react-readonly-note"><ui-icon name="lock" tone="gray" size="20" /><text>{{reactionHint}}</text></view>
+        <view class="react-readonly-pills">
+          <view class="react-btn is-readonly"><image class="react-icon-like" src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text>{{likeCount || 0}}</text></view>
+          <view class="react-btn dislike is-readonly"><image class="react-icon-dislike" src="/assets/icons/thumb-down.png" mode="aspectFit" /><text>{{dislikeCount || 0}}</text></view>
+        </view>
       </view>
     </view>
   </view>
@@ -45,28 +58,42 @@
     <view class="week-label"><text class="strong">进行中（{{activeCount}}）</text></view>
     <view wx:if="{{!activeCount}}" class="empty"><view class="empty-title">暂无进行中任务</view></view>
     <view wx:for="{{activeGroups}}" wx:key="key" class="peer-group">
-      <view class="peer-group-head row gap">
+      <view class="peer-group-head row gap {{item.collapsible ? 'is-toggle' : ''}}" data-key="{{item.collapsible ? item.key : ''}}" bindtap="toggleOwnerGroup">
         <avatar wx:if="{{item.owner}}" user="{{item.owner}}" size="sm" />
-        <view class="strong flex-1">{{item.title}}</view>
-        <view class="badge badge-muted">{{item.count}} 项</view>
+        <view class="flex-1 peer-group-main">
+          <view class="row gap-sm peer-group-title-row">
+            <view class="strong flex-1">{{item.title}}</view>
+            <view class="badge badge-muted">{{item.count}} 项</view>
+            <view wx:if="{{item.collapsible}}" class="peer-group-arrow {{item.collapsed ? '' : 'is-open'}}">›</view>
+          </view>
+          <view wx:if="{{item.collapsible && item.collapsed}}" class="peer-group-preview">{{item.previewText}}<text class="peer-group-more"> · 点击展开全部</text></view>
+        </view>
       </view>
-      <template wx:for="{{item.tasks}}" wx:key="id" is="taskRow" data="{{...item}}" />
+      <block wx:if="{{!item.collapsed}}">
+        <template wx:for="{{item.tasks}}" wx:key="id" is="taskRow" data="{{...item}}" />
+      </block>
     </view>
 
-    <view wx:if="{{expiredCount > 0}}" class="week-label expired" bindtap="toggleExpired">
-      <text class="strong">{{showExpired ? '▾' : '▸'}} 过往过期任务（{{expiredCount}}）</text>
-      <text class="small muted">{{showExpired ? '收起' : '展开查看'}}</text>
+    <view wx:if="{{expiredCount > 0}}" class="week-label expired">
+      <text class="strong">过往过期任务（{{expiredCount}}）</text>
+      <text class="small muted">按周折叠 · 点击周次展开</text>
     </view>
-    <block wx:if="{{showExpired}}">
-      <view wx:for="{{expiredGroups}}" wx:key="weekStart" class="peer-group">
-        <view class="peer-group-head row gap">
-          <view class="strong flex-1">{{item.weekLabel}}</view>
-          <view class="small muted">完成 {{item.done}}/{{item.total}}</view>
-          <view class="badge badge-{{item.rateTone}}">{{item.rate}}%</view>
+    <view wx:for="{{expiredGroups}}" wx:key="weekStart" class="peer-group expired-group">
+      <view class="peer-group-head row gap is-toggle" data-week="{{item.weekStart}}" bindtap="toggleExpiredWeek">
+        <view class="flex-1 peer-group-main">
+          <view class="row gap-sm peer-group-title-row">
+            <view class="strong flex-1">{{item.weekLabel}}</view>
+            <view class="small muted">完成 {{item.done}}/{{item.total}}</view>
+            <view class="badge badge-{{item.rateTone}}">{{item.rate}}%</view>
+            <view class="peer-group-arrow {{item.collapsed ? '' : 'is-open'}}">›</view>
+          </view>
+          <view wx:if="{{item.collapsed}}" class="peer-group-preview">{{item.previewText}}<text class="peer-group-more"> · 点击展开全部</text></view>
         </view>
-        <template wx:for="{{item.tasks}}" wx:key="id" is="taskRow" data="{{...item}}" />
       </view>
-    </block>
+      <block wx:if="{{!item.collapsed}}">
+        <template wx:for="{{item.tasks}}" wx:key="id" is="taskRow" data="{{...item}}" />
+      </block>
+    </view>
   </view>
 
   </block>
@@ -90,9 +117,57 @@
         <view wx:if="{{images.length}}" class="row gap wrap mt">
           <image wx:for="{{images}}" wx:key="*this" src="{{item}}" mode="aspectFill" class="detail-thumb" data-src="{{item}}" bindtap="previewImage"></image>
         </view>
-        <view wx:if="{{detailTask.canLike}}" class="task-reactions">
-          <view class="react-btn {{detailTask.likedByMe ? 'liked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleLike" aria-label="鼓励"><ui-icon name="like" tone="red" size="30" /><text class="strong">{{detailTask.likeCount || 0}}</text></view>
-          <view class="react-btn dislike {{detailTask.dislikedByMe ? 'disliked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleDislike" aria-label="踩"><text class="react-icon">👎</text><text class="strong">{{detailTask.dislikeCount || 0}}</text></view>
+        <view class="task-reactions">
+          <block wx:if="{{detailTask.canLike}}">
+            <view class="react-btn {{detailTask.likedByMe ? 'liked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleLike" hover-class="react-btn-hover" aria-label="鼓励">
+              <image class="react-icon-like" src="{{detailTask.likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" /><text class="strong">{{detailTask.likeCount || 0}}</text>
+            </view>
+            <view class="react-btn dislike {{detailTask.dislikedByMe ? 'disliked' : ''}}" data-id="{{detailTask.id}}" bindtap="toggleDislike" hover-class="react-btn-hover" aria-label="踩">
+              <image class="react-icon-dislike" src="{{detailTask.dislikedByMe ? '/assets/icons/thumb-down-on.png' : '/assets/icons/thumb-down.png'}}" mode="aspectFit" /><text class="strong">{{detailTask.dislikeCount || 0}}</text>
+            </view>
+          </block>
+          <block wx:else>
+            <view class="react-btn is-readonly"><image class="react-icon-like" src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text class="strong">{{detailTask.likeCount || 0}}</text></view>
+            <view class="react-btn dislike is-readonly"><image class="react-icon-dislike" src="/assets/icons/thumb-down.png" mode="aspectFit" /><text class="strong">{{detailTask.dislikeCount || 0}}</text></view>
+          </block>
+        </view>
+        <view wx:if="{{!detailTask.canLike}}" class="task-readonly-hint" data-reason="{{detailTask.reactionHint}}" bindtap="showReactionHint">
+          <ui-icon name="lock" tone="gray" size="24" /><text>{{detailTask.reactionHint}}</text>
+        </view>
+        <view wx:if="{{detailTask.canViewReactions}}" class="task-received">
+          <view class="task-received-head">
+            <view class="task-received-title"><image src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text>同伴反馈</text></view>
+            <text class="task-received-summary">赞 {{detailTask.likeCount || 0}} · 踩 {{detailTask.dislikeCount || 0}}</text>
+          </view>
+          <view wx:if="{{!detailTask.likeBreakdown.length && !detailTask.dislikeBreakdown.length}}" class="task-received-empty">还没有同伴为这条任务点赞或点踩</view>
+          <view wx:if="{{detailTask.likeBreakdown.length}}" class="task-received-block">
+            <view class="task-received-label like">
+              <image src="/assets/icons/activity-heart-on.png" mode="aspectFit" />
+              <text>点赞的同伴</text>
+              <text class="task-received-total">{{detailTask.likeBreakdown.length}} 人 · 共 {{detailTask.likeCount || 0}} 次</text>
+            </view>
+            <view class="task-received-list">
+              <view wx:for="{{detailTask.likeBreakdown}}" wx:key="id" class="task-received-chip like">
+                <avatar user="{{item}}" size="sm" />
+                <text class="task-received-name">{{item.displayName}}</text>
+                <text class="task-received-count">×{{item.count}}</text>
+              </view>
+            </view>
+          </view>
+          <view wx:if="{{detailTask.dislikeBreakdown.length}}" class="task-received-block">
+            <view class="task-received-label dislike">
+              <image src="/assets/icons/thumb-down.png" mode="aspectFit" />
+              <text>点踩的同伴</text>
+              <text class="task-received-total">{{detailTask.dislikeBreakdown.length}} 人 · 共 {{detailTask.dislikeCount || 0}} 次</text>
+            </view>
+            <view class="task-received-list">
+              <view wx:for="{{detailTask.dislikeBreakdown}}" wx:key="id" class="task-received-chip dislike">
+                <avatar user="{{item}}" size="sm" />
+                <text class="task-received-name">{{item.displayName}}</text>
+                <text class="task-received-count">×{{item.count}}</text>
+              </view>
+            </view>
+          </view>
         </view>
         <view wx:if="{{detailTask.canUpdate}}" class="task-progress-panel">
           <view class="between">

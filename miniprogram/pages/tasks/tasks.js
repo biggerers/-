@@ -10,6 +10,13 @@ const thisSaturday = () => {
   return new Date(shifted.getTime() + diff * 86400000).toISOString().slice(0, 10);
 };
 
+const previewTextOf = tasks => {
+  const list = tasks || [];
+  const titles = list.slice(0, 2).map(task => String(task.note || task.subjectName || '任务').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!titles.length) return '点击展开查看全部任务';
+  return `${titles.join(' · ')}${list.length > 2 ? ' 等' : ''}`;
+};
+
 Page({
   data: {
     loading: true,
@@ -23,7 +30,8 @@ Page({
     expiredCount: 0,
     activeGroups: [],
     expiredGroups: [],
-    showExpired: false,
+    ownerExpanded: {},
+    expandedWeeks: {},
     detailTask: null,
     detailVisible: false,
     images: [],
@@ -49,6 +57,8 @@ Page({
       if (cached && cached.data) {
         const { me, tasks, topics } = cached.data;
         const subjectOptions = [{ id: '', name: '通用任务' }, ...(this.data.subjects || []).map(item => ({ id: item.id, name: item.name }))];
+        this._tasks = tasks;
+        this._topics = topics;
         this.setData({ me, topics, subjectOptions, loading: false });
         try { this.applyData(tasks, topics, null); } catch (error) {}
       }
@@ -73,6 +83,8 @@ Page({
       const subjectOptions = [{ id: '', name: '通用任务' }, ...(app.globalData.subjects || []).map(item => ({ id: item.id, name: item.name }))];
       const deadlineDefault = this.data.showForm ? this.data.formDeadline : (this.data.formDeadline || thisSaturday());
       this._loaded = true;
+      this._tasks = tasks;
+      this._topics = topics;
       cache.set('tasks', { me, tasks, topics });
       this.setData({
         loading: false, me, subjects: app.globalData.subjects || [], subjectOptions,
@@ -85,6 +97,9 @@ Page({
   },
   applyData(tasks, topics, keepDetailId) {
     const { me } = this.data;
+    const ownerExpanded = this.data.ownerExpanded || {};
+    const expandedWeeks = this.data.expandedWeeks || {};
+    const isTestViewer = String((me && me.account) || '').trim().toLowerCase() === 'test';
     const nowTs = Date.now();
     const weekStartTs = fmt.shanghaiWeekStartTime(nowTs);
     const topicNameOf = task => task.topicId ? ((topics || []).find(item => item.id === task.topicId)?.name || '专题') : null;
@@ -106,6 +121,8 @@ Page({
       const doneRecords = (task.progress || []).filter(item => item.completedAt).sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt));
       const rankMap = {};
       doneRecords.forEach((item, index) => { rankMap[item.userId] = index + 1; });
+      const isOwn = task.ownerId === me.id;
+      const canLike = !isOwn && !isTestViewer;
       return {
         ...task,
         pct, myPct, overdue,
@@ -120,7 +137,12 @@ Page({
         statusTone: myPct >= 100 ? 'success' : myPct > 0 ? 'blue' : 'muted',
         canUpdate: task.kind !== 'PERSONAL' || task.ownerId === me.id,
         canDelete: task.kind === 'PERSONAL' && task.ownerId === me.id,
-        canLike: task.ownerId !== me.id,
+        canLike,
+        isOwnTask: isOwn,
+        reactionHint: isTestViewer ? '测试账号只读，不能赞踩' : (isOwn ? '自己的任务不可赞踩' : ''),
+        canViewReactions: Boolean(task.canViewReactions),
+        likeBreakdown: Array.isArray(task.likeBreakdown) ? task.likeBreakdown : [],
+        dislikeBreakdown: Array.isArray(task.dislikeBreakdown) ? task.dislikeBreakdown : [],
         hasFiles: Boolean(task.files && task.files.length),
         peers: (task.students || []).filter(student => student.id !== me.id).map(peer => {
           const peerPct = percentOf(task, peer.id);
@@ -133,7 +155,7 @@ Page({
     const expiredTasks = all.filter(task => !isActive(task)).map(decorate);
     const activeGroups = [];
     const shared = activeTasks.filter(task => task.kind !== 'PERSONAL');
-    if (shared.length) activeGroups.push({ key: 'shared', title: '公共与专题任务', owner: null, count: shared.length, tasks: shared });
+    if (shared.length) activeGroups.push({ key: 'shared', title: '公共与专题任务', owner: null, count: shared.length, tasks: shared, collapsible: false, collapsed: false, previewText: '' });
     const ownerMap = {};
     activeTasks.filter(task => task.kind === 'PERSONAL').forEach(task => {
       const key = task.ownerId || 'unknown';
@@ -141,7 +163,15 @@ Page({
       ownerMap[key].tasks.push(task);
     });
     const owners = Object.values(ownerMap).sort((a, b) => a.key === me.id ? -1 : b.key === me.id ? 1 : a.title.localeCompare(b.title, 'zh-Hans-CN'));
-    owners.forEach(group => { group.count = group.tasks.length; activeGroups.push(group); });
+    owners.forEach(group => {
+      const collapsible = group.key !== me.id;
+      const collapsed = collapsible && !ownerExpanded[group.key];
+      group.count = group.tasks.length;
+      group.collapsible = collapsible;
+      group.collapsed = collapsed;
+      group.previewText = collapsible ? previewTextOf(group.tasks) : '';
+      activeGroups.push(group);
+    });
     const weekMap = {};
     expiredTasks.forEach(task => {
       const start = fmt.shanghaiWeekStart(task.deadline);
@@ -158,6 +188,9 @@ Page({
         total, done,
         rate: total ? Math.round(done / total * 100) : 0,
         rateTone: total && done === total ? 'success' : done > 0 ? 'blue' : 'muted',
+        collapsible: true,
+        collapsed: !expandedWeeks[weekStart],
+        previewText: previewTextOf(list),
         tasks: list
       };
     });
@@ -169,7 +202,25 @@ Page({
       draftPercent: detailTask ? detailTask.myPct : 0
     });
   },
-  toggleExpired() { this.setData({ showExpired: !this.data.showExpired }); },
+  applyCachedExpansion() {
+    this.applyData(this._tasks || [], this._topics || [], this.data.detailTask && this.data.detailTask.id);
+  },
+  toggleOwnerGroup(event) {
+    const key = event.currentTarget.dataset.key;
+    if (!key || key === (this.data.me && this.data.me.id)) return;
+    haptic();
+    this.setData({ ownerExpanded: { ...(this.data.ownerExpanded || {}), [key]: !(this.data.ownerExpanded || {})[key] } }, () => this.applyCachedExpansion());
+  },
+  toggleExpiredWeek(event) {
+    const weekStart = event.currentTarget.dataset.week;
+    if (!weekStart) return;
+    haptic();
+    this.setData({ expandedWeeks: { ...(this.data.expandedWeeks || {}), [weekStart]: !(this.data.expandedWeeks || {})[weekStart] } }, () => this.applyCachedExpansion());
+  },
+  showReactionHint(event) {
+    const reason = event.currentTarget.dataset.reason || '自己的任务不能点赞或点踩';
+    toast(reason);
+  },
   noop() {},
   openTask(event) {
     const id = event.currentTarget.dataset.id;

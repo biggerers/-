@@ -1205,11 +1205,31 @@ export async function createApp(options = {}) {
     callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '仅支持 JPG、PNG、WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
   } });
   const taskStudentsOf = (task, data = store.data) => data.users.filter(user => user.role === 'STUDENT' && user.status === 'ACTIVE' && (task.kind === 'PERSONAL' ? user.id === task.ownerId : (!task.recipients?.length || task.recipients.includes(user.id))));
+  const taskReactionBreakdown = (records, data = store.data) => {
+    const counts = new Map();
+    (records || []).forEach(item => {
+      const existing = counts.get(item.userId);
+      if (existing) existing.count += 1;
+      else counts.set(item.userId, { id: item.userId, count: 1 });
+    });
+    return [...counts.values()].map(entry => {
+      const user = (data.users || []).find(item => item.id === entry.id);
+      return {
+        id: entry.id,
+        displayName: user?.displayName || '同窗',
+        avatarColor: user?.avatarColor || '',
+        avatarUrl: user?.avatarUrl || '',
+        count: entry.count
+      };
+    }).sort((a, b) => b.count - a.count || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
+  };
   const taskSummary = (task, viewerId = null, data = store.data) => {
     const subject = data.subjects.find(item => item.id === task.subjectId);
     const progress = (data.taskStatuses || []).filter(item => item.taskId === task.id).map(item => ({ userId: item.userId, percent: progressPercentOf(item), note: item.note || '', updatedAt: item.updatedAt, completedAt: item.completedAt || (progressPercentOf(item) >= 100 ? item.updatedAt : null) }));
     const likes = (data.taskLikes || []).filter(item => item.taskId === task.id);
     const dislikes = (data.taskDislikes || []).filter(item => item.taskId === task.id);
+    const viewer = viewerId ? (data.users || []).find(item => item.id === viewerId) : null;
+    const canViewReactions = Boolean(viewer && (viewer.id === task.ownerId || viewer.role === 'ADMIN'));
     return {
       ...task,
       subject: subject ? { id: subject.id, name: subject.name, color: subject.color } : null,
@@ -1224,6 +1244,9 @@ export async function createApp(options = {}) {
       likedByMe: viewerId ? likes.some(item => item.userId === viewerId) : false,
       dislikeCount: dislikes.length,
       dislikedByMe: viewerId ? dislikes.some(item => item.userId === viewerId) : false,
+      canViewReactions,
+      likeBreakdown: canViewReactions ? taskReactionBreakdown(likes, data) : [],
+      dislikeBreakdown: canViewReactions ? taskReactionBreakdown(dislikes, data) : [],
       students: taskStudentsOf(task, data).map(user => publicUser(user))
     };
   };
@@ -2194,6 +2217,7 @@ export async function createApp(options = {}) {
   };
   const activitySummary = (activity, viewer, data = store.data) => {
     const canViewMemories = !isTestAccount(viewer);
+    const canViewStats = !isTestAccount(viewer);
     const likes = (data.activityLikes || []).filter(item => item.activityId === activity.id);
     const posts = canViewMemories
       ? (data.activityPosts || [])
@@ -2229,10 +2253,11 @@ export async function createApp(options = {}) {
       createdBy: activity.createdBy || null,
       canManage: canManageActivity(viewer, activity),
       canViewMemories,
-      canLike: !isTestAccount(viewer),
-      likeCount: likes.length,
-      likedByMe: likes.some(item => item.userId === viewer.id),
-      likers: activityLikeBreakdown(likes, data),
+      canViewStats,
+      canLike: canViewStats,
+      likeCount: canViewStats ? likes.length : 0,
+      likedByMe: canViewStats ? likes.some(item => item.userId === viewer.id) : false,
+      likers: canViewStats ? activityLikeBreakdown(likes, data) : [],
       createdAt: activity.createdAt,
       updatedAt: activity.updatedAt || null,
       postCount: posts.length,

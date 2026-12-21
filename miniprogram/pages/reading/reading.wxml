@@ -41,10 +41,10 @@
     <view class="recommendation mt">{{item.recommendation}}</view>
     <view class="between mt book-foot">
       <view class="row gap-sm">
-        <view wx:if="{{!item.mine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeBook">
-          <ui-icon name="heart" tone="red" size="26" /><text>{{item.likeCount || 0}}</text>
+        <view wx:if="{{!item.mine}}" class="react-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeBook" hover-class="react-btn-hover">
+          <image class="react-icon-like" src="{{item.likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" /><text>{{item.likeCount || 0}}</text>
         </view>
-        <view wx:else class="react-stat icon-inline"><ui-icon name="heart" tone="red" size="26" /><text>{{item.likeCount || 0}}</text></view>
+        <view wx:else class="react-stat"><image class="react-icon-like" src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text>{{item.likeCount || 0}}</text></view>
         <view class="react-btn comment-toggle" data-id="{{item.id}}" bindtap="toggleComments">
           <ui-icon name="comment" tone="gray" size="26" /><text>{{item.comments.length}}</text><text class="comment-arrow">{{item.expanded ? '▾' : '▸'}}</text>
         </view>

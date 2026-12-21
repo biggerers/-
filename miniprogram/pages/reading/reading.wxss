@@ -5,13 +5,12 @@
 .book-head { align-items: flex-start; }
 .book-foot { align-items: center; }
 .recommendation { background: #f7fafb; border-left: 6rpx solid #0b8f87; border-radius: 6rpx 16rpx 16rpx 6rpx; padding: 18rpx 20rpx; font-size: 26rpx; line-height: 1.7; color: #33465a; }
-.react-btn { display: inline-flex; align-items: center; gap: 6rpx; min-height: 52rpx; padding: 4rpx 18rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 23rpx; color: #53677a; line-height: 1; }
-.react-btn:active { opacity: 0.7; }
-.react-btn.liked { background: #fff1f1; border-color: #f2c4c4; color: #d34a4a; }
-.react-icon { font-size: 24rpx; line-height: 1; }
-.comment-toggle { border-color: #e2e9ed; }
+.react-btn { min-height: 52rpx; padding: 4rpx 18rpx; font-size: 23rpx; }
+.react-btn .react-icon-like, .react-btn .react-icon-dislike { width: 32rpx; height: 32rpx; }
+.react-btn.comment-toggle { color: #6e8495; }
 .comment-arrow { font-size: 20rpx; color: #8b99a8; margin-left: 2rpx; }
-.react-stat { display: inline-flex; align-items: center; gap: 6rpx; min-height: 52rpx; padding: 4rpx 8rpx; font-size: 23rpx; color: #718094; }
+.react-stat { min-height: 52rpx; padding: 4rpx 8rpx; font-size: 23rpx; }
+.react-stat .react-icon-like { width: 30rpx; height: 30rpx; }
 .comments { border-top: 1rpx dashed #e7edf0; padding-top: 18rpx; }
 .comment-row { padding: 12rpx 0; align-items: flex-start; }
 .comment-input { min-height: 100rpx; }

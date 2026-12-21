@@ -136,10 +136,46 @@ input.input { display: block; height: 88rpx; line-height: 88rpx; padding: 0 20rp
 .empty-action { display: inline-flex; margin-top: 22rpx; }
 .icon-inline { display: inline-flex; align-items: center; gap: 8rpx; }
 .notice-dot { display: inline-block; width: 14rpx; height: 14rpx; border-radius: 50%; background: #d34a4a; margin-left: 8rpx; vertical-align: middle; }
-.react-btn { min-height: 64rpx; padding: 8rpx 22rpx; gap: 8rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 25rpx; color: #53677a; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-.react-btn:active { opacity: 0.72; }
-.react-btn.liked { background: #fff1f1; border-color: #f2c4c4; color: #d34a4a; }
-.react-btn.suggest { background: #f6f8fb; border-color: #dfe7ee; color: #53677a; }
+.react-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6rpx; min-height: 64rpx; padding: 8rpx 22rpx; border-radius: 999rpx; border: 1rpx solid #e2eaf0; background: linear-gradient(180deg, #ffffff, #f7fafc); color: #6e8495; font-size: 25rpx; font-weight: 700; line-height: 1; box-shadow: 0 2rpx 6rpx rgba(24, 49, 75, 0.05); transition: transform .16s ease, background .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease; }
+.react-btn:active, .react-btn-hover { transform: scale(0.95); }
+.react-btn.liked { border-color: #f6c8d6; background: linear-gradient(180deg, #fff7fa, #ffe9f0); color: #d73762; box-shadow: 0 3rpx 10rpx rgba(224, 72, 122, 0.16); }
+.react-btn.disliked { border-color: #c6d7e8; background: linear-gradient(180deg, #f8fbff, #e7f0f9); color: #3c5672; box-shadow: 0 3rpx 10rpx rgba(63, 94, 129, 0.15); }
+.react-btn.suggest { background: linear-gradient(180deg, #fbfcfd, #f3f7fa); border-color: #dfe7ee; color: #53677a; box-shadow: none; }
+.react-btn.is-readonly { background: linear-gradient(180deg, #fbfcfd, #f3f6f8); border-color: #e6edf1; color: #9aa9b6; box-shadow: none; }
+.react-btn.is-readonly:active { transform: none; }
+.react-icon-like, .react-icon-dislike { display: block; flex: none; width: 36rpx; height: 36rpx; filter: drop-shadow(0 2rpx 2rpx rgba(84, 64, 82, 0.14)); transition: transform .16s ease; }
+.react-btn.liked .react-icon-like, .react-btn.disliked .react-icon-dislike { animation: react-icon-pop .4s cubic-bezier(.34, 1.56, .64, 1); }
+.react-btn-hover .react-icon-like, .react-btn-hover .react-icon-dislike, .react-btn:active .react-icon-like, .react-btn:active .react-icon-dislike { transform: scale(0.86); }
+.react-btn.is-readonly .react-icon-like, .react-btn.is-readonly .react-icon-dislike { filter: none; opacity: 0.72; }
+.react-btn.is-readonly:active .react-icon-like, .react-btn.is-readonly:active .react-icon-dislike { transform: none; }
+@keyframes react-icon-pop { 0% { transform: scale(0.74) rotate(-8deg); } 55% { transform: scale(1.22) rotate(4deg); } 100% { transform: scale(1) rotate(0); } }
 .react-stat { display: inline-flex; align-items: center; gap: 6rpx; min-height: 64rpx; padding: 8rpx 12rpx; font-size: 24rpx; color: #718094; }
+.react-stat .react-icon-like, .react-stat .react-icon-dislike { width: 32rpx; height: 32rpx; }
+.react-group { display: flex; align-items: center; gap: 10rpx; flex-shrink: 0; margin-left: 14rpx; }
+.react-group-readonly { flex-direction: column; align-items: flex-end; gap: 6rpx; }
+.react-readonly-note { display: inline-flex; align-items: center; gap: 4rpx; font-size: 20rpx; line-height: 1.3; color: #93a3b0; white-space: nowrap; }
+.react-readonly-pills { display: flex; align-items: center; gap: 8rpx; }
+.react-group-readonly .react-btn { pointer-events: none; }
+.task-readonly-hint { display: flex; align-items: center; gap: 8rpx; margin-top: 14rpx; padding: 12rpx 16rpx; border-radius: 14rpx; background: #f4f7f9; border: 1rpx dashed #dce5eb; color: #7f91a0; font-size: 22rpx; line-height: 1.5; }
+.task-readonly-hint image, .task-readonly-hint .ui-icon { flex: none; }
+.task-received { margin-top: 22rpx; padding: 22rpx; border-radius: 22rpx; border: 1rpx solid #f4dce6; background: linear-gradient(160deg, #fff9fb 0%, #f5faff 100%); box-shadow: 0 4rpx 18rpx rgba(34, 59, 86, 0.04); }
+.task-received-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.task-received-title { display: flex; align-items: center; gap: 8rpx; font-size: 26rpx; font-weight: 700; color: #2c4054; }
+.task-received-title image { width: 32rpx; height: 32rpx; flex: none; filter: drop-shadow(0 2rpx 2rpx rgba(216, 66, 109, 0.18)); }
+.task-received-summary { flex-shrink: 0; font-size: 21rpx; color: #8c9ba8; }
+.task-received-empty { padding: 18rpx 0 2rpx; font-size: 23rpx; line-height: 1.6; color: #93a2ae; }
+.task-received-block { margin-top: 18rpx; }
+.task-received-label { display: flex; align-items: center; gap: 8rpx; font-size: 23rpx; font-weight: 600; color: #6e8495; }
+.task-received-label.like { color: #c7355c; }
+.task-received-label.dislike { color: #48617c; }
+.task-received-label image { width: 28rpx; height: 28rpx; flex: none; }
+.task-received-total { margin-left: auto; font-size: 20rpx; font-weight: 500; color: #93a2ae; }
+.task-received-list { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 10rpx; }
+.task-received-chip { display: inline-flex; align-items: center; gap: 6rpx; padding: 4rpx 14rpx 4rpx 6rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #eef1f4; box-shadow: 0 2rpx 6rpx rgba(24, 49, 75, 0.04); font-size: 23rpx; color: #40586d; line-height: 1.3; }
+.task-received-chip.like { border-color: #f7dce5; background: #fffafb; }
+.task-received-chip.dislike { border-color: #dce6f0; background: #f9fbfe; }
+.task-received-name { max-width: 200rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.task-received-count { font-weight: 800; color: #d73762; font-variant-numeric: tabular-nums; }
+.task-received-chip.dislike .task-received-count { color: #45617f; }
 .reply-tag { font-size: 22rpx; color: #0b8f87; background: #e9f7f4; border-radius: 8rpx; padding: 2rpx 8rpx; margin-right: 8rpx; }
 .comment-reply-btn { color: #0b8f87; font-size: 24rpx; padding: 8rpx 0 0; }

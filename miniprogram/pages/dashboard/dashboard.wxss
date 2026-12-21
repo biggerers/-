@@ -19,7 +19,9 @@
 .leader-reactions { display: flex; align-items: center; justify-content: flex-end; gap: 8rpx; margin-top: 2rpx; font-size: 21rpx; }
 .leader-heart { color: #c85a5a; }
 .leader-dislike { color: #5d7185; }
-.leader-dislike-icon { font-size: 22rpx; line-height: 1; }
+.leader-heart-icon, .leader-dislike-icon { width: 28rpx; height: 28rpx; flex: none; }
+.react-mini-icon { width: 26rpx; height: 26rpx; flex: none; }
+.leader-reactions .icon-inline { gap: 4rpx; }
 .stat .num.stat-reaction-num { font-size: 28rpx; line-height: 1.6; }
 .goal-hero { background: linear-gradient(135deg, #102d46, #1a4666); color: #fff; border-radius: 26rpx; padding: 30rpx; margin-bottom: 24rpx; }
 .hero-emoji { font-size: 30rpx; line-height: 1; }
@@ -52,10 +54,8 @@
 .task-modal-head { padding: 24rpx 28rpx 18rpx; align-items: flex-start; }
 .task-detail-content { font-size: 32rpx; line-height: 1.55; font-weight: 600; color: #1c2b3f; word-break: break-word; }
 .task-reactions { display: flex; align-items: center; gap: 16rpx; margin-top: 22rpx; }
-.react-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8rpx; min-height: 60rpx; padding: 8rpx 24rpx; border-radius: 999rpx; background: #fff; border: 1rpx solid #e2e9ed; font-size: 26rpx; color: #53677a; line-height: 1; }
-.react-btn .react-icon { font-size: 28rpx; line-height: 1; }
-.react-btn.liked { background: #fff1f1; border-color: #f2c4c4; color: #d34a4a; }
-.react-btn.disliked { background: #e9eff4; border-color: #c5d3dd; color: #33465a; }
+.task-reactions .react-btn { min-width: 112rpx; min-height: 72rpx; padding: 10rpx 24rpx; font-size: 27rpx; }
+.task-reactions .react-icon-like, .task-reactions .react-icon-dislike { width: 40rpx; height: 40rpx; }
 .task-progress-panel { margin-top: 24rpx; padding: 20rpx 22rpx 8rpx; background: #f7fafb; border-radius: 18rpx; }
 .progress-pct { font-size: 34rpx; font-weight: 700; color: #0b8f87; }
 .task-slider { margin: 6rpx 0 0; }
