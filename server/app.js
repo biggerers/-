@@ -776,7 +776,9 @@ export async function createApp(options = {}) {
   }));
 
   app.post('/api/practice/available', auth, (req, res) => {
-    const userId = req.user.role === 'ADMIN' ? text(req.body.userId || req.user.id) : req.user.id;
+    const requestedUserId = text(req.body.userId, 40);
+    if (req.user.role === 'ADMIN' && requestedUserId && !(viewOf(req).users || []).some(user => user.id === requestedUserId && user.role === 'STUDENT')) fail(404, '学生不存在', 'NOT_FOUND');
+    const userId = req.user.role === 'ADMIN' ? (requestedUserId || req.user.id) : req.user.id;
     const questions = availableQuestions(viewOf(req), userId, req.body);
     send(res, { count: questions.length, totalScore: questions.reduce((sum, question) => sum + Number(question.fullScore), 0), questions: questions.map(question => publicQuestion(question, req.user.role === 'ADMIN')) });
   });
@@ -1799,9 +1801,16 @@ export async function createApp(options = {}) {
   app.post('/api/help-requests', auth, asyncRoute(async (req, res) => {
     if (req.user.role !== 'STUDENT') fail(403, '仅学生可发起同伴互助', 'FORBIDDEN');
     if (!text(req.body.question) || !text(req.body.attempted)) fail(400, '请填写问题和已经尝试的方法', 'MISSING_FIELDS');
+    const toUserId = text(req.body.toUserId, 40);
+    const toUser = (viewOf(req).users || []).find(user => user.id === toUserId && user.role === 'STUDENT' && user.status === 'ACTIVE');
+    if (!toUser) fail(400, '请选择需要帮助的同学', 'INVALID_TARGET');
+    if (toUserId === req.user.id) fail(400, '不能向自己发起互助请求', 'INVALID_TARGET');
+    forbidTestPeerInteraction(req.user, toUserId);
+    const subjectId = text(req.body.subjectId, 40);
+    if (subjectId && !store.data.subjects.some(subject => subject.id === subjectId && subject.status === 'ENABLED')) fail(400, '请选择有效科目', 'INVALID_SUBJECT');
     const id = uid('help');
     await store.transaction(data => {
-      data.helpRequests.push({ id, fromUserId: req.user.id, toUserId: text(req.body.toUserId), subjectId: text(req.body.subjectId), question: text(req.body.question, 1000), attempted: text(req.body.attempted, 1000), hintWanted: text(req.body.hintWanted, 1000), showQuestion: Boolean(req.body.showQuestion), status: 'OPEN', createdAt: now() });
+      data.helpRequests.push({ id, fromUserId: req.user.id, toUserId: toUser.id, subjectId, question: text(req.body.question, 1000), attempted: text(req.body.attempted, 1000), hintWanted: text(req.body.hintWanted, 1000), showQuestion: Boolean(req.body.showQuestion), status: 'OPEN', createdAt: now() });
       addAudit(data, req.user.id, 'HELP_REQUESTED', 'HELP_REQUEST', id, '发起结构化同伴互助');
     });
     send(res, (viewOf(req).helpRequests || []).find(item => item.id === id), 201);

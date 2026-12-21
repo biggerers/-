@@ -1892,3 +1892,50 @@ test('特殊测试账号 test：内容隔离与跨用户查看规则', { timeout
   const testCommentPeerProject = await request(base, '/api/projects/project_demo_3/comments', { token: test, method: 'POST', body: { content: '越权评论同伴项目' } });
   assert.equal(testCommentPeerProject.status, 404);
 });
+
+test('权限加固：互助请求仅可指向其他在校学生，组卷可用题校验目标学生', async t => {
+  const { base } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const wang = await login(base, 'wangsy', '1');
+  const zhang = await login(base, 'zhangxy', '1');
+
+  const missingTarget = await request(base, '/api/help-requests', { token: wang, method: 'POST', body: { toUserId: 'user_unknown', subjectId: 'sub_math', question: '几何辅助线怎么找？', attempted: '已经标出已知边。' } });
+  assert.equal(missingTarget.status, 400);
+  assert.equal(missingTarget.body.error.code, 'INVALID_TARGET');
+  const selfTarget = await request(base, '/api/help-requests', { token: wang, method: 'POST', body: { toUserId: 'user_wang', subjectId: 'sub_math', question: '几何辅助线怎么找？', attempted: '已经标出已知边。' } });
+  assert.equal(selfTarget.status, 400);
+  assert.equal(selfTarget.body.error.code, 'INVALID_TARGET');
+  const invalidSubject = await request(base, '/api/help-requests', { token: wang, method: 'POST', body: { toUserId: 'user_zhang', subjectId: 'sub_unknown', question: '几何辅助线怎么找？', attempted: '已经标出已知边。' } });
+  assert.equal(invalidSubject.status, 400);
+  assert.equal(invalidSubject.body.error.code, 'INVALID_SUBJECT');
+
+  const created = await request(base, '/api/help-requests', { token: wang, method: 'POST', body: { toUserId: 'user_zhang', subjectId: 'sub_math', question: '几何辅助线怎么找？', attempted: '已经标出已知边。' } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.data.toUserId, 'user_zhang');
+  const helpId = created.body.data.id;
+  const nonTargetPatch = await request(base, `/api/help-requests/${helpId}`, { token: wang, method: 'PATCH', body: { status: 'ACCEPTED', responseHint: '自己回应' } });
+  assert.equal(nonTargetPatch.status, 404);
+  const targetPatch = await request(base, `/api/help-requests/${helpId}`, { token: zhang, method: 'PATCH', body: { status: 'ACCEPTED', responseHint: '先连中点试试' } });
+  assert.equal(targetPatch.status, 200, JSON.stringify(targetPatch.body));
+  assert.equal(targetPatch.body.data.status, 'ACCEPTED');
+
+  const createdUser = await request(base, '/api/users', { token: admin, method: 'POST', body: { account: 'test', displayName: '测试用户', role: 'STUDENT', initialPassword: 'Test@1234' } });
+  assert.equal(createdUser.status, 201, JSON.stringify(createdUser.body));
+  const testUser = createdUser.body.data.user;
+  const test = await login(base, 'test', 'Test@1234');
+  const testHelp = await request(base, '/api/help-requests', { token: test, method: 'POST', body: { toUserId: 'user_zhang', subjectId: 'sub_math', question: '测试提问', attempted: '测试尝试' } });
+  assert.equal(testHelp.status, 403);
+  assert.equal(testHelp.body.error.code, 'TEST_READ_ONLY');
+
+  const adminAvailableUnknown = await request(base, '/api/practice/available', { token: admin, method: 'POST', body: { userId: 'user_unknown', subjectId: 'sub_math' } });
+  assert.equal(adminAvailableUnknown.status, 404);
+  assert.equal(adminAvailableUnknown.body.error.code, 'NOT_FOUND');
+  const adminAvailableTest = await request(base, '/api/practice/available', { token: admin, method: 'POST', body: { userId: testUser.id, subjectId: 'sub_math' } });
+  assert.equal(adminAvailableTest.status, 404);
+  const adminAvailable = await request(base, '/api/practice/available', { token: admin, method: 'POST', body: { userId: 'user_wang', subjectId: 'sub_math' } });
+  assert.equal(adminAvailable.status, 200, JSON.stringify(adminAvailable.body));
+  assert.ok(adminAvailable.body.data.count > 0);
+  const studentAvailable = await request(base, '/api/practice/available', { token: wang, method: 'POST', body: { userId: 'user_zhang', subjectId: 'sub_math' } });
+  assert.equal(studentAvailable.status, 200);
+  assert.ok(studentAvailable.body.data.count > 0);
+});

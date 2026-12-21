@@ -40,7 +40,7 @@ const locationTextOf = activity => {
 Page({
   data: {
     editingId: '',
-    loading: false,
+    loading: true,
     saving: false,
     status: '',
     types: [...ACTIVITY_TYPES],
@@ -70,10 +70,16 @@ Page({
   },
   onLoad(options) {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    const cached = getApp().globalData && getApp().globalData.user;
+    if (cached && String(cached.account || '').trim().toLowerCase() === 'test') {
+      toast('测试账号仅可查看活动内容');
+      setTimeout(() => this.goBack(), 500);
+      return;
+    }
     this._unloaded = false;
     let editingId = options && options.id ? options.id : '';
     try { editingId = decodeURIComponent(editingId); } catch (error) {}
-    this.setData({ editingId, loading: Boolean(editingId) });
+    this.setData({ editingId, loading: true });
     this.init(editingId);
   },
   onUnload() {
@@ -93,7 +99,7 @@ Page({
         return;
       }
       const collection = await request('/api/activities');
-      if (editingId && collection.canPublish === false) {
+      if (collection.canPublish === false) {
         toast('测试账号仅可查看活动内容');
         setTimeout(() => this.goBack(), 500);
         return;
@@ -283,6 +289,11 @@ Page({
   },
   async saveActivity() {
     if (this.data.saving) return;
+    const me = getApp().globalData && getApp().globalData.user;
+    if (me && String(me.account || '').trim().toLowerCase() === 'test') {
+      toast('测试账号仅可查看活动内容');
+      return;
+    }
     const { editingId, form, existingImages, newFiles, posterFile, removePoster } = this.data;
     const isCreating = !editingId;
     const type = form.type === OTHER_VALUE ? String(form.customType || '').trim() : form.type;
