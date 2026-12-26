@@ -149,10 +149,10 @@
           <view class="stat"><text class="num stat-reaction-num">赞 {{selectedLeader.likedCount || 0}} · 踩 {{selectedLeader.dislikedCount || 0}}</text><text class="lbl">同伴评价</text></view>
         </view>
         <view wx:if="{{!selectedLeader.tasks.length}}" class="empty"><view class="empty-title">本周没有任务</view></view>
-        <view wx:for="{{selectedLeader.tasks}}" wx:key="id" class="task-card mt-sm row-click" data-id="{{item.id}}" bindtap="openTask">
+        <view wx:for="{{selectedLeader.tasks}}" wx:key="id" class="task-card mt-sm row-click tone-{{item.progressTone}}" data-id="{{item.id}}" bindtap="openTask">
           <view class="between">
-            <view class="badge {{item.isTopic ? 'badge-warning' : 'badge-blue'}}">{{item.isTopic ? (item.topicName || '专题任务') : (item.ownerName || '成员') + '的个人任务'}}</view>
-            <view class="strong">{{item.percent}}%</view>
+            <view class="badge {{item.isTopic ? 'badge-warning' : 'badge-blue'}}">{{item.isTopic ? (item.topicName || '专题任务') : '个人任务'}}</view>
+            <view class="strong task-card-pct">{{item.percent}}%</view>
           </view>
           <view class="strong mt-sm">{{item.title}}</view>
           <view class="between mt-sm">
@@ -242,7 +242,12 @@
             <text class="progress-pct">{{draftPercent}}%</text>
           </view>
           <view class="progress-track mt-sm"><view class="progress-value" style="width: {{draftPercent}}%"></view></view>
-          <slider class="task-slider" min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" backgroundColor="#e7eef1" block-size="22" bindchange="onDraftChange" bindchanging="onDraftChange" />
+          <view class="task-slider-wrap">
+            <slider class="task-slider" min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" backgroundColor="#e7eef1" block-size="24" bindchange="onDraftChange" bindchanging="onDraftChange" />
+          </view>
+          <view class="task-quick-row">
+            <view wx:for="{{progressPresets}}" wx:key="*this" class="task-quick-chip {{draftPercent === item ? 'is-active' : ''}}" data-value="{{item}}" bindtap="setDraftPercent">{{item}}%</view>
+          </view>
         </view>
         <view wx:if="{{taskError}}" class="form-error">{{taskError}}</view>
       </scroll-view>

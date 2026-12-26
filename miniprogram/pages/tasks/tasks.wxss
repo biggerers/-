@@ -5,8 +5,8 @@
 .peer-group-head.is-toggle:active { background: #f1f9f8; }
 .peer-group-main { min-width: 0; }
 .peer-group-title-row { align-items: center; gap: 10rpx; }
+.peer-group-title-row > .badge, .peer-group-title-row > .peer-group-arrow, .peer-group-title-row > .small { flex-shrink: 0; }
 .peer-group-preview { margin-top: 6rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 21rpx; line-height: 1.5; color: #8b9aa7; }
-.peer-group-more { color: #0b8f87; font-weight: 600; }
 .peer-group-arrow { flex: none; width: 36rpx; height: 36rpx; display: flex; align-items: center; justify-content: center; font-size: 32rpx; line-height: 1; color: #8d9ba6; transition: transform .18s ease, color .18s ease; }
 .peer-group-arrow.is-open { transform: rotate(90deg); color: #0b8f87; }
 .expired-group .peer-group-head { padding: 16rpx 16rpx; background: #f7fafb; border: 1rpx solid #eef3f5; }
@@ -14,14 +14,32 @@
 .expired-user-group { margin: 6rpx 0 14rpx 10rpx; padding-left: 14rpx; border-left: 4rpx solid #e5eef1; }
 .expired-group .expired-user-group .peer-group-head { padding: 12rpx 12rpx; background: #fcfdfe; border: 1rpx solid #f0f4f6; }
 .expired-group .expired-user-group .peer-group-head:active { background: #eff7f6; }
-.task-row { padding: 20rpx 16rpx; border-radius: 16rpx; background: #fbfcfd; margin-bottom: 12rpx; border: 1rpx solid #eef3f5; }
-.task-row-foot { align-items: center; }
+.task-row { padding: 20rpx 16rpx; border-radius: 16rpx; background: #fbfcfd; margin-bottom: 12rpx; border: 1rpx solid #eef3f5; border-left: 6rpx solid #dbe5ea; box-sizing: border-box; }
+.task-row.tone-zero { background: #fbfcfd; border-color: #e9eff2; border-left-color: #c8d6df; }
+.task-row.tone-low { background: #fffaf2; border-color: #f2e4cd; border-left-color: #e2a650; }
+.task-row.tone-mid { background: #f4f9fd; border-color: #dce9f5; border-left-color: #5a97cd; }
+.task-row.tone-near { background: #f1faf8; border-color: #d2ece7; border-left-color: #24a99c; }
+.task-row.tone-done { background: #edf8f2; border-color: #cfe8d9; border-left-color: #2ca46f; }
+.task-head { align-items: flex-start; gap: 12rpx; }
+.task-main { flex: 1; min-width: 0; flex-wrap: wrap; row-gap: 4rpx; gap: 10rpx; align-items: center; }
+.task-main .badge { flex-shrink: 0; }
+.task-subject { min-width: 0; max-width: 100%; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
+.task-deadline { flex-shrink: 0; }
+.task-pct { flex: none; margin-left: 2rpx; font-size: 28rpx; font-weight: 700; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.task-row.tone-zero .task-pct { color: #718094; }
+.task-row.tone-low .task-pct { color: #b86a14; }
+.task-row.tone-mid .task-pct { color: #3f7fb8; }
+.task-row.tone-near .task-pct { color: #0b8f87; }
+.task-row.tone-done .task-pct { color: #1a9163; }
+.task-row .task-pct.overdue-text { color: #b54444; }
+.task-row-foot { align-items: center; gap: 8rpx; flex-wrap: wrap; }
 .overdue-text { color: #b54444; }
 .task-row .react-btn { min-height: 56rpx; padding: 6rpx 16rpx; font-size: 23rpx; }
 .task-row .react-icon-like, .task-row .react-icon-dislike { width: 32rpx; height: 32rpx; }
 .task-row .react-group-readonly .react-btn { min-height: 44rpx; padding: 2rpx 12rpx; font-size: 21rpx; }
 .task-row .react-group-readonly .react-icon-like, .task-row .react-group-readonly .react-icon-dislike { width: 28rpx; height: 28rpx; }
 .task-row .react-readonly-note { font-size: 19rpx; }
+.task-row-foot .react-group { margin-left: 0; }
 .task-received .task-received-chip .avatar { flex: none; }
 .note-box { background: #f7fafb; border-radius: 16rpx; padding: 18rpx; font-size: 25rpx; color: #53677a; line-height: 1.6; }
 .detail-thumb { width: 196rpx; height: 196rpx; border-radius: 14rpx; background: #f0f4f6; }
@@ -37,9 +55,8 @@
 .task-reactions { display: flex; align-items: center; gap: 16rpx; margin-top: 22rpx; }
 .task-reactions .react-btn { min-width: 112rpx; min-height: 72rpx; padding: 10rpx 24rpx; font-size: 27rpx; }
 .task-reactions .react-icon-like, .task-reactions .react-icon-dislike { width: 40rpx; height: 40rpx; }
-.task-progress-panel { margin-top: 24rpx; padding: 20rpx 22rpx 8rpx; background: #f7fafb; border-radius: 18rpx; }
+.task-progress-panel { margin-top: 24rpx; padding: 20rpx 22rpx 18rpx; background: #f7fafb; border-radius: 18rpx; }
 .progress-pct { font-size: 34rpx; font-weight: 700; color: #0b8f87; }
-.task-slider { margin: 6rpx 0 0; }
 .task-modal-foot { padding: 16rpx 24rpx calc(18rpx + env(safe-area-inset-bottom)); }
 .task-save-btn { min-width: 190rpx; }
 .task-form-head { align-items: center; padding: 26rpx 28rpx 18rpx; }

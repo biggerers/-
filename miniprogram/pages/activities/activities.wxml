@@ -40,10 +40,10 @@
         </view>
       </scroll-view>
       <view class="act-memory-grid">
-        <template is="memory-cover" data="{{item: memoryFeatured, featured: true, imageMap: imageMap}}" />
+        <template is="memory-cover" data="{{item: memoryFeatured, featured: true, imageMap: imageMap, likeBursts: likeBursts}}" />
         <view wx:if="{{memoryRest.length}}" class="act-memory-rest">
           <block wx:for="{{memoryRest}}" wx:key="id">
-            <template is="memory-cover" data="{{item: item, featured: false, imageMap: imageMap}}" />
+            <template is="memory-cover" data="{{item: item, featured: false, imageMap: imageMap, likeBursts: likeBursts}}" />
           </block>
         </view>
       </view>
@@ -96,9 +96,15 @@
 
 <template name="activity-card">
   <view class="card act-card">
-    <view class="act-title-row">
+    <view class="act-head">
       <view class="act-title">{{item.title}}</view>
-      <text class="act-date">{{item.dateText}}</text>
+      <view class="act-meta">
+        <view class="act-type tone-{{item.typeTone}}">
+          <view class="act-type-dot tone-{{item.typeTone}}"></view>
+          <text class="act-type-text">{{item.type}}</text>
+        </view>
+        <text class="act-date">{{item.dateText}}</text>
+      </view>
     </view>
 
     <view wx:if="{{item.description}}" class="act-desc-block">
@@ -163,16 +169,16 @@
     </view>
 
     <view class="act-foot">
-      <view class="act-loc {{item.hasCoord ? 'is-link' : ''}}" data-id="{{item.id}}" bindtap="openLocation">
+      <view class="act-loc {{item.hasCoord ? 'is-link' : ''}}" data-id="{{item.id}}" catchtap="openLocation">
         <ui-icon name="home" tone="teal" size="24" />
-        <text class="act-loc-text">{{item.locationName}}{{item.address ? ' · ' + item.address : ''}}</text>
+        <text class="act-loc-text">{{item.locationName || '地点待定'}}{{item.address ? ' · ' + item.address : ''}}</text>
       </view>
       <view class="act-foot-actions">
         <block wx:if="{{item.canManage}}">
-          <view class="act-manage-btn" data-id="{{item.id}}" catchtap="openEditActivity" aria-label="编辑活动"><ui-icon name="edit" tone="gray" size="28" /></view>
-          <view class="act-manage-btn danger" data-id="{{item.id}}" catchtap="removeActivity" aria-label="删除活动"><ui-icon name="trash" tone="red" size="28" /></view>
+          <view class="act-manage-btn" data-id="{{item.id}}" catchtap="openEditActivity" aria-label="编辑活动"><ui-icon name="edit" tone="gray" size="26" /></view>
+          <view class="act-manage-btn danger" data-id="{{item.id}}" catchtap="removeActivity" aria-label="删除活动"><ui-icon name="trash" tone="red" size="26" /></view>
         </block>
-        <view wx:if="{{item.canLike !== false}}" class="react-btn act-like-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="likeActivity" hover-class="act-like-btn-hover" hover-stay-time="90" aria-label="为活动点赞，可连续点赞累加">
+        <view wx:if="{{item.canLike !== false}}" class="react-btn act-like-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="likeActivity" hover-class="act-like-btn-hover" hover-stay-time="90" aria-label="为活动点赞，可连续点赞累加">
           <image class="act-like-heart" src="{{item.likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" />
           <text class="act-like-count">{{item.likeCount || 0}}</text>
           <view class="act-like-burst-layer" aria-hidden="true">
@@ -180,7 +186,8 @@
           </view>
         </view>
         <view wx:if="{{item.canViewMemories}}" class="act-plus-btn {{postDraftFlags[item.id] || postResume[item.id] || postContents[item.id] || (postFiles[item.id] && postFiles[item.id].length) || postVideos[item.id] ? 'has-draft' : ''}}" data-id="{{item.id}}" bindtouchstart="onMemoryPlusTouchStart" bindtap="onMemoryPlusTap" bindlongpress="onMemoryPlusLongPress" aria-label="写评论/回忆：长按写文字，点击上传图片或视频">
-          <ui-icon name="comment" tone="teal" size="42" />
+          <ui-icon name="comment" tone="teal" size="32" />
+          <text wx:if="{{item.commentCount}}" class="act-action-count">{{item.commentCount}}</text>
         </view>
       </view>
     </view>
@@ -228,30 +235,17 @@
 <template name="memory-cover">
   <view class="act-cover {{featured ? 'act-cover-featured' : 'act-cover-small'}}" data-id="{{item.id}}" bindtap="openMemoryDetail" hover-class="act-cover-hover" hover-stay-time="80" aria-label="查看活动回忆：{{item.title}}">
     <view class="act-cover-body">
-      <view class="act-cover-head">
-        <view class="act-cover-title">{{item.title}}</view>
-        <view wx:if="{{item.canViewStats}}" class="act-cover-stats">
-          <view class="act-cover-stat is-like" aria-label="点赞 {{item.likeCount || 0}}">
-            <image class="act-cover-stat-icon" src="/assets/icons/activity-heart-on.png" mode="aspectFit" />
-            <text class="act-cover-stat-num">{{item.likeCount || 0}}</text>
+      <view class="act-head">
+        <view class="act-title">{{item.title}}</view>
+        <view class="act-meta">
+          <view class="act-type tone-{{item.typeTone}}">
+            <view class="act-type-dot tone-{{item.typeTone}}"></view>
+            <text class="act-type-text">{{item.type}}</text>
           </view>
-          <view class="act-cover-stat is-comment" aria-label="评论 {{item.commentCount || 0}}">
-            <ui-icon name="comment" tone="gray" size="26" />
-            <text class="act-cover-stat-num">{{item.commentCount || 0}}</text>
-          </view>
+          <text class="act-date">{{item.dateText}}</text>
         </view>
       </view>
       <view wx:if="{{item.description}}" class="act-cover-desc">{{item.description}}</view>
-      <view class="act-cover-meta">
-        <view class="act-cover-type">
-          <view class="act-cover-dot tone-{{item.typeTone}}"></view>
-          <text>{{item.type}}</text>
-        </view>
-        <text class="act-cover-sep">·</text>
-        <text>{{item.dateText}}</text>
-        <text wx:if="{{item.coverTotal}}" class="act-cover-sep">·</text>
-        <text wx:if="{{item.coverTotal}}">{{item.coverTotal}} 张</text>
-      </view>
     </view>
     <view class="act-cover-media">
       <view wx:if="{{item.coverImages.length}}" class="act-cover-collage n{{item.coverImages.length}}">
@@ -262,6 +256,29 @@
       </view>
       <view wx:else class="act-cover-fallback tone-{{item.typeTone}}">
         <text class="act-cover-initial">{{item.typeMark}}</text>
+      </view>
+    </view>
+    <view class="act-foot">
+      <view class="act-loc {{item.hasCoord ? 'is-link' : ''}}" data-id="{{item.id}}" catchtap="openLocation">
+        <ui-icon name="home" tone="teal" size="24" />
+        <text class="act-loc-text">{{item.locationName || '地点待定'}}{{item.address ? ' · ' + item.address : ''}}</text>
+      </view>
+      <view class="act-foot-actions">
+        <block wx:if="{{item.canManage}}">
+          <view class="act-manage-btn" data-id="{{item.id}}" catchtap="openEditActivity" aria-label="编辑活动"><ui-icon name="edit" tone="gray" size="26" /></view>
+          <view class="act-manage-btn danger" data-id="{{item.id}}" catchtap="removeActivity" aria-label="删除活动"><ui-icon name="trash" tone="red" size="26" /></view>
+        </block>
+        <view wx:if="{{item.canLike !== false}}" class="react-btn act-like-btn {{item.likedByMe ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="likeActivity" hover-class="act-like-btn-hover" hover-stay-time="90" aria-label="为活动点赞，可连续点赞累加">
+          <image class="act-like-heart" src="{{item.likedByMe ? '/assets/icons/activity-heart-on.png' : '/assets/icons/activity-heart.png'}}" mode="aspectFit" />
+          <text class="act-like-count">{{item.likeCount || 0}}</text>
+          <view class="act-like-burst-layer" aria-hidden="true">
+            <text wx:for="{{likeBursts[item.id]}}" wx:for-item="burst" wx:for-index="burstIndex" wx:key="id" class="act-like-burst" style="margin-left: {{burst.offset}}rpx;">+1</text>
+          </view>
+        </view>
+        <view wx:if="{{item.canViewMemories}}" class="act-plus-btn" data-id="{{item.id}}" catchtap="openMemoryDetail" aria-label="查看评论与回忆">
+          <ui-icon name="comment" tone="teal" size="32" />
+          <text wx:if="{{item.commentCount}}" class="act-action-count">{{item.commentCount}}</text>
+        </view>
       </view>
     </view>
   </view>

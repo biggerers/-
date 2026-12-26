@@ -13,8 +13,33 @@ const thisSaturday = () => {
 const previewTextOf = tasks => {
   const list = tasks || [];
   const titles = list.slice(0, 2).map(task => String(task.note || task.subjectName || '任务').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (!titles.length) return '点击展开查看全部任务';
+  if (!titles.length) return '暂无任务';
   return `${titles.join(' · ')}${list.length > 2 ? ' 等' : ''}`;
+};
+
+const progressToneOf = percent => {
+  const value = Number(percent) || 0;
+  if (value >= 100) return 'done';
+  if (value >= 70) return 'near';
+  if (value >= 40) return 'mid';
+  if (value > 0) return 'low';
+  return 'zero';
+};
+
+const progressSort = (a, b) => (Number(a.pct) || 0) - (Number(b.pct) || 0) || new Date(a.deadline || 0) - new Date(b.deadline || 0);
+
+const weekPreviewTextOf = (groups, meId) => {
+  const list = groups || [];
+  const partnerGroups = list.filter(group => group.key !== 'shared');
+  const sharedGroup = list.find(group => group.key === 'shared');
+  const parts = partnerGroups.map(group => {
+    const isSelf = group.owner && group.owner.id === meId;
+    const name = isSelf ? '我' : (group.owner && group.owner.displayName) || '同窗';
+    return `${name} ${group.done}/${group.count}`;
+  });
+  if (sharedGroup) parts.push(`公共 ${sharedGroup.done}/${sharedGroup.count}`);
+  if (!parts.length) return '暂无任务';
+  return partnerGroups.length ? `${partnerGroups.length} 位伙伴 · ${parts.join(' · ')}` : parts.join(' · ');
 };
 
 Page({
@@ -38,6 +63,7 @@ Page({
     images: [],
     imageLoading: false,
     draftPercent: 0,
+    progressPresets: [0, 25, 50, 75, 100],
     savingProgress: false,
     taskError: '',
     likeBusy: false,
@@ -128,6 +154,7 @@ Page({
       return {
         ...task,
         pct, myPct, overdue,
+        progressTone: progressToneOf(pct),
         subjectName: (task.subject && task.subject.name) || '通用',
         deadlineText: task.deadline ? fmt.date(task.deadline) : '无截止',
         deadlineFullText: task.deadline ? fmt.date(task.deadline, true) : '无截止时间',
@@ -153,15 +180,15 @@ Page({
         })
       };
     };
-    const activeTasks = all.filter(isActive).map(decorate);
-    const expiredTasks = all.filter(task => !isActive(task)).map(decorate);
+    const activeTasks = all.filter(isActive).map(decorate).sort(progressSort);
+    const expiredTasks = all.filter(task => !isActive(task)).map(decorate).sort(progressSort);
     const activeGroups = [];
     const shared = activeTasks.filter(task => task.kind !== 'PERSONAL');
     if (shared.length) activeGroups.push({ key: 'shared', title: '公共与专题任务', owner: null, count: shared.length, tasks: shared, collapsible: false, collapsed: false, previewText: '' });
     const ownerMap = {};
     activeTasks.filter(task => task.kind === 'PERSONAL').forEach(task => {
       const key = task.ownerId || 'unknown';
-      if (!ownerMap[key]) ownerMap[key] = { key, owner: task.owner || null, title: `${(task.owner && task.owner.displayName) || '同窗'}${key === me.id ? '（我）' : ''} 的个人任务`, tasks: [] };
+      if (!ownerMap[key]) ownerMap[key] = { key, owner: task.owner || null, title: `${(task.owner && task.owner.displayName) || '同窗'}${key === me.id ? '（我）' : ''}`, tasks: [] };
       ownerMap[key].tasks.push(task);
     });
     const owners = Object.values(ownerMap).sort((a, b) => a.key === me.id ? -1 : b.key === me.id ? 1 : a.title.localeCompare(b.title, 'zh-Hans-CN'));
@@ -182,7 +209,7 @@ Page({
       weekMap[start].push(task);
     });
     const expiredGroups = Object.keys(weekMap).sort((a, b) => b.localeCompare(a)).map(weekStart => {
-      const list = weekMap[weekStart].slice().sort(byDeadline);
+      const list = weekMap[weekStart].slice().sort(progressSort);
       const total = list.length;
       const done = list.filter(task => task.pct >= 100).length;
       const expiredUserGroups = [];
@@ -191,7 +218,7 @@ Page({
       const ownerMap = {};
       list.filter(task => task.kind === 'PERSONAL').forEach(task => {
         const key = task.ownerId || 'unknown';
-        if (!ownerMap[key]) ownerMap[key] = { key, owner: task.owner || null, title: `${(task.owner && task.owner.displayName) || '同窗'}${key === me.id ? '（我）' : ''} 的个人任务`, tasks: [] };
+        if (!ownerMap[key]) ownerMap[key] = { key, owner: task.owner || null, title: `${(task.owner && task.owner.displayName) || '同窗'}${key === me.id ? '（我）' : ''}`, tasks: [] };
         ownerMap[key].tasks.push(task);
       });
       const owners = Object.values(ownerMap).sort((a, b) => a.key === me.id ? -1 : b.key === me.id ? 1 : a.title.localeCompare(b.title, 'zh-Hans-CN'));
@@ -213,7 +240,7 @@ Page({
         rateTone: total && done === total ? 'success' : done > 0 ? 'blue' : 'muted',
         collapsible: true,
         collapsed: !expandedWeeks[weekStart],
-        previewText: previewTextOf(list),
+        previewText: weekPreviewTextOf(expiredUserGroups, me.id),
         userGroups: expiredUserGroups,
         tasks: list
       };
@@ -281,7 +308,10 @@ Page({
     return task || null;
   },
   patchTask(id, patch) {
-    const patchTasks = tasks => (tasks || []).map(task => task.id === id ? { ...task, ...patch } : task);
+    const patchTasks = tasks => (tasks || []).map(task => task.id === id ? {
+      ...task, ...patch,
+      ...(patch.pct != null ? { progressTone: progressToneOf(patch.pct) } : {})
+    } : task);
     const map = list => list.map(group => {
       const next = { ...group, tasks: patchTasks(group.tasks) };
       if (group.userGroups) next.userGroups = group.userGroups.map(sub => ({ ...sub, tasks: patchTasks(sub.tasks) }));
@@ -297,6 +327,12 @@ Page({
   },
   closeTask() { this.setData({ detailVisible: false, detailTask: null, taskError: '' }); },
   onDraftChange(event) { this.setData({ draftPercent: Number(event.detail.value) }); },
+  setDraftPercent(event) {
+    const value = Number(event.currentTarget.dataset.value);
+    if (!Number.isInteger(value) || value < 0 || value > 100) return;
+    haptic();
+    this.setData({ draftPercent: value });
+  },
   async saveProgress() {
     const { detailTask, draftPercent, savingProgress } = this.data;
     if (!detailTask || savingProgress) return;

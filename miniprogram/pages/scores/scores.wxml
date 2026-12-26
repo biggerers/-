@@ -41,9 +41,9 @@
 
       <view wx:if="{{activeSubject}}" class="card">
         <view class="between">
-          <view class="row gap-sm">
+          <view class="row gap-sm flex-1 wrap">
             <view class="subject-badge" style="background: {{activeSubject.color}}">{{activeSubject.initial}}</view>
-            <view class="h2">{{activeSubject.name}}</view>
+            <view class="h2 score-subject-name">{{activeSubject.name}}</view>
             <view class="badge badge-soft">满分 {{activeSubject.fullScore}}</view>
           </view>
           <button class="btn btn-sm" bindtap="openScore">更新成绩</button>

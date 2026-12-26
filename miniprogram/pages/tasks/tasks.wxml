@@ -1,13 +1,13 @@
 <wxs src="../../utils/format.wxs" module="f" />
 <template name="taskRow">
-  <view class="task-row row-click" data-id="{{id}}" bindtap="openTask">
-    <view class="between">
-      <view class="row gap">
+  <view class="task-row row-click tone-{{progressTone}}" data-id="{{id}}" bindtap="openTask">
+    <view class="between task-head">
+      <view class="row gap task-main">
         <view class="badge badge-{{typeTone}}">{{typeBadge}}</view>
-        <view class="strong">{{subjectName}}</view>
-        <view class="small muted">{{deadlineText}}</view>
+        <view class="strong task-subject">{{subjectName}}</view>
+        <view class="small muted task-deadline">{{deadlineText}}</view>
       </view>
-      <view class="strong {{overdue ? 'overdue-text' : ''}}">{{pct}}%</view>
+      <view class="task-pct {{overdue ? 'overdue-text' : ''}}">{{pct}}%</view>
     </view>
     <view class="between mt-sm task-row-foot">
       <view wx:if="{{note || typeSub}}" class="small muted nowrap flex-1">{{typeSub}}{{note ? (typeSub ? ' · ' : '') + note : ''}}</view>
@@ -66,7 +66,7 @@
             <view class="badge badge-muted">{{item.count}} 项</view>
             <view wx:if="{{item.collapsible}}" class="peer-group-arrow {{item.collapsed ? '' : 'is-open'}}">›</view>
           </view>
-          <view wx:if="{{item.collapsible && item.collapsed}}" class="peer-group-preview">{{item.previewText}}<text class="peer-group-more"> · 点击展开全部</text></view>
+          <view wx:if="{{item.collapsible && item.collapsed}}" class="peer-group-preview">{{item.previewText}}</view>
         </view>
       </view>
       <block wx:if="{{!item.collapsed}}">
@@ -75,8 +75,8 @@
     </view>
 
     <view wx:if="{{expiredCount > 0}}" class="week-label expired">
-      <text class="strong">过往过期任务（{{expiredCount}}）</text>
-      <text class="small muted">按周 → 按成员分类 · 点击展开</text>
+      <text class="strong">过往任务（{{expiredCount}}）</text>
+      <text class="small muted">按周 → 按成员分类</text>
     </view>
     <view wx:for="{{expiredGroups}}" wx:key="weekStart" class="peer-group expired-group">
       <view class="peer-group-head row gap is-toggle" data-week="{{item.weekStart}}" bindtap="toggleExpiredWeek">
@@ -87,7 +87,7 @@
             <view class="badge badge-{{item.rateTone}}">{{item.rate}}%</view>
             <view class="peer-group-arrow {{item.collapsed ? '' : 'is-open'}}">›</view>
           </view>
-          <view wx:if="{{item.collapsed}}" class="peer-group-preview">{{item.previewText}}<text class="peer-group-more"> · 点击展开全部</text></view>
+          <view wx:if="{{item.collapsed}}" class="peer-group-preview">{{item.previewText}}</view>
         </view>
       </view>
       <block wx:if="{{!item.collapsed}}">
@@ -100,7 +100,7 @@
                 <view class="small muted">{{group.done}}/{{group.count}}</view>
                 <view class="peer-group-arrow {{group.collapsed ? '' : 'is-open'}}">›</view>
               </view>
-              <view wx:if="{{group.collapsed}}" class="peer-group-preview">{{group.previewText}}<text class="peer-group-more"> · 点击展开全部</text></view>
+              <view wx:if="{{group.collapsed}}" class="peer-group-preview">{{group.previewText}}</view>
             </view>
           </view>
           <block wx:if="{{!group.collapsed}}">
@@ -190,7 +190,12 @@
             <text class="progress-pct">{{draftPercent}}%</text>
           </view>
           <view class="progress-track mt-sm"><view class="progress-value" style="width: {{draftPercent}}%"></view></view>
-          <slider class="task-slider" min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" backgroundColor="#e7eef1" block-size="22" bindchange="onDraftChange" bindchanging="onDraftChange" />
+          <view class="task-slider-wrap">
+            <slider class="task-slider" min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" backgroundColor="#e7eef1" block-size="24" bindchange="onDraftChange" bindchanging="onDraftChange" />
+          </view>
+          <view class="task-quick-row">
+            <view wx:for="{{progressPresets}}" wx:key="*this" class="task-quick-chip {{draftPercent === item ? 'is-active' : ''}}" data-value="{{item}}" bindtap="setDraftPercent">{{item}}%</view>
+          </view>
         </view>
         <view wx:if="{{detailTask.peers.length}}" class="mt">
           <view class="small muted mb">同伴进度</view>

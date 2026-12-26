@@ -4,11 +4,21 @@ const { haptic, toast } = require('../../utils/ui.js');
 const fmt = require('../../utils/format.js');
 
 const weeklyTaskTone = status => ({ DONE: 'success', DONE_BEFORE_WEEK: 'muted', SUBMITTED: 'blue', PENDING: 'warning' }[status] || 'soft');
+const progressToneOf = percent => {
+  const value = Number(percent) || 0;
+  if (value >= 100) return 'done';
+  if (value >= 70) return 'near';
+  if (value >= 40) return 'mid';
+  if (value > 0) return 'low';
+  return 'zero';
+};
+const progressSort = (a, b) => (Number(a.percent) || 0) - (Number(b.percent) || 0) || new Date(a.deadline || 0) - new Date(b.deadline || 0);
 const decorateTask = task => ({
   ...task,
   deadlineText: task.deadline ? fmt.date(task.deadline, true) : '无截止时间',
   statusLabel: task.status === 'DONE_BEFORE_WEEK' ? '本周前已完成' : fmt.taskStatusName(task.status),
   tone: weeklyTaskTone(task.status),
+  progressTone: progressToneOf(task.percent),
   completedText: task.completedAt ? fmt.date(task.completedAt, true) : '尚未完成'
 });
 
@@ -32,6 +42,7 @@ Page({
     selectedLeader: null,
     selectedTask: null,
     draftPercent: 0,
+    progressPresets: [0, 25, 50, 75, 100],
     savingTask: false,
     taskError: '',
     scoreSubject: null,
@@ -113,7 +124,7 @@ Page({
       isSelf: dashboard.user && item.userId === dashboard.user.id,
       rateText: fmt.percent(item.completionRate),
       metricsText: `任务 ${item.totalCount || 0} · 完成 ${item.completedCount || 0}`,
-      tasks: (item.tasks || []).map(decorateTask)
+      tasks: (item.tasks || []).map(decorateTask).sort(progressSort)
     }));
     const kill = dashboard.killLine || {};
     const goalRateText = summary.displayRate == null ? '—' : `${fmt.score(summary.displayRate)}%`;
@@ -330,11 +341,20 @@ Page({
   closeTask() { this.setData({ selectedTask: null, taskError: '' }); },
   noop() {},
   onDraftChange(event) { this.setData({ draftPercent: Number(event.detail.value) }); },
+  setDraftPercent(event) {
+    const value = Number(event.currentTarget.dataset.value);
+    if (!Number.isInteger(value) || value < 0 || value > 100) return;
+    haptic();
+    this.setData({ draftPercent: value });
+  },
   setDraft(event) { this.setData({ draftPercent: Number(event.currentTarget.dataset.percent) }); },
   patchLeaderTask(taskId, patch, extraLeaderPatch = {}) {
     const leader = this.data.selectedLeader;
     if (!leader) return {};
-    const tasks = (leader.tasks || []).map(item => item.id === taskId ? { ...item, ...patch } : item);
+    const tasks = (leader.tasks || []).map(item => item.id === taskId ? {
+      ...item, ...patch,
+      ...(patch.percent != null ? { progressTone: progressToneOf(patch.percent) } : {})
+    } : item);
     const nextLeader = { ...leader, ...extraLeaderPatch, tasks };
     return {
       selectedLeader: nextLeader,
@@ -348,7 +368,7 @@ Page({
     const previousTask = selectedTask;
     const previousLeader = this.data.selectedLeader;
     const previousBoard = this.data.leaderboard;
-    const nextTask = { ...selectedTask, percent: draftPercent };
+    const nextTask = { ...selectedTask, percent: draftPercent, progressTone: progressToneOf(draftPercent) };
     haptic();
     this.setData({ savingTask: true, taskError: '', selectedTask: nextTask, ...this.patchLeaderTask(selectedTask.id, { percent: draftPercent }) });
     try {

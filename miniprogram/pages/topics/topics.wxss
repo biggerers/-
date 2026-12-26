@@ -3,7 +3,7 @@
 .topic-head-card { background: linear-gradient(135deg, #f7fdfc, #eef8f7); border-color: #d8eeeb; }
 .topic-card { padding: 24rpx; }
 .topic-pct { margin-left: 14rpx; font-size: 30rpx; color: #0b8f87; flex-shrink: 0; }
-.topic-task-pct { font-size: 28rpx; color: #0b8f87; }
+.topic-task-pct { flex-shrink: 0; margin-left: 12rpx; font-size: 28rpx; color: #0b8f87; white-space: nowrap; }
 .topic-peer-pct { margin-left: 12rpx; font-size: 26rpx; flex-shrink: 0; }
 .topic-empty { padding: 8rpx 4rpx 16rpx; }
 .week-label { display: flex; align-items: center; justify-content: space-between; margin: 22rpx 0 12rpx; padding: 12rpx 16rpx; background: #f2faf8; border-radius: 14rpx; color: #08766f; font-weight: 600; font-size: 25rpx; }
@@ -19,3 +19,7 @@
 .peer-progress-row:last-child { border-bottom: none; }
 
 .empty-icon { display: flex; align-items: center; justify-content: center; }
+
+.topic-card .row.gap-sm > .badge { flex-shrink: 0; max-width: 220rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topic-task .between > .strong:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.topic-task .row.gap.mt-sm > slider { min-width: 0; }

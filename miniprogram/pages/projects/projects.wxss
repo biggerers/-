@@ -1,7 +1,8 @@
 .empty-icon { font-size: 64rpx; line-height: 1; margin-bottom: 14rpx; opacity: 0.75; }
 .project-card { padding: 24rpx; }
 .project-card.closed { opacity: 0.88; }
-.owner-chip { flex-shrink: 0; margin-left: 12rpx; }
+.owner-chip { flex-shrink: 0; margin-left: 12rpx; max-width: 220rpx; }
+.owner-chip .small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .description { background: #f7fafb; border-left: 6rpx solid #0b8f87; border-radius: 6rpx 16rpx 16rpx 6rpx; padding: 18rpx 20rpx; font-size: 26rpx; line-height: 1.65; color: #33465a; }
 .project-actions .icon-btn.sm { width: 56rpx; height: 56rpx; }
 .section-mini { padding: 18rpx 0 8rpx; border-top: 1rpx dashed #e7edf0; }
@@ -16,3 +17,8 @@
 .empty-icon { display: flex; align-items: center; justify-content: center; }
 .project-actions .icon-btn.sm { width: 64rpx; height: 64rpx; }
 .reply-target { align-items: center; margin-top: 14rpx; }
+
+.project-card .between > .flex-1 { min-width: 0; }
+.comment-row .between > .row { flex: 1; min-width: 0; flex-wrap: wrap; row-gap: 4rpx; }
+.comment-row .between > .small { flex-shrink: 0; white-space: nowrap; }
+.comment-row .flex-1 > .small { overflow-wrap: anywhere; word-break: break-word; }

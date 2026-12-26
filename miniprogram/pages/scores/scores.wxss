@@ -17,3 +17,10 @@
 .peer-card { padding: 22rpx 24rpx; }
 .peer-card.self { border-color: #9ec9c3; background: #f7fdfc; }
 .peer-rate { font-size: 36rpx; font-weight: 700; color: #0b8f87; line-height: 1.2; }
+
+.score-subject-name { min-width: 0; overflow-wrap: anywhere; }
+.request-card .between > .row { flex: 1; min-width: 0; flex-wrap: wrap; row-gap: 4rpx; }
+.request-card .between > .strong:last-child { flex-shrink: 0; white-space: nowrap; }
+.peer-card .between > .row { flex: 1; min-width: 0; flex-wrap: wrap; row-gap: 4rpx; }
+.peer-card .between > .text-right { flex-shrink: 0; margin-left: 12rpx; }
+.subitem-row .flex-1 { min-width: 0; overflow-wrap: anywhere; }
