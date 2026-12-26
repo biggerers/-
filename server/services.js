@@ -27,7 +27,7 @@ export function taskVisibleToUser(task, user) {
   if (!user) return false;
   if (user.role === 'ADMIN' || isTestAccount(user)) return true;
   if (user.role !== 'STUDENT') return false;
-  if ((task.kind || 'PUBLIC') === 'PERSONAL') return task.ownerId === user.id || !task.deadline || new Date(task.deadline).getTime() >= weekStartTime();
+  if ((task.kind || 'PUBLIC') === 'PERSONAL') return true;
   return !task.recipients?.length || task.recipients.includes(user.id);
 }
 

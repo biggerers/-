@@ -32,6 +32,7 @@ Page({
     expiredGroups: [],
     ownerExpanded: {},
     expandedWeeks: {},
+    collapsedExpiredUsers: {},
     detailTask: null,
     detailVisible: false,
     images: [],
@@ -99,6 +100,7 @@ Page({
     const { me } = this.data;
     const ownerExpanded = this.data.ownerExpanded || {};
     const expandedWeeks = this.data.expandedWeeks || {};
+    const collapsedExpiredUsers = this.data.collapsedExpiredUsers || {};
     const isTestViewer = String((me && me.account) || '').trim().toLowerCase() === 'test';
     const nowTs = Date.now();
     const weekStartTs = fmt.shanghaiWeekStartTime(nowTs);
@@ -164,12 +166,13 @@ Page({
     });
     const owners = Object.values(ownerMap).sort((a, b) => a.key === me.id ? -1 : b.key === me.id ? 1 : a.title.localeCompare(b.title, 'zh-Hans-CN'));
     owners.forEach(group => {
-      const collapsible = group.key !== me.id;
-      const collapsed = collapsible && !ownerExpanded[group.key];
+      const isSelf = group.key === me.id;
+      const collapsible = true;
+      const expanded = isSelf ? ownerExpanded[group.key] !== false : Boolean(ownerExpanded[group.key]);
       group.count = group.tasks.length;
       group.collapsible = collapsible;
-      group.collapsed = collapsed;
-      group.previewText = collapsible ? previewTextOf(group.tasks) : '';
+      group.collapsed = !expanded;
+      group.previewText = previewTextOf(group.tasks);
       activeGroups.push(group);
     });
     const weekMap = {};
@@ -182,6 +185,26 @@ Page({
       const list = weekMap[weekStart].slice().sort(byDeadline);
       const total = list.length;
       const done = list.filter(task => task.pct >= 100).length;
+      const expiredUserGroups = [];
+      const shared = list.filter(task => task.kind !== 'PERSONAL');
+      if (shared.length) expiredUserGroups.push({ key: 'shared', owner: null, title: '公共与专题任务', tasks: shared });
+      const ownerMap = {};
+      list.filter(task => task.kind === 'PERSONAL').forEach(task => {
+        const key = task.ownerId || 'unknown';
+        if (!ownerMap[key]) ownerMap[key] = { key, owner: task.owner || null, title: `${(task.owner && task.owner.displayName) || '同窗'}${key === me.id ? '（我）' : ''} 的个人任务`, tasks: [] };
+        ownerMap[key].tasks.push(task);
+      });
+      const owners = Object.values(ownerMap).sort((a, b) => a.key === me.id ? -1 : b.key === me.id ? 1 : a.title.localeCompare(b.title, 'zh-Hans-CN'));
+      expiredUserGroups.push(...owners);
+      expiredUserGroups.forEach(group => {
+        const groupDone = group.tasks.filter(task => task.pct >= 100).length;
+        const stateKey = `${weekStart}|${group.key}`;
+        group.count = group.tasks.length;
+        group.done = groupDone;
+        group.collapsible = true;
+        group.collapsed = Boolean(collapsedExpiredUsers[stateKey]);
+        group.previewText = previewTextOf(group.tasks);
+      });
       return {
         weekStart,
         weekLabel: fmt.weekRangeLabel(weekStart),
@@ -191,6 +214,7 @@ Page({
         collapsible: true,
         collapsed: !expandedWeeks[weekStart],
         previewText: previewTextOf(list),
+        userGroups: expiredUserGroups,
         tasks: list
       };
     });
@@ -207,15 +231,24 @@ Page({
   },
   toggleOwnerGroup(event) {
     const key = event.currentTarget.dataset.key;
-    if (!key || key === (this.data.me && this.data.me.id)) return;
+    if (!key) return;
+    const group = this.data.activeGroups.find(item => item.key === key && item.collapsible);
+    if (!group) return;
     haptic();
-    this.setData({ ownerExpanded: { ...(this.data.ownerExpanded || {}), [key]: !(this.data.ownerExpanded || {})[key] } }, () => this.applyCachedExpansion());
+    this.setData({ ownerExpanded: { ...(this.data.ownerExpanded || {}), [key]: Boolean(group.collapsed) } }, () => this.applyCachedExpansion());
   },
   toggleExpiredWeek(event) {
     const weekStart = event.currentTarget.dataset.week;
     if (!weekStart) return;
     haptic();
     this.setData({ expandedWeeks: { ...(this.data.expandedWeeks || {}), [weekStart]: !(this.data.expandedWeeks || {})[weekStart] } }, () => this.applyCachedExpansion());
+  },
+  toggleExpiredUser(event) {
+    const { week, key } = event.currentTarget.dataset;
+    if (!week || !key) return;
+    const stateKey = `${week}|${key}`;
+    haptic();
+    this.setData({ collapsedExpiredUsers: { ...(this.data.collapsedExpiredUsers || {}), [stateKey]: !(this.data.collapsedExpiredUsers || {})[stateKey] } }, () => this.applyCachedExpansion());
   },
   showReactionHint(event) {
     const reason = event.currentTarget.dataset.reason || '自己的任务不能点赞或点踩';
@@ -248,7 +281,12 @@ Page({
     return task || null;
   },
   patchTask(id, patch) {
-    const map = list => list.map(group => ({ ...group, tasks: (group.tasks || []).map(task => task.id === id ? { ...task, ...patch } : task) }));
+    const patchTasks = tasks => (tasks || []).map(task => task.id === id ? { ...task, ...patch } : task);
+    const map = list => list.map(group => {
+      const next = { ...group, tasks: patchTasks(group.tasks) };
+      if (group.userGroups) next.userGroups = group.userGroups.map(sub => ({ ...sub, tasks: patchTasks(sub.tasks) }));
+      return next;
+    });
     const updates = { activeGroups: map(this.data.activeGroups), expiredGroups: map(this.data.expiredGroups) };
     if (this.data.detailTask && this.data.detailTask.id === id) updates.detailTask = { ...this.data.detailTask, ...patch };
     this.setData(updates);

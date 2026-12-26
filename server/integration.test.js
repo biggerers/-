@@ -263,7 +263,7 @@ test('首页必做任务排除已过期任务且保留未过期口径', async t 
   assert.ok(visibleIds.includes('task_own_expired'));
   assert.ok(visibleIds.includes('task_peer_active'));
   assert.ok(visibleIds.includes('task_peer_expired_this_week'));
-  assert.equal(visibleIds.includes('task_peer_expired'), false);
+  assert.ok(visibleIds.includes('task_peer_expired'));
   assert.ok(visibleIds.includes('task_public_expired'));
   assert.ok(visibleIds.includes('task_no_deadline'));
 

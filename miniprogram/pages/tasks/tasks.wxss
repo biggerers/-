@@ -11,6 +11,9 @@
 .peer-group-arrow.is-open { transform: rotate(90deg); color: #0b8f87; }
 .expired-group .peer-group-head { padding: 16rpx 16rpx; background: #f7fafb; border: 1rpx solid #eef3f5; }
 .expired-group .peer-group-head:active { background: #eff7f6; }
+.expired-user-group { margin: 6rpx 0 14rpx 10rpx; padding-left: 14rpx; border-left: 4rpx solid #e5eef1; }
+.expired-group .expired-user-group .peer-group-head { padding: 12rpx 12rpx; background: #fcfdfe; border: 1rpx solid #f0f4f6; }
+.expired-group .expired-user-group .peer-group-head:active { background: #eff7f6; }
 .task-row { padding: 20rpx 16rpx; border-radius: 16rpx; background: #fbfcfd; margin-bottom: 12rpx; border: 1rpx solid #eef3f5; }
 .task-row-foot { align-items: center; }
 .overdue-text { color: #b54444; }

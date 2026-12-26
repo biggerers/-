@@ -76,7 +76,7 @@
 
     <view wx:if="{{expiredCount > 0}}" class="week-label expired">
       <text class="strong">过往过期任务（{{expiredCount}}）</text>
-      <text class="small muted">按周折叠 · 点击周次展开</text>
+      <text class="small muted">按周 → 按成员分类 · 点击展开</text>
     </view>
     <view wx:for="{{expiredGroups}}" wx:key="weekStart" class="peer-group expired-group">
       <view class="peer-group-head row gap is-toggle" data-week="{{item.weekStart}}" bindtap="toggleExpiredWeek">
@@ -91,7 +91,22 @@
         </view>
       </view>
       <block wx:if="{{!item.collapsed}}">
-        <template wx:for="{{item.tasks}}" wx:key="id" is="taskRow" data="{{...item}}" />
+        <view wx:for="{{item.userGroups}}" wx:for-item="group" wx:key="key" class="expired-user-group">
+          <view class="peer-group-head row gap is-toggle" data-week="{{item.weekStart}}" data-key="{{group.key}}" bindtap="toggleExpiredUser">
+            <avatar wx:if="{{group.owner}}" user="{{group.owner}}" size="sm" />
+            <view class="flex-1 peer-group-main">
+              <view class="row gap-sm peer-group-title-row">
+                <view class="strong flex-1">{{group.title}}</view>
+                <view class="small muted">{{group.done}}/{{group.count}}</view>
+                <view class="peer-group-arrow {{group.collapsed ? '' : 'is-open'}}">›</view>
+              </view>
+              <view wx:if="{{group.collapsed}}" class="peer-group-preview">{{group.previewText}}<text class="peer-group-more"> · 点击展开全部</text></view>
+            </view>
+          </view>
+          <block wx:if="{{!group.collapsed}}">
+            <template wx:for="{{group.tasks}}" wx:for-item="task" wx:key="id" is="taskRow" data="{{...task}}" />
+          </block>
+        </view>
       </block>
     </view>
   </view>
