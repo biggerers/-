@@ -131,7 +131,6 @@ Page({
     const isTestViewer = String((me && me.account) || '').trim().toLowerCase() === 'test';
     const nowTs = Date.now();
     const weekStartTs = fmt.shanghaiWeekStartTime(nowTs);
-    const topicNameOf = task => task.topicId ? ((topics || []).find(item => item.id === task.topicId)?.name || '专题') : null;
     const percentOf = (task, userId) => {
       const record = (task.progress || []).find(item => item.userId === userId);
       if (!record) return 0;
@@ -147,7 +146,6 @@ Page({
       const myPct = percentOf(task, me.id);
       const overdue = Boolean(task.deadline && new Date(task.deadline).getTime() < nowTs && pct < 100);
       const isCurrent = !task.deadline || new Date(task.deadline).getTime() >= weekStartTs;
-      const topicName = topicNameOf(task);
       const doneRecords = (task.progress || []).filter(item => item.completedAt).sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt));
       const rankMap = {};
       doneRecords.forEach((item, index) => { rankMap[item.userId] = index + 1; });
@@ -161,9 +159,6 @@ Page({
         deadlineText: task.deadline ? (isCurrent ? fmt.remainingLabel(task.deadline) : fmt.date(task.deadline)) : '无截止',
         deadlineFullText: task.deadline ? fmt.date(task.deadline, true) : '无截止时间',
         remainingText: task.deadline ? fmt.remainingLabel(task.deadline) : '',
-        typeBadge: task.kind === 'PERSONAL' ? '个' : (task.topicId ? '专' : '共'),
-        typeTone: task.kind === 'PERSONAL' ? 'blue' : (task.topicId ? 'warning' : 'soft'),
-        typeSub: task.topicId ? `专题 · ${topicName}` : (task.kind === 'PERSONAL' ? '个人任务' : ''),
         statusText: fmt.taskStatusName(fmt.progressStatus(myPct)),
         statusTone: myPct >= 100 ? 'success' : myPct > 0 ? 'blue' : 'muted',
         canUpdate: task.kind !== 'PERSONAL' || task.ownerId === me.id,

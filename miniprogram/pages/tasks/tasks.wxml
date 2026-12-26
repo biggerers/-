@@ -3,14 +3,13 @@
   <view class="task-row row-click tone-{{progressTone}}" data-id="{{id}}" bindtap="openTask">
     <view class="between task-head">
       <view class="row gap task-main">
-        <view class="badge badge-{{typeTone}}">{{typeBadge}}</view>
         <view class="strong task-subject">{{subjectName}}</view>
         <view class="small muted task-deadline">{{deadlineText}}</view>
       </view>
       <view class="task-pct {{overdue ? 'overdue-text' : ''}}">{{pct}}%</view>
     </view>
     <view class="between mt-sm task-row-foot">
-      <view wx:if="{{note || typeSub}}" class="small muted nowrap flex-1">{{typeSub}}{{note ? (typeSub ? ' · ' : '') + note : ''}}</view>
+      <view wx:if="{{note}}" class="small muted nowrap flex-1">{{note}}</view>
       <view wx:else class="flex-1"></view>
       <view wx:if="{{canLike}}" class="react-group">
         <view class="react-btn {{likedByMe ? 'liked' : ''}}" data-id="{{id}}" catchtap="toggleLike" hover-class="react-btn-hover" aria-label="鼓励">
@@ -124,7 +123,6 @@
       <view class="modal-head task-modal-head">
         <view class="row gap-sm wrap flex-1">
           <view class="badge badge-soft">{{detailTask.subjectName}}</view>
-          <view wx:if="{{detailTask.typeSub}}" class="badge badge-{{detailTask.typeTone}}">{{detailTask.typeSub}}</view>
           <view wx:if="{{detailTask.kind === 'PERSONAL' && detailTask.owner && detailTask.ownerId !== me.id}}" class="badge badge-blue">{{detailTask.owner.displayName}}</view>
         </view>
         <view class="modal-close task-modal-close" bindtap="closeTask">×</view>

@@ -57,6 +57,8 @@
 .task-card.tone-near { background: #e2f7f3; border-color: #a9e0d6; border-left-color: #079b8f; }
 .task-card.tone-done { background: #dff4e8; border-color: #a8dfc0; border-left-color: #1e9c62; }
 .task-card .between > .row { flex: 1; min-width: 0; flex-wrap: wrap; row-gap: 4rpx; }
+.task-card-head { align-items: flex-start; gap: 12rpx; }
+.task-card-title { min-width: 0; line-height: 1.45; word-break: break-word; }
 .task-card-pct { flex: none; white-space: nowrap; font-size: 29rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
 .task-card.tone-zero .task-card-pct { color: #5f7385; }
 .task-card.tone-low .task-card-pct { color: #ad5f09; }
