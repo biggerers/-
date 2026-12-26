@@ -267,7 +267,9 @@ export function buildWeeklyCompletion(data, userId) {
   const ranked = students.map(student => {
     const weeklyTasks = weeklyTasksOf(student.id);
     const completed = completedTasksOf(student.id, weeklyTasks);
+    const tasks = taskRowsOf(student.id, weeklyTasks);
     const topicCount = weeklyTasks.filter(task => (task.kind || 'PUBLIC') !== 'PERSONAL' && Boolean(task.topicId)).length;
+    const completionRate = tasks.length ? round1(tasks.reduce((sum, task) => sum + task.percent, 0) / tasks.length) : null;
     return {
       userId: student.id,
       displayName: student.displayName,
@@ -276,14 +278,14 @@ export function buildWeeklyCompletion(data, userId) {
       totalCount: weeklyTasks.length,
       topicCount,
       personalCount: weeklyTasks.length - topicCount,
-      completionRate: weeklyTasks.length ? round1(completed.length / weeklyTasks.length * 100) : null,
+      completionRate,
       likedCount: likedCountOf(student.id, weeklyTasks),
       dislikedCount: dislikedCountOf(student.id, weeklyTasks),
       completedTasks: completed.slice(0, 3).map(record => {
         const task = (data.tasks || []).find(item => item.id === record.taskId);
         return { id: record.taskId, title: task?.note || subjectNameOf(task?.subjectId) || '任务', completedAt: record.completedAt || record.updatedAt };
       }),
-      tasks: taskRowsOf(student.id, weeklyTasks)
+      tasks
     };
   }).sort((a, b) => b.completedCount - a.completedCount || (b.completionRate ?? 0) - (a.completionRate ?? 0) || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'));
   const leaderboard = ranked.map((item, index) => ({ ...item, rank: index + 1 }));

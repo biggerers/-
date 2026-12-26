@@ -701,6 +701,18 @@ test('期末倒计时、本周完成榜与任务点赞', async t => {
   const peerWeeklyTask = peerSummedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').tasks.find(item => item.id === personal.body.data.id);
   assert.equal(peerWeeklyTask.canViewReactions, false);
   assert.deepEqual(peerWeeklyTask.likeBreakdown, []);
+
+  const topicStatus = app.locals.store.data.taskStatuses.find(item => item.taskId === taskId && item.userId === 'user_wang');
+  topicStatus.percent = 50;
+  topicStatus.completedAt = null;
+  const averagedDashboard = await request(base, '/api/dashboard', { token: student });
+  const averaged = averagedDashboard.body.data.weeklyCompletion.mine;
+  assert.equal(averaged.totalCount, 2);
+  assert.equal(averaged.completedCount, 1);
+  assert.equal(averaged.completionRate, 75);
+  assert.equal(averaged.tasks.find(item => item.id === taskId).percent, 50);
+  assert.equal(averaged.tasks.find(item => item.id === personal.body.data.id).percent, 100);
+  assert.equal(averagedDashboard.body.data.weeklyCompletion.leaderboard.find(item => item.userId === 'user_wang').completionRate, 75);
 });
 
 test('阅读板块：管理员推荐、学生发布、点赞与点评', async t => {
