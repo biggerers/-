@@ -1950,6 +1950,15 @@ test('同窗问题：发布、解答、采纳、权限与 test 隔离', async t 
   assert.equal(created.body.data.isMine, true);
   assert.equal(created.body.data.answerCount, 0);
 
+  const peerNotifs = await request(base, '/api/notifications', { token: peer });
+  assert.equal(peerNotifs.status, 200);
+  const publishNotice = peerNotifs.body.data.items.find(item => item.targetType === 'peerQuestion' && item.targetId === questionId);
+  assert.ok(publishNotice, '其他伙伴应收到发布问题的消息提醒');
+  assert.equal(publishNotice.type, 'peerQuestion');
+  assert.ok(publishNotice.content.includes('周末计划总落空怎么办'));
+  const authorNotifs = await request(base, '/api/notifications', { token: student });
+  assert.equal(authorNotifs.body.data.items.some(item => item.targetType === 'peerQuestion' && item.targetId === questionId), false);
+
   const peerList = await request(base, '/api/peer-questions', { token: peer });
   assert.equal(peerList.status, 200);
   const peerQuestion = peerList.body.data.find(item => item.id === questionId);
@@ -1967,6 +1976,19 @@ test('同窗问题：发布、解答、采纳、权限与 test 隔离', async t 
   assert.equal(answered.body.data.answers[0].user.id, 'user_zhang');
   assert.equal(answered.body.data.answers[0].accepted, false);
   assert.equal(answered.body.data.answers[0].mine, true);
+  assert.equal(answered.body.data.answers[0].usefulCount, 0);
+  assert.equal(answered.body.data.answers[0].uselessCount, 0);
+  assert.equal(answered.body.data.answers[0].myFeedback, null);
+
+  const studentNotifs = await request(base, '/api/notifications', { token: student });
+  const answerNotice = studentNotifs.body.data.items.find(item => item.type === 'peerQuestionAnswer' && item.targetId === questionId);
+  assert.ok(answerNotice, '提问者应收到伙伴解答的消息提醒');
+  assert.equal(answerNotice.refId, answerId);
+  assert.ok(answerNotice.content.includes('解答了你的问题'));
+  const adminAnswerNotifs = await request(base, '/api/notifications', { token: admin });
+  const peerAnswerNotice = adminAnswerNotifs.body.data.items.find(item => item.type === 'peerQuestionAnswer' && item.targetId === questionId);
+  assert.ok(peerAnswerNotice, '其他伙伴也应收到解答的消息提醒');
+  assert.ok(peerAnswerNotice.content.includes('解答了问题'));
 
   const studentView = await request(base, '/api/peer-questions', { token: student });
   assert.equal(studentView.body.data[0].answers[0].mine, false);
@@ -1981,6 +2003,38 @@ test('同窗问题：发布、解答、采纳、权限与 test 隔离', async t 
   assert.equal(accepted.body.data.acceptedAnswerId, answerId);
   assert.equal(accepted.body.data.acceptedAnswer.id, answerId);
   assert.equal(accepted.body.data.answers.find(item => item.id === answerId).accepted, true);
+
+  const feedbackUrl = `/api/peer-questions/${questionId}/answers/${answerId}/feedback`;
+  const invalidFeedback = await request(base, feedbackUrl, { token: student, method: 'POST', body: { useful: 'yes' } });
+  assert.equal(invalidFeedback.status, 400);
+  assert.equal(invalidFeedback.body.error.code, 'INVALID_FEEDBACK');
+  const selfFeedback = await request(base, feedbackUrl, { token: peer, method: 'POST', body: { useful: false } });
+  assert.equal(selfFeedback.status, 400);
+  assert.equal(selfFeedback.body.error.code, 'INVALID_TARGET');
+  const usefulFeedback = await request(base, feedbackUrl, { token: student, method: 'POST', body: { useful: true } });
+  assert.equal(usefulFeedback.status, 200, JSON.stringify(usefulFeedback.body));
+  let feedbackAnswer = usefulFeedback.body.data.answers.find(item => item.id === answerId);
+  assert.equal(feedbackAnswer.usefulCount, 1);
+  assert.equal(feedbackAnswer.uselessCount, 0);
+  assert.equal(feedbackAnswer.myFeedback, true);
+  const usefulFeedbackAsAdmin = await request(base, feedbackUrl, { token: admin, method: 'POST', body: { useful: false } });
+  assert.equal(usefulFeedbackAsAdmin.status, 200);
+  feedbackAnswer = usefulFeedbackAsAdmin.body.data.answers.find(item => item.id === answerId);
+  assert.equal(feedbackAnswer.usefulCount, 1);
+  assert.equal(feedbackAnswer.uselessCount, 1);
+  assert.equal(feedbackAnswer.myFeedback, false);
+  const switchedFeedback = await request(base, feedbackUrl, { token: admin, method: 'POST', body: { useful: true } });
+  assert.equal(switchedFeedback.status, 200);
+  feedbackAnswer = switchedFeedback.body.data.answers.find(item => item.id === answerId);
+  assert.equal(feedbackAnswer.usefulCount, 2);
+  assert.equal(feedbackAnswer.uselessCount, 0);
+  assert.equal(feedbackAnswer.myFeedback, true);
+  const cancelledFeedback = await request(base, feedbackUrl, { token: admin, method: 'POST', body: { useful: true } });
+  assert.equal(cancelledFeedback.status, 200);
+  feedbackAnswer = cancelledFeedback.body.data.answers.find(item => item.id === answerId);
+  assert.equal(feedbackAnswer.usefulCount, 1);
+  assert.equal(feedbackAnswer.uselessCount, 0);
+  assert.equal(feedbackAnswer.myFeedback, null);
 
   const peerQuestionCreated = await request(base, '/api/peer-questions', { token: peer, method: 'POST', body: { title: '怎么和同学开口道歉？', description: '之前语气不好，现在想和好但不知道怎么开头。' } });
   assert.equal(peerQuestionCreated.status, 201, JSON.stringify(peerQuestionCreated.body));
@@ -2001,12 +2055,15 @@ test('同窗问题：发布、解答、采纳、权限与 test 隔离', async t 
   assert.equal(studentList.body.data.some(item => item.id === testQuestionId), false);
   const testAnswerPeer = await request(base, `/api/peer-questions/${questionId}/answers`, { token: test, method: 'POST', body: { content: '越权解答' } });
   assert.equal(testAnswerPeer.status, 404);
+  const testFeedbackPeer = await request(base, feedbackUrl, { token: test, method: 'POST', body: { useful: true } });
+  assert.equal(testFeedbackPeer.status, 404);
 
   const deleted = await request(base, `/api/peer-questions/${questionId}`, { token: student, method: 'DELETE' });
   assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
   const afterDelete = await request(base, '/api/peer-questions', { token: student });
   assert.equal(afterDelete.body.data.some(item => item.id === questionId), false);
   assert.equal(app.locals.store.data.peerAnswers.some(item => item.questionId === questionId), false);
+  assert.equal(app.locals.store.data.peerAnswerFeedbacks.some(item => item.questionId === questionId), false);
 });
 
 test('权限加固：互助请求仅可指向其他在校学生，组卷可用题校验目标学生', async t => {

@@ -44,6 +44,20 @@ Page({
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    const app = getApp();
+    const pendingId = app && app.globalData && app.globalData.openQuestionId;
+    if (pendingId) {
+      if (app.globalData) app.globalData.openQuestionId = '';
+      if (!this._loaded) {
+        const cached = cache.get('questions');
+        if (cached && cached.data && cached.data.me && Array.isArray(cached.data.questions)) {
+          this.setData({ me: cached.data.me, loading: false });
+          this.applyQuestionData(cached.data.questions, pendingId);
+        }
+      }
+      this.load(pendingId);
+      return;
+    }
     if (!this._loaded) {
       const cached = cache.get('questions');
       if (cached && cached.data && cached.data.me && Array.isArray(cached.data.questions)) {
@@ -162,6 +176,26 @@ Page({
     } finally {
       this.setData({ answerBusy: false });
     }
+  },
+  async feedbackAnswer(event) {
+    if (this._actionBusy) return;
+    const selected = this.data.selected;
+    const answerId = event.currentTarget.dataset.answerId;
+    const rawUseful = event.currentTarget.dataset.useful;
+    const useful = rawUseful === true || rawUseful === 1 || rawUseful === '1' || rawUseful === 'true';
+    if (!selected || !answerId) return;
+    this._actionBusy = true;
+    haptic();
+    try {
+      const result = await request(`/api/peer-questions/${selected.id}/answers/${answerId}/feedback`, { method: 'POST', data: { useful } });
+      const updated = result && (result.answers || []).find(item => item.id === answerId);
+      if (updated && updated.myFeedback === true) toast('已标记为有用', 'success');
+      else if (updated && updated.myFeedback === false) toast('已标记为无用');
+      else toast('已取消反馈');
+      await this.load(selected.id);
+    } catch (error) {
+      toast(error.message);
+    } finally { this._actionBusy = false; }
   },
   async acceptAnswer(event) {
     if (this._actionBusy) return;

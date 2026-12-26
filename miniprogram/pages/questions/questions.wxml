@@ -22,7 +22,7 @@
     </view>
 
     <view wx:if="{{!visibleQuestions.length}}" class="card empty q-empty">
-      <view class="q-empty-icon"><ui-icon name="help" tone="gray" size="64" /></view>
+      <view class="q-empty-icon"><ui-icon name="question" tone="gray" size="64" /></view>
       <view class="empty-title">{{questions.length ? '这里暂时没有这一类问题' : '还没有人提出问题'}}</view>
       <view class="small muted q-empty-desc">{{questions.length ? '切换其他分类看看，或者把你遇到的问题写下来。' : '现实里没解决好的小麻烦，写下来，让同伴一起帮你出主意。'}}</view>
       <view class="btn btn-soft btn-sm empty-action" bindtap="openComposer"><ui-icon name="plus" tone="teal" size="24" /><text>提出一个问题</text></view>
@@ -91,6 +91,15 @@
             <view wx:if="{{answer.accepted}}" class="badge badge-success">已采纳</view>
           </view>
           <view class="q-answer-content">{{answer.content}}</view>
+          <view wx:if="{{!answer.mine}}" class="q-answer-feedback">
+            <text class="q-feedback-label">这条解答</text>
+            <view class="q-feedback-btn {{answer.myFeedback === true ? 'is-useful' : ''}}" data-answer-id="{{answer.id}}" data-useful="1" catchtap="feedbackAnswer">
+              <ui-icon name="like" tone="{{answer.myFeedback === true ? 'teal' : 'gray'}}" size="24" /><text>有用{{answer.usefulCount ? ' ' + answer.usefulCount : ''}}</text>
+            </view>
+            <view class="q-feedback-btn {{answer.myFeedback === false ? 'is-useless' : ''}}" data-answer-id="{{answer.id}}" data-useful="0" catchtap="feedbackAnswer">
+              <view class="q-feedback-down-icon"><ui-icon name="like" tone="{{answer.myFeedback === false ? 'red' : 'gray'}}" size="24" /></view><text>无用{{answer.uselessCount ? ' ' + answer.uselessCount : ''}}</text>
+            </view>
+          </view>
           <view wx:if="{{selected.isMine || answer.mine}}" class="q-answer-actions">
             <view wx:if="{{selected.isMine}}" class="q-accept-btn {{answer.accepted ? 'is-active' : ''}}" data-answer-id="{{answer.id}}" catchtap="acceptAnswer">
               <ui-icon name="check" tone="{{answer.accepted ? 'gray' : 'teal'}}" size="22" /><text>{{answer.accepted ? '取消采纳' : '采纳为答案'}}</text>

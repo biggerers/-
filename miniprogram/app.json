@@ -33,7 +33,7 @@
       { "pagePath": "pages/dashboard/dashboard", "text": "", "iconPath": "assets/tab/home-gray.png", "selectedIconPath": "assets/tab/home-teal.png" },
       { "pagePath": "pages/tasks/tasks", "text": "", "iconPath": "assets/tab/tasks-gray.png", "selectedIconPath": "assets/tab/tasks-teal.png" },
       { "pagePath": "pages/activities/activities", "text": "", "iconPath": "assets/tab/activities-gray.png", "selectedIconPath": "assets/tab/activities-teal.png" },
-      { "pagePath": "pages/reading/reading", "text": "", "iconPath": "assets/tab/reading-gray.png", "selectedIconPath": "assets/tab/reading-teal.png" },
+      { "pagePath": "pages/questions/questions", "text": "", "iconPath": "assets/tab/questions-gray.png", "selectedIconPath": "assets/tab/questions-teal.png" },
       { "pagePath": "pages/me/me", "text": "", "iconPath": "assets/tab/me-gray.png", "selectedIconPath": "assets/tab/me-teal.png" }
     ]
   },

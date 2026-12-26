@@ -35,7 +35,7 @@
         <view class="chevron">›</view>
       </view>
       <view class="menu-row row-click" bindtap="goQuestions">
-        <view class="icon-tile sm teal"><ui-icon name="help" tone="teal" size="34" /></view>
+        <view class="icon-tile sm teal"><ui-icon name="question" tone="teal" size="34" /></view>
         <view class="strong flex-1">问题</view>
         <view class="chevron">›</view>
       </view>

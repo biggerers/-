@@ -9,7 +9,9 @@ const TYPE_ICON = {
   reply: { name: 'comment', tone: 'teal' },
   feedback: { name: 'feedback', tone: 'warm' },
   score: { name: 'chart', tone: 'blue' },
-  activity: { name: 'calendar', tone: 'teal' }
+  activity: { name: 'calendar', tone: 'teal' },
+  peerQuestion: { name: 'question', tone: 'teal' },
+  peerQuestionAnswer: { name: 'question', tone: 'warm' }
 };
 
 Page({
@@ -70,10 +72,17 @@ Page({
     const type = item.targetType;
     if (type === 'task') wx.switchTab({ url: '/pages/tasks/tasks' });
     else if (type === 'sport') wx.navigateTo({ url: '/pages/sports/sports' });
-    else if (type === 'book') wx.switchTab({ url: '/pages/reading/reading' });
+    else if (type === 'book') wx.navigateTo({ url: '/pages/reading/reading' });
     else if (type === 'project') wx.navigateTo({ url: '/pages/projects/projects' });
     else if (type === 'activity') wx.switchTab({ url: '/pages/activities/activities' });
     else if (type === 'score') wx.navigateTo({ url: '/pages/scores/scores' });
+    else if (type === 'peerQuestion') {
+      if (item.targetId) {
+        const app = getApp();
+        if (app && app.globalData) app.globalData.openQuestionId = item.targetId;
+      }
+      wx.switchTab({ url: '/pages/questions/questions' });
+    }
   },
   async requestSubscribe() {
     if (this.data.subscribing) return;

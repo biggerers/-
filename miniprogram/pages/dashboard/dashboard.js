@@ -16,6 +16,7 @@ const progressSort = (a, b) => (Number(a.percent) || 0) - (Number(b.percent) || 
 const decorateTask = task => ({
   ...task,
   deadlineText: task.deadline ? fmt.date(task.deadline, true) : '无截止时间',
+  remainingText: task.deadline ? fmt.remainingLabel(task.deadline) : '无截止时间',
   statusLabel: task.status === 'DONE_BEFORE_WEEK' ? '本周前已完成' : fmt.taskStatusName(task.status),
   tone: weeklyTaskTone(task.status),
   progressTone: progressToneOf(task.percent),
@@ -42,6 +43,7 @@ Page({
     selectedLeader: null,
     selectedTask: null,
     draftPercent: 0,
+    draftTone: 'zero',
     progressPresets: [0, 25, 50, 75, 100],
     savingTask: false,
     taskError: '',
@@ -140,6 +142,7 @@ Page({
       subjectCards: subjects, trendLegend, hasTrend, weekly, leaderboard,
       selectedLeader, selectedTask,
       draftPercent: selectedTask ? selectedTask.percent : 0,
+      draftTone: progressToneOf(selectedTask ? selectedTask.percent : 0),
       canUpdate: this.computeCanUpdate(selectedTask, dashboard),
       canLike: this.computeCanLike(selectedTask, selectedLeader, dashboard),
       selectedTaskMeta: selectedTask ? { deadlineText: fmt.date(selectedTask.deadline, true) } : null,
@@ -333,6 +336,7 @@ Page({
     if (task) this.setData({
       selectedTask: task,
       draftPercent: task.percent,
+      draftTone: progressToneOf(task.percent),
       taskError: '',
       canUpdate: this.computeCanUpdate(task, dashboard),
       canLike: this.computeCanLike(task, selectedLeader, dashboard)
@@ -340,14 +344,20 @@ Page({
   },
   closeTask() { this.setData({ selectedTask: null, taskError: '' }); },
   noop() {},
-  onDraftChange(event) { this.setData({ draftPercent: Number(event.detail.value) }); },
+  onDraftChange(event) {
+    const value = Number(event.detail.value);
+    this.setData({ draftPercent: value, draftTone: progressToneOf(value) });
+  },
   setDraftPercent(event) {
     const value = Number(event.currentTarget.dataset.value);
     if (!Number.isInteger(value) || value < 0 || value > 100) return;
     haptic();
-    this.setData({ draftPercent: value });
+    this.setData({ draftPercent: value, draftTone: progressToneOf(value) });
   },
-  setDraft(event) { this.setData({ draftPercent: Number(event.currentTarget.dataset.percent) }); },
+  setDraft(event) {
+    const value = Number(event.currentTarget.dataset.percent);
+    this.setData({ draftPercent: value, draftTone: progressToneOf(value) });
+  },
   patchLeaderTask(taskId, patch, extraLeaderPatch = {}) {
     const leader = this.data.selectedLeader;
     if (!leader) return {};
@@ -370,13 +380,13 @@ Page({
     const previousBoard = this.data.leaderboard;
     const nextTask = { ...selectedTask, percent: draftPercent, progressTone: progressToneOf(draftPercent) };
     haptic();
-    this.setData({ savingTask: true, taskError: '', selectedTask: nextTask, ...this.patchLeaderTask(selectedTask.id, { percent: draftPercent }) });
+    this.setData({ savingTask: true, taskError: '', selectedTask: nextTask, draftTone: progressToneOf(draftPercent), ...this.patchLeaderTask(selectedTask.id, { percent: draftPercent }) });
     try {
       await request(`/api/tasks/${selectedTask.id}/progress`, { method: 'POST', data: { percent: draftPercent } });
       toast('进度已更新', 'success');
       this.load();
     } catch (error) {
-      this.setData({ taskError: error.message, selectedTask: previousTask, selectedLeader: previousLeader, leaderboard: previousBoard });
+      this.setData({ taskError: error.message, selectedTask: previousTask, selectedLeader: previousLeader, leaderboard: previousBoard, draftTone: progressToneOf(previousTask.percent) });
     } finally {
       this.setData({ savingTask: false });
     }
@@ -438,7 +448,7 @@ Page({
   },
   goScores() { wx.navigateTo({ url: '/pages/scores/scores' }); },
   goActivities() { wx.switchTab({ url: '/pages/activities/activities' }); },
-  goQuestions() { wx.navigateTo({ url: '/pages/questions/questions' }); },
+  goQuestions() { wx.switchTab({ url: '/pages/questions/questions' }); },
   goTasks() { wx.switchTab({ url: '/pages/tasks/tasks' }); },
   goSports() { wx.navigateTo({ url: '/pages/sports/sports' }); }
 });

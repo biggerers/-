@@ -181,6 +181,9 @@ export async function createApp(options = {}) {
   const activityAudience = (data, actorId) => (data.users || [])
     .filter(user => user.id !== actorId && user.status === 'ACTIVE' && !isTestAccount(user))
     .map(user => user.id);
+  const peerAudience = (data, actorId, exclude = []) => (data.users || [])
+    .filter(user => user.id !== actorId && !exclude.includes(user.id) && user.status === 'ACTIVE' && !isTestAccount(user))
+    .map(user => user.id);
   const notifyActivityAudience = (data, activity, actor, payload) => {
     const recipients = activityAudience(data, actor.id);
     recipients.forEach(userId => addNotification(data, {
@@ -2631,18 +2634,30 @@ export async function createApp(options = {}) {
   }));
 
   const peerQuestionSummary = (question, viewerId, data = store.data) => {
+    const feedbacksByAnswer = new Map();
+    (data.peerAnswerFeedbacks || []).filter(item => item.questionId === question.id).forEach(item => {
+      if (!feedbacksByAnswer.has(item.answerId)) feedbacksByAnswer.set(item.answerId, []);
+      feedbacksByAnswer.get(item.answerId).push(item);
+    });
     const answers = (data.peerAnswers || [])
       .filter(item => item.questionId === question.id)
       .sort((a, b) => (b.id === question.acceptedAnswerId ? 1 : 0) - (a.id === question.acceptedAnswerId ? 1 : 0) || a.createdAt.localeCompare(b.createdAt))
-      .map(item => ({
-        id: item.id,
-        questionId: item.questionId,
-        content: item.content,
-        createdAt: item.createdAt,
-        accepted: item.id === question.acceptedAnswerId,
-        mine: item.userId === viewerId,
-        user: publicUser(data.users.find(user => user.id === item.userId))
-      }));
+      .map(item => {
+        const feedbacks = feedbacksByAnswer.get(item.id) || [];
+        const mine = feedbacks.find(feedback => feedback.userId === viewerId);
+        return {
+          id: item.id,
+          questionId: item.questionId,
+          content: item.content,
+          createdAt: item.createdAt,
+          accepted: item.id === question.acceptedAnswerId,
+          mine: item.userId === viewerId,
+          usefulCount: feedbacks.filter(feedback => feedback.useful).length,
+          uselessCount: feedbacks.filter(feedback => !feedback.useful).length,
+          myFeedback: mine ? Boolean(mine.useful) : null,
+          user: publicUser(data.users.find(user => user.id === item.userId))
+        };
+      });
     const acceptedAnswer = answers.find(item => item.accepted) || null;
     const lastActivityAt = answers.reduce((latest, item) => item.createdAt > latest ? item.createdAt : latest, question.createdAt);
     return {
@@ -2674,11 +2689,22 @@ export async function createApp(options = {}) {
     if (!title) fail(400, '请填写问题标题', 'MISSING_TITLE');
     if (!description) fail(400, '请描述具体遇到的问题', 'MISSING_DESCRIPTION');
     const id = uid('peerquestion');
+    let recipients = [];
     await store.transaction(data => {
       data.peerQuestions ||= [];
       data.peerQuestions.push({ id, title, description, authorId: req.user.id, acceptedAnswerId: null, createdAt: now(), updatedAt: now() });
+      recipients = peerAudience(data, req.user.id);
+      recipients.forEach(userId => addNotification(data, {
+        userId,
+        actorId: req.user.id,
+        type: 'peerQuestion',
+        content: `${req.user.displayName} 提出了新问题「${title}」，一起帮 Ta 出出主意`,
+        targetType: 'peerQuestion',
+        targetId: id
+      }));
       addAudit(data, req.user.id, 'PEER_QUESTION_PUBLISHED', 'PEER_QUESTION', id, '提出问题，等待伙伴解答', null, { title });
     });
+    recipients.forEach(userId => pushSubscribe(userId, 'interaction', { title: '同窗问题有新问题', content: `${req.user.displayName} 提出了「${title}」`, page: 'pages/questions/questions' }, req.user.id));
     send(res, peerQuestionSummary(store.data.peerQuestions.find(item => item.id === id), req.user.id, store.data), 201);
   }));
   app.post('/api/peer-questions/:id/answers', auth, asyncRoute(async (req, res) => {
@@ -2690,15 +2716,71 @@ export async function createApp(options = {}) {
     const content = text(req.body.content, 1000);
     if (!content) fail(400, '请填写解答内容', 'MISSING_CONTENT');
     const id = uid('peeranswer');
+    let recipients = [];
     await store.transaction(data => {
       data.peerAnswers ||= [];
       data.peerAnswers.push({ id, questionId: question.id, userId: req.user.id, content, createdAt: now() });
       const target = data.peerQuestions.find(item => item.id === question.id);
       if (target) target.updatedAt = now();
+      addNotification(data, {
+        userId: question.authorId,
+        actorId: req.user.id,
+        type: 'peerQuestionAnswer',
+        content: `${req.user.displayName} 解答了你的问题「${question.title}」`,
+        targetType: 'peerQuestion',
+        targetId: question.id,
+        refId: id
+      });
+      recipients = [question.authorId];
+      peerAudience(data, req.user.id, [question.authorId]).forEach(userId => {
+        recipients.push(userId);
+        addNotification(data, {
+          userId,
+          actorId: req.user.id,
+          type: 'peerQuestionAnswer',
+          content: `${req.user.displayName} 解答了问题「${question.title}」，或许也能帮到你`,
+          targetType: 'peerQuestion',
+          targetId: question.id,
+          refId: id
+        });
+      });
       addAudit(data, req.user.id, 'PEER_QUESTION_ANSWERED', 'PEER_QUESTION', question.id, '回答同伴提出的问题', null, { answerId: id });
     });
+    recipients.forEach(userId => pushSubscribe(userId, 'interaction', { title: '同窗问题有新解答', content: `${req.user.displayName} 解答了问题「${question.title}」`, page: 'pages/questions/questions' }, req.user.id));
     const fresh = viewOf(req);
     send(res, peerQuestionSummary((fresh.peerQuestions || []).find(item => item.id === question.id), req.user.id, fresh), 201);
+  }));
+  app.post('/api/peer-questions/:id/answers/:answerId/feedback', auth, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const question = (data.peerQuestions || []).find(item => item.id === req.params.id);
+    if (!question) fail(404, '问题不存在', 'NOT_FOUND');
+    const answer = (data.peerAnswers || []).find(item => item.id === req.params.answerId && item.questionId === question.id);
+    if (!answer) fail(404, '解答不存在', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, answer.userId);
+    if (answer.userId === req.user.id) fail(400, '不能给自己的解答反馈', 'INVALID_TARGET');
+    if (typeof req.body.useful !== 'boolean') fail(400, '请选择有用或无用', 'INVALID_FEEDBACK');
+    const useful = req.body.useful;
+    await store.transaction(data => {
+      data.peerAnswerFeedbacks ||= [];
+      const existing = data.peerAnswerFeedbacks.find(item => item.answerId === answer.id && item.userId === req.user.id);
+      let action;
+      let next = useful;
+      if (existing && existing.useful === useful) {
+        data.peerAnswerFeedbacks = data.peerAnswerFeedbacks.filter(item => item.id !== existing.id);
+        action = '取消对解答的反馈';
+        next = null;
+      } else if (existing) {
+        existing.useful = useful;
+        existing.updatedAt = now();
+        action = useful ? '将解答反馈改为有用' : '将解答反馈改为无用';
+      } else {
+        data.peerAnswerFeedbacks.push({ id: uid('peerfeedback'), questionId: question.id, answerId: answer.id, userId: req.user.id, useful, createdAt: now(), updatedAt: now() });
+        action = useful ? '反馈解答有用' : '反馈解答无用';
+      }
+      addAudit(data, req.user.id, 'PEER_ANSWER_FEEDBACK', 'PEER_QUESTION', question.id, action, null, { answerId: answer.id, useful: next });
+    });
+    const fresh = viewOf(req);
+    send(res, peerQuestionSummary((fresh.peerQuestions || []).find(item => item.id === question.id), req.user.id, fresh));
   }));
   app.post('/api/peer-questions/:id/answers/:answerId/accept', auth, asyncRoute(async (req, res) => {
     const data = viewOf(req);
@@ -2726,6 +2808,7 @@ export async function createApp(options = {}) {
     if (answer.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己的解答', 'FORBIDDEN');
     await store.transaction(data => {
       data.peerAnswers = (data.peerAnswers || []).filter(item => item.id !== answer.id);
+      data.peerAnswerFeedbacks = (data.peerAnswerFeedbacks || []).filter(item => item.answerId !== answer.id);
       const target = data.peerQuestions.find(item => item.id === question.id);
       if (target) {
         if (target.acceptedAnswerId === answer.id) target.acceptedAnswerId = null;
@@ -2741,10 +2824,12 @@ export async function createApp(options = {}) {
     const question = (data.peerQuestions || []).find(item => item.id === req.params.id);
     if (!question) fail(404, '问题不存在', 'NOT_FOUND');
     if (question.authorId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己提出的问题', 'FORBIDDEN');
-    const answerCount = (data.peerAnswers || []).filter(item => item.questionId === question.id).length;
+    const answerIds = new Set((data.peerAnswers || []).filter(item => item.questionId === question.id).map(item => item.id));
+    const answerCount = answerIds.size;
     await store.transaction(data => {
       data.peerQuestions = (data.peerQuestions || []).filter(item => item.id !== question.id);
       data.peerAnswers = (data.peerAnswers || []).filter(item => item.questionId !== question.id);
+      data.peerAnswerFeedbacks = (data.peerAnswerFeedbacks || []).filter(item => item.questionId !== question.id && !answerIds.has(item.answerId));
       addAudit(data, req.user.id, 'PEER_QUESTION_DELETED', 'PEER_QUESTION', question.id, '删除问题', { title: question.title, answers: answerCount }, null);
     });
     send(res, { id: question.id, deleted: true });

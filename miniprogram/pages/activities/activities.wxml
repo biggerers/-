@@ -100,7 +100,6 @@
       <view class="act-title">{{item.title}}</view>
       <view class="act-meta">
         <view class="act-type tone-{{item.typeTone}}">
-          <view class="act-type-dot tone-{{item.typeTone}}"></view>
           <text class="act-type-text">{{item.type}}</text>
         </view>
         <text class="act-date">{{item.dateText}}</text>
@@ -239,7 +238,6 @@
         <view class="act-title">{{item.title}}</view>
         <view class="act-meta">
           <view class="act-type tone-{{item.typeTone}}">
-            <view class="act-type-dot tone-{{item.typeTone}}"></view>
             <text class="act-type-text">{{item.type}}</text>
           </view>
           <text class="act-date">{{item.dateText}}</text>

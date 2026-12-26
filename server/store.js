@@ -131,6 +131,11 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), peerQuestionCollections: '2026-12-26' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.peerAnswerFeedback) {
+      this.data.peerAnswerFeedbacks ||= [];
+      this.data.migrations = { ...(this.data.migrations || {}), peerAnswerFeedback: '2026-12-26' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.userAvatars) {
       (this.data.users || []).forEach(user => {
         const defaultUrl = defaultAvatarUrl(user);

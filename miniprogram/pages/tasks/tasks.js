@@ -63,6 +63,7 @@ Page({
     images: [],
     imageLoading: false,
     draftPercent: 0,
+    draftTone: 'zero',
     progressPresets: [0, 25, 50, 75, 100],
     savingProgress: false,
     taskError: '',
@@ -145,6 +146,7 @@ Page({
       const pct = ownerPercentOf(task);
       const myPct = percentOf(task, me.id);
       const overdue = Boolean(task.deadline && new Date(task.deadline).getTime() < nowTs && pct < 100);
+      const isCurrent = !task.deadline || new Date(task.deadline).getTime() >= weekStartTs;
       const topicName = topicNameOf(task);
       const doneRecords = (task.progress || []).filter(item => item.completedAt).sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt));
       const rankMap = {};
@@ -156,19 +158,19 @@ Page({
         pct, myPct, overdue,
         progressTone: progressToneOf(pct),
         subjectName: (task.subject && task.subject.name) || '通用',
-        deadlineText: task.deadline ? fmt.date(task.deadline) : '无截止',
+        deadlineText: task.deadline ? (isCurrent ? fmt.remainingLabel(task.deadline) : fmt.date(task.deadline)) : '无截止',
         deadlineFullText: task.deadline ? fmt.date(task.deadline, true) : '无截止时间',
         remainingText: task.deadline ? fmt.remainingLabel(task.deadline) : '',
         typeBadge: task.kind === 'PERSONAL' ? '个' : (task.topicId ? '专' : '共'),
         typeTone: task.kind === 'PERSONAL' ? 'blue' : (task.topicId ? 'warning' : 'soft'),
-        typeSub: task.topicId ? `专题 · ${topicName}` : (task.kind === 'PERSONAL' && task.ownerId === me.id ? '我发布' : ''),
+        typeSub: task.topicId ? `专题 · ${topicName}` : (task.kind === 'PERSONAL' ? '个人任务' : ''),
         statusText: fmt.taskStatusName(fmt.progressStatus(myPct)),
         statusTone: myPct >= 100 ? 'success' : myPct > 0 ? 'blue' : 'muted',
         canUpdate: task.kind !== 'PERSONAL' || task.ownerId === me.id,
         canDelete: task.kind === 'PERSONAL' && task.ownerId === me.id,
         canLike,
         isOwnTask: isOwn,
-        reactionHint: isTestViewer ? '测试账号只读，不能赞踩' : (isOwn ? '自己的任务不可赞踩' : ''),
+        reactionHint: isTestViewer ? '测试账号只读，不能赞踩' : '',
         canViewReactions: Boolean(task.canViewReactions),
         likeBreakdown: Array.isArray(task.likeBreakdown) ? task.likeBreakdown : [],
         dislikeBreakdown: Array.isArray(task.dislikeBreakdown) ? task.dislikeBreakdown : [],
@@ -250,7 +252,8 @@ Page({
       activeCount: activeTasks.length, expiredCount: expiredTasks.length,
       activeGroups, expiredGroups,
       detailTask, detailVisible: Boolean(detailTask),
-      draftPercent: detailTask ? detailTask.myPct : 0
+      draftPercent: detailTask ? detailTask.myPct : 0,
+      draftTone: progressToneOf(detailTask ? detailTask.myPct : 0)
     });
   },
   applyCachedExpansion() {
@@ -287,7 +290,7 @@ Page({
     const all = [...this.data.activeGroups.flatMap(g => g.tasks), ...this.data.expiredGroups.flatMap(g => g.tasks)];
     const task = all.find(item => item.id === id);
     if (!task) return;
-    this.setData({ detailTask: task, detailVisible: true, draftPercent: task.myPct, taskError: '', images: [] });
+    this.setData({ detailTask: task, detailVisible: true, draftPercent: task.myPct, draftTone: progressToneOf(task.myPct), taskError: '', images: [] });
     this.loadTaskImages(task);
   },
   async loadTaskImages(task) {
@@ -326,12 +329,15 @@ Page({
     wx.previewImage({ current, urls: this.data.images });
   },
   closeTask() { this.setData({ detailVisible: false, detailTask: null, taskError: '' }); },
-  onDraftChange(event) { this.setData({ draftPercent: Number(event.detail.value) }); },
+  onDraftChange(event) {
+    const value = Number(event.detail.value);
+    this.setData({ draftPercent: value, draftTone: progressToneOf(value) });
+  },
   setDraftPercent(event) {
     const value = Number(event.currentTarget.dataset.value);
     if (!Number.isInteger(value) || value < 0 || value > 100) return;
     haptic();
-    this.setData({ draftPercent: value });
+    this.setData({ draftPercent: value, draftTone: progressToneOf(value) });
   },
   async saveProgress() {
     const { detailTask, draftPercent, savingProgress } = this.data;
@@ -349,7 +355,7 @@ Page({
       this.load(detailTask.id);
     } catch (error) {
       this.patchTask(detailTask.id, { myPct: previousPercent, pct: previousPct });
-      this.setData({ taskError: error.message });
+      this.setData({ taskError: error.message, draftTone: progressToneOf(previousPercent) });
     } finally {
       this.setData({ savingProgress: false });
     }

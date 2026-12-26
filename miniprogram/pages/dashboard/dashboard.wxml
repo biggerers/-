@@ -31,7 +31,7 @@
     </view>
 
     <view class="card activity-entry row-click" bindtap="goQuestions">
-      <view class="icon-tile teal"><ui-icon name="help" tone="teal" size="38" /></view>
+      <view class="icon-tile teal"><ui-icon name="question" tone="teal" size="38" /></view>
       <view class="flex-1 activity-entry-main">
         <view class="h3">同窗问题</view>
         <view class="small muted mt-sm">把现实里没解决好的问题抛出来，让同伴帮你一起想办法</view>
@@ -156,7 +156,7 @@
           </view>
           <view class="strong mt-sm">{{item.title}}</view>
           <view class="between mt-sm">
-            <view class="small muted">{{item.subjectName || '通用'}} · {{item.deadlineText}}</view>
+            <view class="small muted">{{item.subjectName || '通用'}} · {{item.remainingText}}</view>
             <view class="row gap-sm">
               <view class="small muted icon-inline"><image class="react-mini-icon" src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text>{{item.likeCount || 0}}</text></view>
               <view class="small muted icon-inline"><image class="react-mini-icon" src="/assets/icons/thumb-down.png" mode="aspectFit" /><text>{{item.dislikeCount || 0}}</text></view>
@@ -172,18 +172,21 @@
   <view wx:if="{{selectedTask && selectedLeader}}" class="overlay overlay-top" bindtap="closeTask">
     <view class="modal" catchtap="noop">
       <view class="modal-head task-modal-head">
-        <view class="flex-1">
-          <view class="row gap wrap">
-            <view class="badge badge-{{selectedTask.tone}}">{{selectedTask.statusLabel}}</view>
-            <view class="badge badge-soft">{{selectedTask.subjectName || '通用'}}</view>
-          </view>
-          <view class="task-detail-content mt-sm">{{selectedTask.title}}</view>
-          <view class="small muted mt-sm">{{selectedTask.deadlineText}} · {{selectedTask.completedText}}</view>
+        <view class="row gap-sm wrap flex-1">
+          <view class="badge badge-soft">{{selectedTask.subjectName || '通用'}}</view>
+          <view class="badge badge-{{selectedTask.tone}}">{{selectedTask.statusLabel}}</view>
         </view>
         <view class="modal-close" bindtap="closeTask">×</view>
       </view>
-      <scroll-view scroll-y class="modal-body">
-        <view wx:if="{{selectedTask.note}}" class="task-detail-content">{{selectedTask.note}}</view>
+      <scroll-view scroll-y class="modal-body task-modal-body">
+        <view class="task-detail-content">{{selectedTask.title}}</view>
+        <view class="task-detail-meta">
+          <view class="task-deadline-chip">
+            <ui-icon name="calendar" tone="teal" size="22" />
+            <text>{{selectedTask.remainingText}}</text>
+          </view>
+        </view>
+        <view wx:if="{{selectedTask.note}}" class="task-detail-note">{{selectedTask.note}}</view>
         <view class="task-reactions">
           <block wx:if="{{canLike}}">
             <view class="react-btn {{selectedTask.likedByMe ? 'liked' : ''}}" bindtap="toggleLike" hover-class="react-btn-hover" aria-label="鼓励">
@@ -198,52 +201,36 @@
             <view class="react-btn dislike is-readonly"><image class="react-icon-dislike" src="/assets/icons/thumb-down.png" mode="aspectFit" /><text class="strong">{{selectedTask.dislikeCount || 0}}</text></view>
           </block>
         </view>
-        <view wx:if="{{!canLike}}" class="task-readonly-hint">
-          <ui-icon name="lock" tone="gray" size="24" /><text>自己的任务不可赞踩</text>
-        </view>
-        <view wx:if="{{selectedTask.canViewReactions}}" class="task-received">
-          <view class="task-received-head">
-            <view class="task-received-title"><image src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text>同伴反馈</text></view>
-            <text class="task-received-summary">赞 {{selectedTask.likeCount || 0}} · 踩 {{selectedTask.dislikeCount || 0}}</text>
-          </view>
-          <view wx:if="{{!selectedTask.likeBreakdown.length && !selectedTask.dislikeBreakdown.length}}" class="task-received-empty">还没有同伴为这条任务点赞或点踩</view>
-          <view wx:if="{{selectedTask.likeBreakdown.length}}" class="task-received-block">
-            <view class="task-received-label like">
-              <image src="/assets/icons/activity-heart-on.png" mode="aspectFit" />
-              <text>点赞的同伴</text>
-              <text class="task-received-total">{{selectedTask.likeBreakdown.length}} 人 · 共 {{selectedTask.likeCount || 0}} 次</text>
-            </view>
-            <view class="task-received-list">
+        <view wx:if="{{selectedTask.canViewReactions && (selectedTask.likeBreakdown.length || selectedTask.dislikeBreakdown.length)}}" class="task-received">
+          <view class="task-received-title"><image src="/assets/icons/activity-heart-on.png" mode="aspectFit" /><text>同伴反馈</text></view>
+          <view wx:if="{{selectedTask.likeBreakdown.length}}" class="task-received-line">
+            <image class="task-received-ico" src="/assets/icons/activity-heart-on.png" mode="aspectFit" />
+            <view class="task-received-chips">
               <view wx:for="{{selectedTask.likeBreakdown}}" wx:key="id" class="task-received-chip like">
                 <avatar user="{{item}}" size="sm" />
                 <text class="task-received-name">{{item.displayName}}</text>
-                <text class="task-received-count">×{{item.count}}</text>
+                <text wx:if="{{item.count > 1}}" class="task-received-count">×{{item.count}}</text>
               </view>
             </view>
           </view>
-          <view wx:if="{{selectedTask.dislikeBreakdown.length}}" class="task-received-block">
-            <view class="task-received-label dislike">
-              <image src="/assets/icons/thumb-down.png" mode="aspectFit" />
-              <text>点踩的同伴</text>
-              <text class="task-received-total">{{selectedTask.dislikeBreakdown.length}} 人 · 共 {{selectedTask.dislikeCount || 0}} 次</text>
-            </view>
-            <view class="task-received-list">
+          <view wx:if="{{selectedTask.dislikeBreakdown.length}}" class="task-received-line">
+            <image class="task-received-ico" src="/assets/icons/thumb-down.png" mode="aspectFit" />
+            <view class="task-received-chips">
               <view wx:for="{{selectedTask.dislikeBreakdown}}" wx:key="id" class="task-received-chip dislike">
                 <avatar user="{{item}}" size="sm" />
                 <text class="task-received-name">{{item.displayName}}</text>
-                <text class="task-received-count">×{{item.count}}</text>
+                <text wx:if="{{item.count > 1}}" class="task-received-count">×{{item.count}}</text>
               </view>
             </view>
           </view>
         </view>
-        <view wx:if="{{canUpdate}}" class="task-progress-panel">
-          <view class="between">
-            <text class="strong">我的进度</text>
-            <text class="progress-pct">{{draftPercent}}%</text>
+        <view wx:if="{{canUpdate}}" class="task-progress-card">
+          <view class="task-progress-head">
+            <text class="task-progress-label">完成进度</text>
+            <text class="task-progress-value tone-{{draftTone}}">{{draftPercent}}%</text>
           </view>
-          <view class="progress-track mt-sm"><view class="progress-value" style="width: {{draftPercent}}%"></view></view>
           <view class="task-slider-wrap">
-            <slider class="task-slider" min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" backgroundColor="#e7eef1" block-size="24" bindchange="onDraftChange" bindchanging="onDraftChange" />
+            <slider class="task-slider" min="0" max="100" step="5" value="{{draftPercent}}" activeColor="#0b8f87" backgroundColor="#dcebe8" block-size="26" bindchange="onDraftChange" bindchanging="onDraftChange" />
           </view>
           <view class="task-quick-row">
             <view wx:for="{{progressPresets}}" wx:key="*this" class="task-quick-chip {{draftPercent === item ? 'is-active' : ''}}" data-value="{{item}}" bindtap="setDraftPercent">{{item}}%</view>
@@ -252,7 +239,7 @@
         <view wx:if="{{taskError}}" class="form-error">{{taskError}}</view>
       </scroll-view>
       <view wx:if="{{canUpdate}}" class="modal-foot">
-        <button class="btn" loading="{{savingTask}}" bindtap="saveTaskProgress">更新进度</button>
+        <button class="btn task-save-btn" loading="{{savingTask}}" bindtap="saveTaskProgress">更新进度</button>
       </view>
     </view>
   </view>

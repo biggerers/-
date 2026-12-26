@@ -29,6 +29,7 @@ export function scopeDataForViewer(data, viewer) {
     const questionIds = new Set((data.peerQuestions || []).filter(item => item.authorId === viewer.id).map(item => item.id));
     scoped.peerQuestions = (data.peerQuestions || []).filter(item => questionIds.has(item.id));
     scoped.peerAnswers = (data.peerAnswers || []).filter(item => questionIds.has(item.questionId));
+    scoped.peerAnswerFeedbacks = (data.peerAnswerFeedbacks || []).filter(item => questionIds.has(item.questionId));
     scoped.activityPosts = [];
     scoped.activityLikes = (data.activityLikes || []).filter(item => item.userId === viewer.id);
     return scoped;
@@ -114,6 +115,8 @@ export function scopeDataForViewer(data, viewer) {
   scoped.projectComments = (data.projectComments || []).filter(item => projectIds.has(item.projectId) && !testIds.has(item.userId) && !testIds.has(item.replyToUserId));
   scoped.peerQuestions = (data.peerQuestions || []).filter(question => questionIds.has(question.id));
   scoped.peerAnswers = (data.peerAnswers || []).filter(item => questionIds.has(item.questionId) && !testIds.has(item.userId));
+  const peerAnswerIds = new Set(scoped.peerAnswers.map(item => item.id));
+  scoped.peerAnswerFeedbacks = (data.peerAnswerFeedbacks || []).filter(item => peerAnswerIds.has(item.answerId) && !testIds.has(item.userId));
 
   scoped.activities = (data.activities || []).filter(activity => activityIds.has(activity.id));
   scoped.activityPosts = (data.activityPosts || []).filter(item => activityIds.has(item.activityId) && !testIds.has(item.userId));
