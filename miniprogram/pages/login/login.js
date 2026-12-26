@@ -25,9 +25,6 @@ Page({
       this.setData({ checking: false, error: error.code === 'STUDENT_ONLY' ? '小程序仅面向学生使用，管理端请访问网页' : '' });
     }
   },
-  switchMode(event) {
-    this.setData({ mode: event.currentTarget.dataset.mode, error: '', bindTicket: '' });
-  },
   async wechatLogin() {
     if (this.data.loading) return;
     this.setData({ loading: true, error: '' });
@@ -64,27 +61,6 @@ Page({
     } catch (error) {
       if (error.code === 'WECHAT_TICKET_EXPIRED') this.setData({ mode: 'wechat', bindTicket: '', error: error.message });
       else this.setData({ error: error.message });
-    } finally {
-      this.setData({ loading: false });
-    }
-  },
-  async passwordLogin() {
-    if (this.data.loading) return;
-    const { account, password } = this.data;
-    if (!account.trim() || !password) { this.setData({ error: '请输入账号和密码' }); return; }
-    this.setData({ loading: true, error: '' });
-    try {
-      const result = await request('/api/auth/login', { method: 'POST', data: { account: account.trim(), password }, skipAuthRedirect: true });
-      if (result.user.role !== 'STUDENT') {
-        this.setData({ error: '小程序仅面向学生使用，管理端请访问网页', loading: false });
-        return;
-      }
-      setToken(result.token);
-      getApp().globalData.user = null;
-      await getApp().ensureBootstrap(true);
-      wx.switchTab({ url: '/pages/dashboard/dashboard' });
-    } catch (error) {
-      this.setData({ error: error.message });
     } finally {
       this.setData({ loading: false });
     }
