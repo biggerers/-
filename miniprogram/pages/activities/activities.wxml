@@ -101,16 +101,16 @@
       <text class="act-date">{{item.dateText}}</text>
     </view>
 
+    <view wx:if="{{item.description}}" class="act-desc-block">
+      <view class="act-desc {{item.descLong && !item.descExpanded ? 'is-collapsed' : ''}}">{{item.description}}</view>
+      <view wx:if="{{item.descLong}}" class="act-text-toggle" data-id="{{item.id}}" bindtap="toggleDescription">{{item.descExpanded ? '收起' : '展开全文'}}</view>
+    </view>
+
     <view wx:if="{{imageMap[item.posterThumbUrl]}}" class="act-poster" data-id="{{item.id}}" data-type="poster" bindtap="previewActivityImage">
       <image src="{{imageMap[item.posterThumbUrl]}}" mode="aspectFill" class="act-fill" />
     </view>
     <view wx:elif="{{item.posterUrl}}" class="act-poster act-poster-loading">
       <ui-icon name="calendar" tone="teal" size="64" />
-    </view>
-
-    <view wx:if="{{item.description}}" class="act-desc-block">
-      <view class="act-desc {{item.descLong && !item.descExpanded ? 'is-collapsed' : ''}}">{{item.description}}</view>
-      <view wx:if="{{item.descLong}}" class="act-text-toggle" data-id="{{item.id}}" bindtap="toggleDescription">{{item.descExpanded ? '收起' : '展开全文'}}</view>
     </view>
 
     <view wx:if="{{item.previewImages.length}}" class="act-gallery cols-{{item.previewImages.length === 1 ? 1 : item.previewImages.length === 2 ? 2 : 3}}">
@@ -227,17 +227,6 @@
 
 <template name="memory-cover">
   <view class="act-cover {{featured ? 'act-cover-featured' : 'act-cover-small'}}" data-id="{{item.id}}" bindtap="openMemoryDetail" hover-class="act-cover-hover" hover-stay-time="80" aria-label="查看活动回忆：{{item.title}}">
-    <view class="act-cover-media">
-      <view wx:if="{{item.coverImages.length}}" class="act-cover-collage n{{item.coverImages.length}}">
-        <view wx:for="{{item.coverImages}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="url" class="act-cover-tile tile-{{imageIndex}}">
-          <image wx:if="{{imageMap[image.thumbUrl]}}" src="{{imageMap[image.thumbUrl]}}" mode="aspectFill" class="act-fill" lazy-load />
-          <view wx:else class="act-fill act-cover-tile-wait tone-{{item.typeTone}}"></view>
-        </view>
-      </view>
-      <view wx:else class="act-cover-fallback tone-{{item.typeTone}}">
-        <text class="act-cover-initial">{{item.typeMark}}</text>
-      </view>
-    </view>
     <view class="act-cover-body">
       <view class="act-cover-head">
         <view class="act-cover-title">{{item.title}}</view>
@@ -262,6 +251,17 @@
         <text>{{item.dateText}}</text>
         <text wx:if="{{item.coverTotal}}" class="act-cover-sep">·</text>
         <text wx:if="{{item.coverTotal}}">{{item.coverTotal}} 张</text>
+      </view>
+    </view>
+    <view class="act-cover-media">
+      <view wx:if="{{item.coverImages.length}}" class="act-cover-collage n{{item.coverImages.length}}">
+        <view wx:for="{{item.coverImages}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="url" class="act-cover-tile tile-{{imageIndex}}">
+          <image wx:if="{{imageMap[image.thumbUrl]}}" src="{{imageMap[image.thumbUrl]}}" mode="aspectFill" class="act-fill" lazy-load />
+          <view wx:else class="act-fill act-cover-tile-wait tone-{{item.typeTone}}"></view>
+        </view>
+      </view>
+      <view wx:else class="act-cover-fallback tone-{{item.typeTone}}">
+        <text class="act-cover-initial">{{item.typeMark}}</text>
       </view>
     </view>
   </view>
