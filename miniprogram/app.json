@@ -9,6 +9,7 @@
     "pages/reading/reading",
     "pages/projects/projects",
     "pages/activities/activities",
+    "pages/questions/questions",
     "pages/activity-editor/activity-editor",
     "pages/topics/topics",
     "pages/settings/settings",

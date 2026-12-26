@@ -1934,6 +1934,81 @@ test('特殊测试账号 test：内容隔离与跨用户查看规则', { timeout
   assert.equal(testCommentPeerProject.status, 404);
 });
 
+test('同窗问题：发布、解答、采纳、权限与 test 隔离', async t => {
+  const { base, app } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const peer = await login(base, 'zhangxy', '1');
+
+  const missing = await request(base, '/api/peer-questions', { token: student, method: 'POST', body: { title: '', description: '' } });
+  assert.equal(missing.status, 400);
+  const created = await request(base, '/api/peer-questions', { token: student, method: 'POST', body: { title: '周末计划总落空怎么办？', description: '每次都列很多计划，到了周末只想躺着，怎么调整？' } });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const questionId = created.body.data.id;
+  assert.equal(created.body.data.author.id, 'user_wang');
+  assert.equal(created.body.data.status, 'OPEN');
+  assert.equal(created.body.data.isMine, true);
+  assert.equal(created.body.data.answerCount, 0);
+
+  const peerList = await request(base, '/api/peer-questions', { token: peer });
+  assert.equal(peerList.status, 200);
+  const peerQuestion = peerList.body.data.find(item => item.id === questionId);
+  assert.ok(peerQuestion);
+  assert.equal(peerQuestion.isMine, false);
+  assert.equal(peerQuestion.answers.length, 0);
+
+  const selfAnswer = await request(base, `/api/peer-questions/${questionId}/answers`, { token: student, method: 'POST', body: { content: '自己回答自己' } });
+  assert.equal(selfAnswer.status, 400);
+  const answered = await request(base, `/api/peer-questions/${questionId}/answers`, { token: peer, method: 'POST', body: { content: '先只定两件必须完成的事，其余作为加分项，降低启动难度。' } });
+  assert.equal(answered.status, 201, JSON.stringify(answered.body));
+  assert.equal(answered.body.data.answerCount, 1);
+  assert.equal(answered.body.data.answers.length, 1);
+  const answerId = answered.body.data.answers[0].id;
+  assert.equal(answered.body.data.answers[0].user.id, 'user_zhang');
+  assert.equal(answered.body.data.answers[0].accepted, false);
+  assert.equal(answered.body.data.answers[0].mine, true);
+
+  const studentView = await request(base, '/api/peer-questions', { token: student });
+  assert.equal(studentView.body.data[0].answers[0].mine, false);
+  const studentDeletePeerAnswer = await request(base, `/api/peer-questions/${questionId}/answers/${answerId}`, { token: student, method: 'DELETE' });
+  assert.equal(studentDeletePeerAnswer.status, 403);
+  const peerAccept = await request(base, `/api/peer-questions/${questionId}/answers/${answerId}/accept`, { token: peer, method: 'POST' });
+  assert.equal(peerAccept.status, 403);
+  const accepted = await request(base, `/api/peer-questions/${questionId}/answers/${answerId}/accept`, { token: student, method: 'POST' });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.data.status, 'SOLVED');
+  assert.equal(accepted.body.data.solved, true);
+  assert.equal(accepted.body.data.acceptedAnswerId, answerId);
+  assert.equal(accepted.body.data.acceptedAnswer.id, answerId);
+  assert.equal(accepted.body.data.answers.find(item => item.id === answerId).accepted, true);
+
+  const peerQuestionCreated = await request(base, '/api/peer-questions', { token: peer, method: 'POST', body: { title: '怎么和同学开口道歉？', description: '之前语气不好，现在想和好但不知道怎么开头。' } });
+  assert.equal(peerQuestionCreated.status, 201, JSON.stringify(peerQuestionCreated.body));
+  const peerQuestionId = peerQuestionCreated.body.data.id;
+  const studentDeletePeerQuestion = await request(base, `/api/peer-questions/${peerQuestionId}`, { token: student, method: 'DELETE' });
+  assert.equal(studentDeletePeerQuestion.status, 403);
+
+  const createdUser = await request(base, '/api/users', { token: admin, method: 'POST', body: { account: 'test', displayName: '测试用户', role: 'STUDENT', initialPassword: 'Test@1234' } });
+  assert.equal(createdUser.status, 201, JSON.stringify(createdUser.body));
+  const test = await login(base, 'test', 'Test@1234');
+  const testQuestion = await request(base, '/api/peer-questions', { token: test, method: 'POST', body: { title: 'test 的隔离问题', description: '只有 test 自己可以看到这个问题。' } });
+  assert.equal(testQuestion.status, 201, JSON.stringify(testQuestion.body));
+  const testQuestionId = testQuestion.body.data.id;
+  const testList = await request(base, '/api/peer-questions', { token: test });
+  assert.equal(testList.status, 200);
+  assert.deepEqual(testList.body.data.map(item => item.id), [testQuestionId]);
+  const studentList = await request(base, '/api/peer-questions', { token: student });
+  assert.equal(studentList.body.data.some(item => item.id === testQuestionId), false);
+  const testAnswerPeer = await request(base, `/api/peer-questions/${questionId}/answers`, { token: test, method: 'POST', body: { content: '越权解答' } });
+  assert.equal(testAnswerPeer.status, 404);
+
+  const deleted = await request(base, `/api/peer-questions/${questionId}`, { token: student, method: 'DELETE' });
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+  const afterDelete = await request(base, '/api/peer-questions', { token: student });
+  assert.equal(afterDelete.body.data.some(item => item.id === questionId), false);
+  assert.equal(app.locals.store.data.peerAnswers.some(item => item.questionId === questionId), false);
+});
+
 test('权限加固：互助请求仅可指向其他在校学生，组卷可用题校验目标学生', async t => {
   const { base } = await startServer(t);
   const admin = await login(base, 'admin', 'Admin@2026');

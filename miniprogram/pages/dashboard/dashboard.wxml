@@ -30,6 +30,15 @@
       <view class="chevron">›</view>
     </view>
 
+    <view class="card activity-entry row-click" bindtap="goQuestions">
+      <view class="icon-tile teal"><ui-icon name="help" tone="teal" size="38" /></view>
+      <view class="flex-1 activity-entry-main">
+        <view class="h3">同窗问题</view>
+        <view class="small muted mt-sm">把现实里没解决好的问题抛出来，让同伴帮你一起想办法</view>
+      </view>
+      <view class="chevron">›</view>
+    </view>
+
     <view wx:if="{{weekly}}" class="card">
       <view class="row gap-sm">
         <view class="icon-tile sm warm"><ui-icon name="trophy" tone="warm" size="34" /></view>

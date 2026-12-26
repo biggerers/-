@@ -2630,6 +2630,126 @@ export async function createApp(options = {}) {
     await sendStoredActivityFile(req, res, video.storedName, '活动视频不存在');
   }));
 
+  const peerQuestionSummary = (question, viewerId, data = store.data) => {
+    const answers = (data.peerAnswers || [])
+      .filter(item => item.questionId === question.id)
+      .sort((a, b) => (b.id === question.acceptedAnswerId ? 1 : 0) - (a.id === question.acceptedAnswerId ? 1 : 0) || a.createdAt.localeCompare(b.createdAt))
+      .map(item => ({
+        id: item.id,
+        questionId: item.questionId,
+        content: item.content,
+        createdAt: item.createdAt,
+        accepted: item.id === question.acceptedAnswerId,
+        mine: item.userId === viewerId,
+        user: publicUser(data.users.find(user => user.id === item.userId))
+      }));
+    const acceptedAnswer = answers.find(item => item.accepted) || null;
+    const lastActivityAt = answers.reduce((latest, item) => item.createdAt > latest ? item.createdAt : latest, question.createdAt);
+    return {
+      id: question.id,
+      title: question.title,
+      description: question.description || '',
+      author: publicUser(data.users.find(user => user.id === question.authorId)),
+      createdAt: question.createdAt,
+      updatedAt: question.updatedAt || question.createdAt,
+      status: question.acceptedAnswerId ? 'SOLVED' : 'OPEN',
+      solved: Boolean(question.acceptedAnswerId),
+      acceptedAnswerId: question.acceptedAnswerId || null,
+      acceptedAnswer,
+      answers,
+      answerCount: answers.length,
+      lastActivityAt,
+      isMine: question.authorId === viewerId
+    };
+  };
+  const sortedPeerQuestions = (req, data = viewOf(req)) => (data.peerQuestions || [])
+    .map(question => peerQuestionSummary(question, req.user.id, data))
+    .sort((a, b) => Number(a.solved) - Number(b.solved) || b.lastActivityAt.localeCompare(a.lastActivityAt) || b.createdAt.localeCompare(a.createdAt));
+  app.get('/api/peer-questions', auth, (req, res) => {
+    send(res, sortedPeerQuestions(req));
+  });
+  app.post('/api/peer-questions', auth, asyncRoute(async (req, res) => {
+    const title = text(req.body.title, 60);
+    const description = text(req.body.description, 1000);
+    if (!title) fail(400, '请填写问题标题', 'MISSING_TITLE');
+    if (!description) fail(400, '请描述具体遇到的问题', 'MISSING_DESCRIPTION');
+    const id = uid('peerquestion');
+    await store.transaction(data => {
+      data.peerQuestions ||= [];
+      data.peerQuestions.push({ id, title, description, authorId: req.user.id, acceptedAnswerId: null, createdAt: now(), updatedAt: now() });
+      addAudit(data, req.user.id, 'PEER_QUESTION_PUBLISHED', 'PEER_QUESTION', id, '提出问题，等待伙伴解答', null, { title });
+    });
+    send(res, peerQuestionSummary(store.data.peerQuestions.find(item => item.id === id), req.user.id, store.data), 201);
+  }));
+  app.post('/api/peer-questions/:id/answers', auth, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const question = (data.peerQuestions || []).find(item => item.id === req.params.id);
+    if (!question) fail(404, '问题不存在', 'NOT_FOUND');
+    forbidTestPeerInteraction(req.user, question.authorId);
+    if (question.authorId === req.user.id) fail(400, '不能回答自己提出的问题，把机会留给同伴吧', 'INVALID_TARGET');
+    const content = text(req.body.content, 1000);
+    if (!content) fail(400, '请填写解答内容', 'MISSING_CONTENT');
+    const id = uid('peeranswer');
+    await store.transaction(data => {
+      data.peerAnswers ||= [];
+      data.peerAnswers.push({ id, questionId: question.id, userId: req.user.id, content, createdAt: now() });
+      const target = data.peerQuestions.find(item => item.id === question.id);
+      if (target) target.updatedAt = now();
+      addAudit(data, req.user.id, 'PEER_QUESTION_ANSWERED', 'PEER_QUESTION', question.id, '回答同伴提出的问题', null, { answerId: id });
+    });
+    const fresh = viewOf(req);
+    send(res, peerQuestionSummary((fresh.peerQuestions || []).find(item => item.id === question.id), req.user.id, fresh), 201);
+  }));
+  app.post('/api/peer-questions/:id/answers/:answerId/accept', auth, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const question = (data.peerQuestions || []).find(item => item.id === req.params.id);
+    if (!question) fail(404, '问题不存在', 'NOT_FOUND');
+    if (question.authorId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只有提问者可以采纳解答', 'FORBIDDEN');
+    const answer = (data.peerAnswers || []).find(item => item.id === req.params.answerId && item.questionId === question.id);
+    if (!answer) fail(404, '解答不存在', 'NOT_FOUND');
+    await store.transaction(data => {
+      const target = data.peerQuestions.find(item => item.id === question.id);
+      const next = target.acceptedAnswerId === answer.id ? null : answer.id;
+      target.acceptedAnswerId = next;
+      target.updatedAt = now();
+      addAudit(data, req.user.id, next ? 'PEER_QUESTION_ACCEPTED' : 'PEER_QUESTION_ACCEPT_REVOKED', 'PEER_QUESTION', question.id, next ? '采纳同伴的解答' : '取消采纳解答', { acceptedAnswerId: question.acceptedAnswerId || null }, { acceptedAnswerId: next });
+    });
+    const fresh = viewOf(req);
+    send(res, peerQuestionSummary((fresh.peerQuestions || []).find(item => item.id === question.id), req.user.id, fresh));
+  }));
+  app.delete('/api/peer-questions/:id/answers/:answerId', auth, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const question = (data.peerQuestions || []).find(item => item.id === req.params.id);
+    if (!question) fail(404, '问题不存在', 'NOT_FOUND');
+    const answer = (data.peerAnswers || []).find(item => item.id === req.params.answerId && item.questionId === question.id);
+    if (!answer) fail(404, '解答不存在', 'NOT_FOUND');
+    if (answer.userId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己的解答', 'FORBIDDEN');
+    await store.transaction(data => {
+      data.peerAnswers = (data.peerAnswers || []).filter(item => item.id !== answer.id);
+      const target = data.peerQuestions.find(item => item.id === question.id);
+      if (target) {
+        if (target.acceptedAnswerId === answer.id) target.acceptedAnswerId = null;
+        target.updatedAt = now();
+      }
+      addAudit(data, req.user.id, 'PEER_QUESTION_ANSWER_DELETED', 'PEER_QUESTION', question.id, '删除问题解答', { answerId: answer.id }, null);
+    });
+    const fresh = viewOf(req);
+    send(res, peerQuestionSummary((fresh.peerQuestions || []).find(item => item.id === question.id), req.user.id, fresh));
+  }));
+  app.delete('/api/peer-questions/:id', auth, asyncRoute(async (req, res) => {
+    const data = viewOf(req);
+    const question = (data.peerQuestions || []).find(item => item.id === req.params.id);
+    if (!question) fail(404, '问题不存在', 'NOT_FOUND');
+    if (question.authorId !== req.user.id && req.user.role !== 'ADMIN') fail(403, '只能删除自己提出的问题', 'FORBIDDEN');
+    const answerCount = (data.peerAnswers || []).filter(item => item.questionId === question.id).length;
+    await store.transaction(data => {
+      data.peerQuestions = (data.peerQuestions || []).filter(item => item.id !== question.id);
+      data.peerAnswers = (data.peerAnswers || []).filter(item => item.questionId !== question.id);
+      addAudit(data, req.user.id, 'PEER_QUESTION_DELETED', 'PEER_QUESTION', question.id, '删除问题', { title: question.title, answers: answerCount }, null);
+    });
+    send(res, { id: question.id, deleted: true });
+  }));
+
   app.get('/api/audit-logs', auth, adminOnly, (req, res) => {
     const data = viewOf(req);
     const logs = [...data.auditLogs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 300).map(log => ({ ...log, actor: publicUser(data.users.find(user => user.id === log.actorId)) }));

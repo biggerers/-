@@ -125,6 +125,12 @@ export class Store {
       this.data.migrations = { ...(this.data.migrations || {}), activityTypes: '2026-12-19' };
       await this.persist(this.data);
     }
+    if (!this.data.migrations?.peerQuestionCollections) {
+      this.data.peerQuestions ||= [];
+      this.data.peerAnswers ||= [];
+      this.data.migrations = { ...(this.data.migrations || {}), peerQuestionCollections: '2026-12-26' };
+      await this.persist(this.data);
+    }
     if (!this.data.migrations?.userAvatars) {
       (this.data.users || []).forEach(user => {
         const defaultUrl = defaultAvatarUrl(user);

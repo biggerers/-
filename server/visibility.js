@@ -26,6 +26,9 @@ export function scopeDataForViewer(data, viewer) {
     scoped.projects = projects;
     scoped.projectUpdates = (data.projectUpdates || []).filter(item => projectIds.has(item.projectId));
     scoped.projectComments = (data.projectComments || []).filter(item => projectIds.has(item.projectId));
+    const questionIds = new Set((data.peerQuestions || []).filter(item => item.authorId === viewer.id).map(item => item.id));
+    scoped.peerQuestions = (data.peerQuestions || []).filter(item => questionIds.has(item.id));
+    scoped.peerAnswers = (data.peerAnswers || []).filter(item => questionIds.has(item.questionId));
     scoped.activityPosts = [];
     scoped.activityLikes = (data.activityLikes || []).filter(item => item.userId === viewer.id);
     return scoped;
@@ -56,6 +59,9 @@ export function scopeDataForViewer(data, viewer) {
   );
   const projectIds = new Set(
     (data.projects || []).filter(project => !testIds.has(project.ownerId) && !testIds.has(project.createdBy)).map(project => project.id)
+  );
+  const questionIds = new Set(
+    (data.peerQuestions || []).filter(question => !testIds.has(question.authorId)).map(question => question.id)
   );
   const activityIds = new Set(
     (data.activities || []).filter(activity => !testIds.has(activity.createdBy) && !testIds.has(activity.updatedBy)).map(activity => activity.id)
@@ -106,6 +112,8 @@ export function scopeDataForViewer(data, viewer) {
   scoped.projects = (data.projects || []).filter(project => projectIds.has(project.id));
   scoped.projectUpdates = (data.projectUpdates || []).filter(item => projectIds.has(item.projectId) && !testIds.has(item.authorId));
   scoped.projectComments = (data.projectComments || []).filter(item => projectIds.has(item.projectId) && !testIds.has(item.userId) && !testIds.has(item.replyToUserId));
+  scoped.peerQuestions = (data.peerQuestions || []).filter(question => questionIds.has(question.id));
+  scoped.peerAnswers = (data.peerAnswers || []).filter(item => questionIds.has(item.questionId) && !testIds.has(item.userId));
 
   scoped.activities = (data.activities || []).filter(activity => activityIds.has(activity.id));
   scoped.activityPosts = (data.activityPosts || []).filter(item => activityIds.has(item.activityId) && !testIds.has(item.userId));
