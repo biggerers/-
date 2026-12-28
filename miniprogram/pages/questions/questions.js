@@ -34,6 +34,7 @@ Page({
     visibleQuestions: [],
     selectedId: '',
     selected: null,
+    isTestViewer: false,
     composer: false,
     form: { title: '', description: '' },
     formError: '',
@@ -93,6 +94,7 @@ Page({
   },
   applyQuestionData(rawQuestions, keepSelectedId) {
     const meId = this.data.me && this.data.me.id;
+    const isTestViewer = String((this.data.me && this.data.me.account) || '').trim().toLowerCase() === 'test';
     const questions = (rawQuestions || []).map(question => decorateQuestion(question, meId));
     const tabs = [
       { key: 'all', label: '全部', count: questions.length },
@@ -104,7 +106,7 @@ Page({
     const visibleQuestions = questions.filter(item => tab === 'all' || (tab === 'open' ? !item.solved : item.solved));
     const selected = keepSelectedId ? (questions.find(item => item.id === keepSelectedId) || null) : null;
     this.setData({
-      questions, tabs, tab, visibleQuestions,
+      questions, tabs, tab, visibleQuestions, isTestViewer,
       selected,
       selectedId: selected ? selected.id : '',
       answerError: selected ? this.data.answerError : ''
@@ -118,6 +120,7 @@ Page({
     this.setData({ tab, visibleQuestions });
   },
   openComposer() {
+    if (this.data.isTestViewer) return;
     haptic();
     this.setData({ composer: true, form: { title: '', description: '' }, formError: '' });
   },
@@ -128,7 +131,7 @@ Page({
   onTitleInput(event) { this.setData({ form: { ...this.data.form, title: event.detail.value }, formError: '' }); },
   onDescriptionInput(event) { this.setData({ form: { ...this.data.form, description: event.detail.value }, formError: '' }); },
   async submitQuestion() {
-    if (this.data.publishing) return;
+    if (this.data.publishing || this.data.isTestViewer) return;
     const title = this.data.form.title.trim();
     const description = this.data.form.description.trim();
     if (!title) { this.setData({ formError: '请用一句话概括你的问题' }); return; }
@@ -159,7 +162,7 @@ Page({
   },
   onAnswerInput(event) { this.setData({ answerDraft: event.detail.value, answerError: '' }); },
   async submitAnswer() {
-    if (this.data.answerBusy) return;
+    if (this.data.answerBusy || this.data.isTestViewer) return;
     const selected = this.data.selected;
     if (!selected) return;
     const content = this.data.answerDraft.trim();

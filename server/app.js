@@ -2634,12 +2634,14 @@ export async function createApp(options = {}) {
   }));
 
   const peerQuestionSummary = (question, viewerId, data = store.data) => {
+    const viewer = (data.users || []).find(user => user.id === viewerId);
+    const hideAnswers = isTestAccount(viewer);
     const feedbacksByAnswer = new Map();
     (data.peerAnswerFeedbacks || []).filter(item => item.questionId === question.id).forEach(item => {
       if (!feedbacksByAnswer.has(item.answerId)) feedbacksByAnswer.set(item.answerId, []);
       feedbacksByAnswer.get(item.answerId).push(item);
     });
-    const answers = (data.peerAnswers || [])
+    const answers = hideAnswers ? [] : (data.peerAnswers || [])
       .filter(item => item.questionId === question.id)
       .sort((a, b) => (b.id === question.acceptedAnswerId ? 1 : 0) - (a.id === question.acceptedAnswerId ? 1 : 0) || a.createdAt.localeCompare(b.createdAt))
       .map(item => {
@@ -2667,9 +2669,9 @@ export async function createApp(options = {}) {
       author: publicUser(data.users.find(user => user.id === question.authorId)),
       createdAt: question.createdAt,
       updatedAt: question.updatedAt || question.createdAt,
-      status: question.acceptedAnswerId ? 'SOLVED' : 'OPEN',
-      solved: Boolean(question.acceptedAnswerId),
-      acceptedAnswerId: question.acceptedAnswerId || null,
+      status: !hideAnswers && question.acceptedAnswerId ? 'SOLVED' : 'OPEN',
+      solved: !hideAnswers && Boolean(question.acceptedAnswerId),
+      acceptedAnswerId: hideAnswers ? null : (question.acceptedAnswerId || null),
       acceptedAnswer,
       answers,
       answerCount: answers.length,
@@ -2684,6 +2686,7 @@ export async function createApp(options = {}) {
     send(res, sortedPeerQuestions(req));
   });
   app.post('/api/peer-questions', auth, asyncRoute(async (req, res) => {
+    if (isTestAccount(req.user)) fail(403, '测试账号仅可查看问题，不能提出问题', 'TEST_READ_ONLY');
     const title = text(req.body.title, 60);
     const description = text(req.body.description, 1000);
     if (!title) fail(400, '请填写问题标题', 'MISSING_TITLE');
@@ -2708,6 +2711,7 @@ export async function createApp(options = {}) {
     send(res, peerQuestionSummary(store.data.peerQuestions.find(item => item.id === id), req.user.id, store.data), 201);
   }));
   app.post('/api/peer-questions/:id/answers', auth, asyncRoute(async (req, res) => {
+    if (isTestAccount(req.user)) fail(403, '测试账号仅可查看问题，不能回答', 'TEST_READ_ONLY');
     const data = viewOf(req);
     const question = (data.peerQuestions || []).find(item => item.id === req.params.id);
     if (!question) fail(404, '问题不存在', 'NOT_FOUND');
@@ -2820,6 +2824,7 @@ export async function createApp(options = {}) {
     send(res, peerQuestionSummary((fresh.peerQuestions || []).find(item => item.id === question.id), req.user.id, fresh));
   }));
   app.delete('/api/peer-questions/:id', auth, asyncRoute(async (req, res) => {
+    if (isTestAccount(req.user)) fail(403, '测试账号仅可查看问题，不能删除', 'TEST_READ_ONLY');
     const data = viewOf(req);
     const question = (data.peerQuestions || []).find(item => item.id === req.params.id);
     if (!question) fail(404, '问题不存在', 'NOT_FOUND');

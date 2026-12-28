@@ -2044,17 +2044,33 @@ test('同窗问题：发布、解答、采纳、权限与 test 隔离', async t 
 
   const createdUser = await request(base, '/api/users', { token: admin, method: 'POST', body: { account: 'test', displayName: '测试用户', role: 'STUDENT', initialPassword: 'Test@1234' } });
   assert.equal(createdUser.status, 201, JSON.stringify(createdUser.body));
+  const testUserId = createdUser.body.data.user.id;
   const test = await login(base, 'test', 'Test@1234');
-  const testQuestion = await request(base, '/api/peer-questions', { token: test, method: 'POST', body: { title: 'test 的隔离问题', description: '只有 test 自己可以看到这个问题。' } });
-  assert.equal(testQuestion.status, 201, JSON.stringify(testQuestion.body));
-  const testQuestionId = testQuestion.body.data.id;
+  const testQuestion = await request(base, '/api/peer-questions', { token: test, method: 'POST', body: { title: 'test 不能发布问题', description: '测试账号只能查看已发出的问题。' } });
+  assert.equal(testQuestion.status, 403);
+  assert.equal(testQuestion.body.error.code, 'TEST_READ_ONLY');
+  const legacyTestQuestionId = 'peerquestion_legacy_test';
+  const legacyNow = new Date().toISOString();
+  await app.locals.store.transaction(data => {
+    data.peerQuestions.push({ id: legacyTestQuestionId, title: 'test 的历史问题', description: '普通账号不应看到测试账号提出的问题。', authorId: testUserId, acceptedAnswerId: null, createdAt: legacyNow, updatedAt: legacyNow });
+  });
   const testList = await request(base, '/api/peer-questions', { token: test });
   assert.equal(testList.status, 200);
-  assert.deepEqual(testList.body.data.map(item => item.id), [testQuestionId]);
+  assert.ok(testList.body.data.some(item => item.id === peerQuestionId));
+  assert.ok(testList.body.data.some(item => item.id === legacyTestQuestionId));
+  const maskedQuestion = testList.body.data.find(item => item.id === questionId);
+  assert.ok(maskedQuestion);
+  assert.equal(maskedQuestion.answers.length, 0);
+  assert.equal(maskedQuestion.answerCount, 0);
+  assert.equal(maskedQuestion.acceptedAnswer, null);
+  assert.equal(maskedQuestion.acceptedAnswerId, null);
+  assert.equal(maskedQuestion.solved, false);
+  assert.equal(maskedQuestion.status, 'OPEN');
   const studentList = await request(base, '/api/peer-questions', { token: student });
-  assert.equal(studentList.body.data.some(item => item.id === testQuestionId), false);
+  assert.equal(studentList.body.data.some(item => item.id === legacyTestQuestionId), false);
   const testAnswerPeer = await request(base, `/api/peer-questions/${questionId}/answers`, { token: test, method: 'POST', body: { content: '越权解答' } });
-  assert.equal(testAnswerPeer.status, 404);
+  assert.equal(testAnswerPeer.status, 403);
+  assert.equal(testAnswerPeer.body.error.code, 'TEST_READ_ONLY');
   const testFeedbackPeer = await request(base, feedbackUrl, { token: test, method: 'POST', body: { useful: true } });
   assert.equal(testFeedbackPeer.status, 404);
 

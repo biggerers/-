@@ -3,9 +3,8 @@
   <view class="page-head q-head">
     <view class="flex-1">
       <view class="h1">问题</view>
-      <view class="small muted q-subtitle">把现实里没解决好的问题抛出来，同伴一起出主意</view>
     </view>
-    <view class="icon-actions">
+    <view wx:if="{{!isTestViewer}}" class="icon-actions">
       <view class="icon-btn teal" bindtap="openComposer" aria-label="提出问题"><ui-icon name="plus" tone="teal" size="34" /></view>
     </view>
   </view>
@@ -23,9 +22,7 @@
 
     <view wx:if="{{!visibleQuestions.length}}" class="card empty q-empty">
       <view class="q-empty-icon"><ui-icon name="question" tone="gray" size="64" /></view>
-      <view class="empty-title">{{questions.length ? '这里暂时没有这一类问题' : '还没有人提出问题'}}</view>
-      <view class="small muted q-empty-desc">{{questions.length ? '切换其他分类看看，或者把你遇到的问题写下来。' : '现实里没解决好的小麻烦，写下来，让同伴一起帮你出主意。'}}</view>
-      <view class="btn btn-soft btn-sm empty-action" bindtap="openComposer"><ui-icon name="plus" tone="teal" size="24" /><text>提出一个问题</text></view>
+      <view class="empty-title">{{questions.length ? '暂无此类问题' : '暂无问题'}}</view>
     </view>
 
     <view wx:for="{{visibleQuestions}}" wx:key="id" class="card q-card" data-id="{{item.id}}" bindtap="openDetail" hover-class="q-card-hover" hover-stay-time="80">
@@ -44,9 +41,9 @@
           <avatar user="{{item.author}}" size="sm" />
           <text class="small muted">{{item.author.displayName || '同窗'}}</text>
         </view>
-        <view class="q-answer-pill {{item.answerCount ? 'has-answer' : ''}}">
+        <view wx:if="{{!isTestViewer}}" class="q-answer-pill {{item.answerCount ? 'has-answer' : ''}}">
           <ui-icon name="comment" tone="{{item.answerCount ? 'teal' : 'gray'}}" size="24" />
-          <text>{{item.answerCount ? item.answerCount + ' 个解答' : '等同伴来答'}}</text>
+          <text>{{item.answerCount}} 个解答</text>
         </view>
       </view>
     </view>
@@ -68,59 +65,52 @@
         <view class="row gap-sm q-detail-author">
           <avatar user="{{selected.author}}" size="sm" />
           <text class="small strong">{{selected.author.displayName || '同窗'}}</text>
-          <text class="small muted">提出问题</text>
         </view>
         <view wx:if="{{selected.description}}" class="q-detail-desc">{{selected.description}}</view>
-        <view class="q-answer-head">
-          <text class="h3">伙伴解答</text>
-          <view class="badge badge-muted">{{selected.answers.length}} 条</view>
-        </view>
-        <view wx:if="{{!selected.answers.length}}" class="q-answer-empty">
-          <view class="q-empty-icon"><ui-icon name="comment" tone="gray" size="52" /></view>
-          <view class="small muted">{{selected.isMine ? '还没有同伴解答，耐心等等，或者把问题分享给伙伴。' : '还没有解答，分享你的思路帮 Ta 一把。'}}</view>
-        </view>
-        <view wx:for="{{selected.answers}}" wx:for-item="answer" wx:key="id" class="q-answer {{answer.accepted ? 'is-accepted' : ''}}">
-          <view class="between q-answer-top">
-            <view class="row gap-sm">
-              <avatar user="{{answer.user}}" size="sm" />
-              <view class="flex-1">
-                <view class="small strong">{{answer.user.displayName || '同窗'}}</view>
-                <view class="q-answer-time">{{answer.dateText}}</view>
+        <block wx:if="{{!isTestViewer}}">
+          <view class="q-answer-head">
+            <text class="h3">伙伴解答</text>
+            <view class="badge badge-muted">{{selected.answers.length}} 条</view>
+          </view>
+          <view wx:for="{{selected.answers}}" wx:for-item="answer" wx:key="id" class="q-answer {{answer.accepted ? 'is-accepted' : ''}}">
+            <view class="between q-answer-top">
+              <view class="row gap-sm">
+                <avatar user="{{answer.user}}" size="sm" />
+                <view class="flex-1">
+                  <view class="small strong">{{answer.user.displayName || '同窗'}}</view>
+                  <view class="q-answer-time">{{answer.dateText}}</view>
+                </view>
+              </view>
+              <view wx:if="{{answer.accepted}}" class="badge badge-success">已采纳</view>
+            </view>
+            <view class="q-answer-content">{{answer.content}}</view>
+            <view wx:if="{{!answer.mine}}" class="q-answer-feedback">
+              <view class="q-feedback-btn {{answer.myFeedback === true ? 'is-useful' : ''}}" data-answer-id="{{answer.id}}" data-useful="1" catchtap="feedbackAnswer">
+                <ui-icon name="like" tone="{{answer.myFeedback === true ? 'teal' : 'gray'}}" size="24" /><text>有用{{answer.usefulCount ? ' ' + answer.usefulCount : ''}}</text>
+              </view>
+              <view class="q-feedback-btn {{answer.myFeedback === false ? 'is-useless' : ''}}" data-answer-id="{{answer.id}}" data-useful="0" catchtap="feedbackAnswer">
+                <view class="q-feedback-down-icon"><ui-icon name="like" tone="{{answer.myFeedback === false ? 'red' : 'gray'}}" size="24" /></view><text>无用{{answer.uselessCount ? ' ' + answer.uselessCount : ''}}</text>
               </view>
             </view>
-            <view wx:if="{{answer.accepted}}" class="badge badge-success">已采纳</view>
-          </view>
-          <view class="q-answer-content">{{answer.content}}</view>
-          <view wx:if="{{!answer.mine}}" class="q-answer-feedback">
-            <text class="q-feedback-label">这条解答</text>
-            <view class="q-feedback-btn {{answer.myFeedback === true ? 'is-useful' : ''}}" data-answer-id="{{answer.id}}" data-useful="1" catchtap="feedbackAnswer">
-              <ui-icon name="like" tone="{{answer.myFeedback === true ? 'teal' : 'gray'}}" size="24" /><text>有用{{answer.usefulCount ? ' ' + answer.usefulCount : ''}}</text>
-            </view>
-            <view class="q-feedback-btn {{answer.myFeedback === false ? 'is-useless' : ''}}" data-answer-id="{{answer.id}}" data-useful="0" catchtap="feedbackAnswer">
-              <view class="q-feedback-down-icon"><ui-icon name="like" tone="{{answer.myFeedback === false ? 'red' : 'gray'}}" size="24" /></view><text>无用{{answer.uselessCount ? ' ' + answer.uselessCount : ''}}</text>
+            <view wx:if="{{selected.isMine || answer.mine}}" class="q-answer-actions">
+              <view wx:if="{{selected.isMine}}" class="q-accept-btn {{answer.accepted ? 'is-active' : ''}}" data-answer-id="{{answer.id}}" catchtap="acceptAnswer">
+                <ui-icon name="check" tone="{{answer.accepted ? 'gray' : 'teal'}}" size="22" /><text>{{answer.accepted ? '取消采纳' : '采纳为答案'}}</text>
+              </view>
+              <view wx:if="{{answer.mine}}" class="q-delete-link" data-answer-id="{{answer.id}}" catchtap="removeAnswer">删除</view>
             </view>
           </view>
-          <view wx:if="{{selected.isMine || answer.mine}}" class="q-answer-actions">
-            <view wx:if="{{selected.isMine}}" class="q-accept-btn {{answer.accepted ? 'is-active' : ''}}" data-answer-id="{{answer.id}}" catchtap="acceptAnswer">
-              <ui-icon name="check" tone="{{answer.accepted ? 'gray' : 'teal'}}" size="22" /><text>{{answer.accepted ? '取消采纳' : '采纳为答案'}}</text>
+          <view wx:if="{{!selected.isMine}}" class="q-answer-composer">
+            <view class="field-label">写下你的解答</view>
+            <textarea class="textarea q-answer-input" value="{{answerDraft}}" bindinput="onAnswerInput" maxlength="1000" auto-height />
+            <view wx:if="{{answerError}}" class="form-error">{{answerError}}</view>
+            <view class="row q-answer-submit">
+              <text class="small muted">{{answerDraft.length}}/1000</text>
+              <button class="btn btn-sm" loading="{{answerBusy}}" bindtap="submitAnswer">提交解答</button>
             </view>
-            <view wx:if="{{answer.mine}}" class="q-delete-link" data-answer-id="{{answer.id}}" catchtap="removeAnswer">删除</view>
           </view>
-        </view>
-        <view wx:if="{{selected.isMine}}" class="q-own-note">
-          <ui-icon name="lock" tone="gray" size="22" /><text>这是你提出的问题，等待其他伙伴来解答</text>
-        </view>
-        <view wx:if="{{!selected.isMine}}" class="q-answer-composer">
-          <view class="field-label">写下你的解答</view>
-          <textarea class="textarea q-answer-input" value="{{answerDraft}}" bindinput="onAnswerInput" maxlength="1000" auto-height placeholder="给出可执行的思路、做法或提醒…" />
-          <view wx:if="{{answerError}}" class="form-error">{{answerError}}</view>
-          <view class="row q-answer-submit">
-            <text class="small muted">{{answerDraft.length}}/1000</text>
-            <button class="btn btn-sm" loading="{{answerBusy}}" bindtap="submitAnswer">提交解答</button>
-          </view>
-        </view>
+        </block>
       </scroll-view>
-      <view wx:if="{{selected.isMine}}" class="modal-foot q-modal-foot">
+      <view wx:if="{{selected.isMine && !isTestViewer}}" class="modal-foot q-modal-foot">
         <button class="btn btn-secondary btn-sm" bindtap="removeQuestion">删除问题</button>
         <view class="flex-1"></view>
         <button class="btn btn-sm" bindtap="closeDetail">合上</button>
@@ -135,14 +125,13 @@
         <view class="modal-close" catchtap="closeComposer">×</view>
       </view>
       <scroll-view scroll-y class="modal-body">
-        <view class="q-composer-tip">不用写得完美，把卡住你的地方讲清楚就好。</view>
         <view class="field">
           <view class="field-label">一句话问题 *</view>
-          <input class="input" value="{{form.title}}" bindinput="onTitleInput" maxlength="60" placeholder="例如：怎么让周末计划不总是落空？" />
+          <input class="input" value="{{form.title}}" bindinput="onTitleInput" maxlength="60" />
         </view>
         <view class="field">
           <view class="field-label">具体情况 *</view>
-          <textarea class="textarea q-composer-textarea" value="{{form.description}}" bindinput="onDescriptionInput" maxlength="1000" placeholder="发生了什么？你试过什么？卡在哪里？" />
+          <textarea class="textarea q-composer-textarea" value="{{form.description}}" bindinput="onDescriptionInput" maxlength="1000" />
         </view>
         <view wx:if="{{formError}}" class="form-error">{{formError}}</view>
       </scroll-view>

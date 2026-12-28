@@ -26,10 +26,9 @@ export function scopeDataForViewer(data, viewer) {
     scoped.projects = projects;
     scoped.projectUpdates = (data.projectUpdates || []).filter(item => projectIds.has(item.projectId));
     scoped.projectComments = (data.projectComments || []).filter(item => projectIds.has(item.projectId));
-    const questionIds = new Set((data.peerQuestions || []).filter(item => item.authorId === viewer.id).map(item => item.id));
-    scoped.peerQuestions = (data.peerQuestions || []).filter(item => questionIds.has(item.id));
-    scoped.peerAnswers = (data.peerAnswers || []).filter(item => questionIds.has(item.questionId));
-    scoped.peerAnswerFeedbacks = (data.peerAnswerFeedbacks || []).filter(item => questionIds.has(item.questionId));
+    scoped.peerQuestions = (data.peerQuestions || []).slice();
+    scoped.peerAnswers = [];
+    scoped.peerAnswerFeedbacks = [];
     scoped.activityPosts = [];
     scoped.activityLikes = (data.activityLikes || []).filter(item => item.userId === viewer.id);
     return scoped;
