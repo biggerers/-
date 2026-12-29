@@ -44,9 +44,34 @@ Page({
       this.setData({ loading: false });
     }
   },
-  onAccountInput(event) { this.setData({ account: event.detail.value }); },
-  onPasswordInput(event) { this.setData({ password: event.detail.value }); },
+  onAccountInput(event) { this.setData({ account: event.detail.value, error: '' }); },
+  onPasswordInput(event) { this.setData({ password: event.detail.value, error: '' }); },
   togglePassword() { this.setData({ showPassword: !this.data.showPassword }); },
+  showAccountLogin() {
+    if (this.data.loading) return;
+    this.setData({ mode: 'account', error: '', password: '', showPassword: false });
+  },
+  async accountLogin() {
+    if (this.data.loading) return;
+    const { account, password } = this.data;
+    if (!account.trim() || !password) { this.setData({ error: '请输入账号和密码' }); return; }
+    this.setData({ loading: true, error: '' });
+    try {
+      const result = await request('/api/auth/login', { method: 'POST', data: { account: account.trim(), password }, skipAuthRedirect: true });
+      if (!result.user || result.user.role !== 'STUDENT') {
+        this.setData({ error: '小程序仅面向学生使用，管理端请访问网页' });
+        return;
+      }
+      setToken(result.token);
+      getApp().globalData.user = null;
+      await getApp().ensureBootstrap(true);
+      wx.switchTab({ url: '/pages/dashboard/dashboard' });
+    } catch (error) {
+      this.setData({ error: error.message });
+    } finally {
+      this.setData({ loading: false });
+    }
+  },
   async bindAndLogin() {
     if (this.data.loading) return;
     const { bindTicket, account, password } = this.data;
