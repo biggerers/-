@@ -49,40 +49,61 @@ App({
       else wx.removeTabBarBadge({ index: 4, fail: () => {} });
     } catch (error) {}
   },
+  resetSessionState() {
+    this.globalData.user = null;
+    this.globalData.group = null;
+    this.globalData.subjects = [];
+    this.globalData.students = [];
+    this.globalData.dashboard = null;
+    this.globalData.notificationsUnread = 0;
+    this._bootstrapAt = 0;
+    this._bootstrapToken = '';
+    this._bootstrapPromise = null;
+    clearDownloadCache();
+    cache.clear();
+    this.updateNotificationBadge(0);
+  },
   async loadBootstrap() {
+    const token = getToken();
     const data = await request('/api/bootstrap');
+    if (!token || getToken() !== token) {
+      const error = new Error('登录状态已切换');
+      error.code = 'STALE_SESSION';
+      throw error;
+    }
     if (data.user.role !== 'STUDENT') {
       clearToken();
       const error = new Error('小程序仅面向学生使用，管理端请访问网页');
       error.code = 'STUDENT_ONLY';
       throw error;
     }
+    this._bootstrapToken = token;
     return this.applyBootstrap(data);
   },
   async ensureBootstrap(force = false) {
-    if (!getToken()) return null;
-    const fresh = this.globalData.user && Date.now() - (this._bootstrapAt || 0) < 30000;
+    const token = getToken();
+    if (!token) return null;
+    const fresh = this.globalData.user && this._bootstrapToken === token && Date.now() - (this._bootstrapAt || 0) < 30000;
     if (!force && fresh) return this.globalData;
-    if (this._bootstrapPromise) return this._bootstrapPromise;
-    this._bootstrapPromise = this.loadBootstrap()
+    if (this._bootstrapPromise && this._bootstrapToken === token) return this._bootstrapPromise;
+    this._bootstrapToken = token;
+    const promise = this.loadBootstrap()
       .catch(error => {
         if (error.code === 'UNAUTHORIZED' || error.status === 401) clearToken();
         throw error;
       })
-      .finally(() => { this._bootstrapPromise = null; });
-    return this._bootstrapPromise;
+      .finally(() => {
+        if (this._bootstrapPromise === promise) this._bootstrapPromise = null;
+      });
+    this._bootstrapPromise = promise;
+    return promise;
   },
   setSession(token) {
     wx.setStorageSync('tc_token', token);
   },
   clearSession() {
     clearToken();
-    clearDownloadCache();
-    this.globalData.user = null;
-    this.globalData.dashboard = null;
-    this.globalData.notificationsUnread = 0;
-    this._bootstrapAt = 0;
-    this.updateNotificationBadge(0);
+    this.resetSessionState();
     cache.remove('bootstrap');
     cache.remove('dashboard');
   }

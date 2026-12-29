@@ -1,6 +1,7 @@
 const { request, uploadFile, downloadFiles, getToken } = require('../../utils/request.js');
 const cache = require('../../utils/cache.js');
 const { haptic, toast } = require('../../utils/ui.js');
+const { isTestAccount } = require('../../utils/access.js');
 const fmt = require('../../utils/format.js');
 
 const thisSaturday = () => {
@@ -128,7 +129,7 @@ Page({
     const ownerExpanded = this.data.ownerExpanded || {};
     const expandedWeeks = this.data.expandedWeeks || {};
     const collapsedExpiredUsers = this.data.collapsedExpiredUsers || {};
-    const isTestViewer = String((me && me.account) || '').trim().toLowerCase() === 'test';
+    const isTestViewer = isTestAccount(me);
     const nowTs = Date.now();
     const weekStartTs = fmt.shanghaiWeekStartTime(nowTs);
     const percentOf = (task, userId) => {

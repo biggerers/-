@@ -1,6 +1,7 @@
 const { request, getToken } = require('../../utils/request.js');
 const cache = require('../../utils/cache.js');
 const { haptic, toast } = require('../../utils/ui.js');
+const { isTestAccount } = require('../../utils/access.js');
 const fmt = require('../../utils/format.js');
 
 const decorateQuestion = (question, meId) => {
@@ -94,7 +95,7 @@ Page({
   },
   applyQuestionData(rawQuestions, keepSelectedId) {
     const meId = this.data.me && this.data.me.id;
-    const isTestViewer = String((this.data.me && this.data.me.account) || '').trim().toLowerCase() === 'test';
+    const isTestViewer = isTestAccount(this.data.me);
     const questions = (rawQuestions || []).map(question => decorateQuestion(question, meId));
     const tabs = [
       { key: 'all', label: '全部', count: questions.length },

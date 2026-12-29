@@ -10,6 +10,7 @@ const setToken = token => {
   if (getToken() !== next) {
     downloadCache.clear();
     downloadPending.clear();
+    pendingGet.clear();
   }
   return next ? wx.setStorageSync(TOKEN_KEY, next) : wx.removeStorageSync(TOKEN_KEY);
 };
@@ -21,7 +22,8 @@ function handleUnauthorized(path) {
   setToken('');
   pendingGet.clear();
   const app = getApp();
-  if (app && app.globalData) { app.globalData.user = null; app.globalData.dashboard = null; }
+  if (app && typeof app.resetSessionState === 'function') app.resetSessionState();
+  else if (app && app.globalData) { app.globalData.user = null; app.globalData.dashboard = null; }
   wx.reLaunch({
     url: '/pages/login/login',
     complete: () => { setTimeout(() => { redirecting = false; }, 600); }

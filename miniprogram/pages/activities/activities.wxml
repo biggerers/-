@@ -4,7 +4,7 @@
     <view class="flex-1">
       <view class="h1">活动</view>
     </view>
-    <view wx:if="{{canPublish}}" class="icon-actions">
+    <view wx:if="{{canPublish && !isTestViewer}}" class="icon-actions">
       <view class="icon-btn teal" bindtap="createActivity" aria-label="发布活动"><ui-icon name="plus" tone="teal" size="34" /></view>
     </view>
   </view>
@@ -55,7 +55,7 @@
     <view wx:if="{{!hasData}}" class="card empty act-empty-card">
       <view class="empty-icon"><ui-icon name="friends" tone="gray" size="64" /></view>
       <view class="empty-title">还没有活动</view>
-      <view wx:if="{{canPublish}}" class="btn btn-soft btn-sm empty-action" bindtap="createActivity"><ui-icon name="plus" tone="teal" size="24" /><text>发布活动</text></view>
+      <view wx:if="{{canPublish && !isTestViewer}}" class="btn btn-soft btn-sm empty-action" bindtap="createActivity"><ui-icon name="plus" tone="teal" size="24" /><text>发布活动</text></view>
     </view>
   </block>
 

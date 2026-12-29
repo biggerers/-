@@ -508,6 +508,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     setEditor(null);
   };
   const openCreate = () => {
+    if (isTestUser(me) || data?.canPublish === false) return;
     clearEditorDrafts();
     geoSeqRef.current += 1;
     setLocating(false);
@@ -518,6 +519,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
     setEditor({ mode: 'create', activity: null });
   };
   const openEdit = activity => {
+    if (!activity?.canManage || isTestUser(me)) return;
     clearEditorDrafts();
     geoSeqRef.current += 1;
     setLocating(false);
@@ -620,6 +622,7 @@ export default function ActivitiesPage({ bootstrap, notify }) {
   const saveActivity = async event => {
     event.preventDefault();
     if (!editor || saving) return;
+    if (isTestUser(me) || data?.canPublish === false) { notify('测试账号仅可查看活动内容', 'error'); return; }
     const { title, type, customType, description, location, startsDate, startsTime } = form;
     const activityType = type === OTHER_ACTIVITY_TYPE_VALUE ? customType.trim() : type;
     const locationText = location.trim();

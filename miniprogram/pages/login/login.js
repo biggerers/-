@@ -33,6 +33,7 @@ Page({
       const result = await request('/api/auth/wechat/login', { method: 'POST', data: { code }, skipAuthRedirect: true });
       if (result.bound) {
         setToken(result.token);
+        getApp().resetSessionState();
         await getApp().ensureBootstrap(true);
         wx.switchTab({ url: '/pages/dashboard/dashboard' });
         return;
@@ -63,7 +64,7 @@ Page({
         return;
       }
       setToken(result.token);
-      getApp().globalData.user = null;
+      getApp().resetSessionState();
       await getApp().ensureBootstrap(true);
       wx.switchTab({ url: '/pages/dashboard/dashboard' });
     } catch (error) {
@@ -80,7 +81,7 @@ Page({
     try {
       const result = await request('/api/auth/wechat/bind', { method: 'POST', data: { ticket: bindTicket, account: account.trim(), password }, skipAuthRedirect: true });
       setToken(result.token);
-      getApp().globalData.user = null;
+      getApp().resetSessionState();
       await getApp().ensureBootstrap(true);
       wx.switchTab({ url: '/pages/dashboard/dashboard' });
     } catch (error) {

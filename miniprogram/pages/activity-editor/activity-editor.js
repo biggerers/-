@@ -1,5 +1,6 @@
 const { request, uploadFile, downloadFile, downloadFiles, getToken } = require('../../utils/request.js');
 const { haptic, toast } = require('../../utils/ui.js');
+const { isTestAccount } = require('../../utils/access.js');
 
 const ACTIVITY_TYPES = ['运动', '桌游', '亲子游学', '读书会', '社交聚会', '娱乐休闲', '旅行'];
 const DEFAULT_ACTIVITY_TYPE = ACTIVITY_TYPES[0];
@@ -41,6 +42,7 @@ Page({
   data: {
     editingId: '',
     loading: true,
+    blocked: false,
     saving: false,
     status: '',
     types: [...ACTIVITY_TYPES],
@@ -70,40 +72,55 @@ Page({
   },
   onLoad(options) {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
+    this._unloaded = false;
     const cached = getApp().globalData && getApp().globalData.user;
-    if (cached && String(cached.account || '').trim().toLowerCase() === 'test') {
-      toast('测试账号仅可查看活动内容');
-      setTimeout(() => this.goBack(), 500);
+    if (isTestAccount(cached)) {
+      this.blockAccess();
       return;
     }
-    this._unloaded = false;
     let editingId = options && options.id ? options.id : '';
     try { editingId = decodeURIComponent(editingId); } catch (error) {}
-    this.setData({ editingId, loading: true });
+    this.setData({ editingId, loading: true, blocked: false });
     this.init(editingId);
+  },
+  onShow() {
+    const cached = getApp().globalData && getApp().globalData.user;
+    if (!this.data.blocked && isTestAccount(cached)) this.blockAccess();
   },
   onUnload() {
     this._unloaded = true;
   },
+  blockAccess() {
+    if (this.data.blocked) return;
+    this._canPublish = false;
+    this.setData({ loading: false, blocked: true });
+    toast('测试账号仅可查看活动内容');
+    setTimeout(() => { if (!this._unloaded) this.goBack(); }, 500);
+  },
   goBack() {
-    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/activities/activities' }) });
+    wx.switchTab({ url: '/pages/activities/activities' });
   },
   async init(editingId) {
     try {
       const app = getApp();
       await app.ensureBootstrap();
       const me = app.globalData.user;
-      if (!me || String(me.account || '').trim().toLowerCase() === 'test') {
-        toast('测试账号仅可查看活动内容');
-        setTimeout(() => this.goBack(), 500);
+      if (!me) {
+        this.setData({ loading: false });
+        toast('登录状态已失效');
+        setTimeout(() => { if (!this._unloaded) this.goBack(); }, 700);
+        return;
+      }
+      if (isTestAccount(me)) {
+        this.blockAccess();
         return;
       }
       const collection = await request('/api/activities');
-      if (collection.canPublish === false) {
-        toast('测试账号仅可查看活动内容');
-        setTimeout(() => this.goBack(), 500);
+      if (collection.canPublish !== true) {
+        this.blockAccess();
         return;
       }
+      this._canPublish = true;
       const customTypes = (collection.types || []).filter(type => typeof type === 'string' && type && !ACTIVITY_TYPES.includes(type) && type !== '其他类型');
       const types = [...ACTIVITY_TYPES, ...Array.from(new Set(customTypes))];
       if (!editingId) {
@@ -290,8 +307,12 @@ Page({
   async saveActivity() {
     if (this.data.saving) return;
     const me = getApp().globalData && getApp().globalData.user;
-    if (me && String(me.account || '').trim().toLowerCase() === 'test') {
+    if (this.data.blocked || isTestAccount(me)) {
       toast('测试账号仅可查看活动内容');
+      return;
+    }
+    if (this._canPublish !== true) {
+      toast('当前账号无法发布活动');
       return;
     }
     const { editingId, form, existingImages, newFiles, posterFile, removePoster } = this.data;

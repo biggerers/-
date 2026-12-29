@@ -1,5 +1,6 @@
 const { request, uploadFile, downloadFile, getToken } = require('../../utils/request.js');
 const { haptic, toast } = require('../../utils/ui.js');
+const { isTestAccount } = require('../../utils/access.js');
 const fmt = require('../../utils/format.js');
 
 const MAX_POST_PHOTOS = 300;
@@ -141,6 +142,7 @@ Page({
     imageMap: {},
     album: null,
     canPublish: false,
+    isTestViewer: false,
     maxPostPhotos: MAX_POST_PHOTOS,
     postComposerOpen: {},
     postDraftFlags: {},
@@ -178,21 +180,21 @@ Page({
     return { title: '同窗进阶 · 一起把活动回忆留在这里', path: '/pages/activities/activities', imageUrl: '/assets/share-cover.png' };
   },
   createActivity() {
-    if (!this.data.canPublish) return;
+    if (!this.data.canPublish || this.data.isTestViewer) return;
     haptic();
     wx.navigateTo({ url: '/pages/activity-editor/activity-editor' });
   },
   openEditActivity(event) {
     const { id } = event.currentTarget.dataset;
     const activity = this.findActivity(id);
-    if (!activity || !activity.canManage) return;
+    if (this.data.isTestViewer || !activity || !activity.canManage) return;
     haptic();
     wx.navigateTo({ url: `/pages/activity-editor/activity-editor?id=${encodeURIComponent(id)}` });
   },
   removeActivity(event) {
     const { id } = event.currentTarget.dataset;
     const activity = this.findActivity(id);
-    if (!activity || !activity.canManage) return;
+    if (this.data.isTestViewer || !activity || !activity.canManage) return;
     wx.showModal({
       title: '删除活动',
       content: `确定删除活动「${activity.title}」吗？回忆记录、图片和视频也会一并移除。`,
@@ -217,17 +219,24 @@ Page({
     else this.setData({ error: '' });
     try {
       const app = getApp();
+      const cachedMe = app.globalData.user || this.data.me;
+      if (isTestAccount(cachedMe) && (this.data.canPublish || !this.data.isTestViewer)) {
+        this.setData({ canPublish: false, isTestViewer: true });
+      }
       await app.ensureBootstrap();
       const me = app.globalData.user;
       const collection = await request('/api/activities');
       if (seq !== this._loadSeq) return;
       this._collection = collection;
-      const canPublish = collection.canPublish !== false && String((me && me.account) || '').trim().toLowerCase() !== 'test';
-      this.setData({ loading: false, error: '', me, album: null, canPublish });
+      const isTestViewer = isTestAccount(me);
+      const canPublish = collection.canPublish === true && !isTestViewer;
+      this.setData({ loading: false, error: '', me, album: null, canPublish, isTestViewer });
       this.applyCollection(collection);
       this.loadImages().catch(() => {});
     } catch (error) {
       if (error.status === 401 || seq !== this._loadSeq) return;
+      const app = getApp();
+      if (isTestAccount(app && app.globalData && app.globalData.user)) this.setData({ canPublish: false, isTestViewer: true });
       this.setData({ loading: false, error: error.message });
     }
   },
