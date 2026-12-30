@@ -1,7 +1,6 @@
 <view class="page ed-page">
   <network-banner />
-  <view wx:if="{{blocked}}" class="card ed-loading"></view>
-  <view wx:elif="{{loading}}" class="card ed-loading"><skeleton rows="{{4}}" /></view>
+  <view wx:if="{{!authorized}}" class="card ed-loading"></view>
   <block wx:else>
     <view class="ed-cover {{posterPreview || (existingPoster && !removePoster) ? 'has-image' : ''}}">
       <image wx:if="{{posterPreview}}" src="{{posterPreview}}" mode="aspectFill" class="ed-fill" bindtap="choosePoster" />
@@ -83,7 +82,7 @@
     <view wx:if="{{status}}" class="ed-status">{{status}}</view>
   </block>
 
-  <view wx:if="{{!loading && !blocked}}" class="ed-save-bar">
+  <view wx:if="{{authorized && !loading && !blocked}}" class="ed-save-bar">
     <button class="btn btn-lg btn-block" loading="{{saving}}" disabled="{{saving}}" bindtap="saveActivity">{{saving ? '保存中…' : (editingId ? '保存' : '发布活动')}}</button>
   </view>
 </view>

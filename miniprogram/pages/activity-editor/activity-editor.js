@@ -42,6 +42,7 @@ Page({
   data: {
     editingId: '',
     loading: true,
+    authorized: false,
     blocked: false,
     saving: false,
     status: '',
@@ -80,7 +81,7 @@ Page({
     }
     let editingId = options && options.id ? options.id : '';
     try { editingId = decodeURIComponent(editingId); } catch (error) {}
-    this.setData({ editingId, loading: true, blocked: false });
+    this.setData({ editingId, loading: true, authorized: false, blocked: false });
     this.init(editingId);
   },
   onShow() {
@@ -93,7 +94,8 @@ Page({
   blockAccess() {
     if (this.data.blocked) return;
     this._canPublish = false;
-    this.setData({ loading: false, blocked: true });
+    this.setData({ loading: false, authorized: false, blocked: true });
+    wx.setNavigationBarTitle({ title: '活动' });
     toast('测试账号仅可查看活动内容');
     setTimeout(() => { if (!this._unloaded) this.goBack(); }, 500);
   },
@@ -106,7 +108,7 @@ Page({
       await app.ensureBootstrap();
       const me = app.globalData.user;
       if (!me) {
-        this.setData({ loading: false });
+        this.setData({ loading: false, authorized: false, blocked: true });
         toast('登录状态已失效');
         setTimeout(() => { if (!this._unloaded) this.goBack(); }, 700);
         return;
@@ -124,7 +126,7 @@ Page({
       const customTypes = (collection.types || []).filter(type => typeof type === 'string' && type && !ACTIVITY_TYPES.includes(type) && type !== '其他类型');
       const types = [...ACTIVITY_TYPES, ...Array.from(new Set(customTypes))];
       if (!editingId) {
-        this.setData({ types, loading: false });
+        this.setData({ types, loading: false, authorized: true });
         wx.setNavigationBarTitle({ title: '发布活动' });
         return;
       }
@@ -139,6 +141,7 @@ Page({
       this.setData({
         types,
         loading: false,
+        authorized: true,
         form: {
           title: activity.title || '',
           type: isKnownType ? existingType : OTHER_VALUE,
@@ -165,9 +168,10 @@ Page({
       if (activity.posterUrl) this.loadExistingPoster(activity);
       if (existingImages.length) this.loadExistingImageThumbs(activity);
     } catch (error) {
-      this.setData({ loading: false });
+      this._canPublish = false;
+      this.setData({ loading: false, authorized: false, blocked: true });
       toast(error.message || '加载失败');
-      setTimeout(() => this.goBack(), 700);
+      setTimeout(() => { if (!this._unloaded) this.goBack(); }, 700);
     }
   },
   loadExistingPoster(activity) {
