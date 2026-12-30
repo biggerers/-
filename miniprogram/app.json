@@ -42,11 +42,20 @@
     "skeleton": "/components/skeleton/skeleton",
     "network-banner": "/components/network-banner/network-banner"
   },
+  "plugins": {
+    "WechatSI": {
+      "version": "0.3.6",
+      "provider": "wx069ba97219f66d99"
+    }
+  },
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",
   "permission": {
     "scope.userLocation": {
       "desc": "用于选择活动地点并在地图上展示"
+    },
+    "scope.record": {
+      "desc": "用于问题与解答的语音输入"
     }
   },
   "requiredPrivateInfos": ["chooseLocation"]

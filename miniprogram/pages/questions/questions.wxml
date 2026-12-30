@@ -100,8 +100,20 @@
             </view>
           </view>
           <view wx:if="{{!selected.isMine}}" class="q-answer-composer">
-            <view class="field-label">写下你的解答</view>
-            <textarea class="textarea q-answer-input" value="{{answerDraft}}" bindinput="onAnswerInput" maxlength="1000" auto-height />
+            <view class="voice-head">
+              <text class="field-label">写下你的解答</text>
+              <text wx:if="{{answerDraft}}" class="voice-clear" data-target="answer" catchtap="clearVoiceField">清空</text>
+            </view>
+            <view class="voice-box {{voiceTarget === 'answer' && (voiceRecording || voiceBusy) ? 'is-recording' : ''}}">
+              <view wx:if="{{voiceTarget === 'answer' && (voiceRecording || voiceBusy)}}" class="voice-text is-live">{{voicePartial || '正在聆听…'}}</view>
+              <view wx:elif="{{answerDraft}}" class="voice-text">{{answerDraft}}</view>
+              <view class="voice-ctl">
+                <view class="voice-mic {{voiceTarget === 'answer' && voiceRecording ? 'is-recording' : ''}}" data-target="answer" catchtap="toggleVoice">
+                  <ui-icon name="mic" tone="{{voiceTarget === 'answer' && voiceRecording ? 'white' : 'teal'}}" size="34" />
+                </view>
+                <text class="voice-label">{{voiceTarget === 'answer' && voiceRecording ? '点击结束' : (voiceTarget === 'answer' && voiceBusy ? '识别中…' : '点击说话')}}</text>
+              </view>
+            </view>
             <view wx:if="{{answerError}}" class="form-error">{{answerError}}</view>
             <view class="row q-answer-submit">
               <text class="small muted">{{answerDraft.length}}/1000</text>
@@ -126,12 +138,36 @@
       </view>
       <scroll-view scroll-y class="modal-body">
         <view class="field">
-          <view class="field-label">一句话问题 *</view>
-          <input class="input" value="{{form.title}}" bindinput="onTitleInput" maxlength="60" />
+          <view class="voice-head">
+            <text class="field-label">一句话问题 *</text>
+            <text wx:if="{{form.title}}" class="voice-clear" data-target="title" catchtap="clearVoiceField">清空</text>
+          </view>
+          <view class="voice-box {{voiceTarget === 'title' && (voiceRecording || voiceBusy) ? 'is-recording' : ''}}">
+            <view wx:if="{{voiceTarget === 'title' && (voiceRecording || voiceBusy)}}" class="voice-text is-live">{{voicePartial || '正在聆听…'}}</view>
+            <view wx:elif="{{form.title}}" class="voice-text">{{form.title}}</view>
+            <view class="voice-ctl">
+              <view class="voice-mic {{voiceTarget === 'title' && voiceRecording ? 'is-recording' : ''}}" data-target="title" catchtap="toggleVoice">
+                <ui-icon name="mic" tone="{{voiceTarget === 'title' && voiceRecording ? 'white' : 'teal'}}" size="34" />
+              </view>
+              <text class="voice-label">{{voiceTarget === 'title' && voiceRecording ? '点击结束' : (voiceTarget === 'title' && voiceBusy ? '识别中…' : '点击说话')}}</text>
+            </view>
+          </view>
         </view>
         <view class="field">
-          <view class="field-label">具体情况 *</view>
-          <textarea class="textarea q-composer-textarea" value="{{form.description}}" bindinput="onDescriptionInput" maxlength="1000" />
+          <view class="voice-head">
+            <text class="field-label">具体情况 *</text>
+            <text wx:if="{{form.description}}" class="voice-clear" data-target="description" catchtap="clearVoiceField">清空</text>
+          </view>
+          <view class="voice-box {{voiceTarget === 'description' && (voiceRecording || voiceBusy) ? 'is-recording' : ''}}">
+            <view wx:if="{{voiceTarget === 'description' && (voiceRecording || voiceBusy)}}" class="voice-text is-live">{{voicePartial || '正在聆听…'}}</view>
+            <view wx:elif="{{form.description}}" class="voice-text">{{form.description}}</view>
+            <view class="voice-ctl">
+              <view class="voice-mic {{voiceTarget === 'description' && voiceRecording ? 'is-recording' : ''}}" data-target="description" catchtap="toggleVoice">
+                <ui-icon name="mic" tone="{{voiceTarget === 'description' && voiceRecording ? 'white' : 'teal'}}" size="34" />
+              </view>
+              <text class="voice-label">{{voiceTarget === 'description' && voiceRecording ? '点击结束' : (voiceTarget === 'description' && voiceBusy ? '识别中…' : '点击说话')}}</text>
+            </view>
+          </view>
         </view>
         <view wx:if="{{formError}}" class="form-error">{{formError}}</view>
       </scroll-view>

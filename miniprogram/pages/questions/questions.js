@@ -4,6 +4,16 @@ const { haptic, toast } = require('../../utils/ui.js');
 const { isTestAccount } = require('../../utils/access.js');
 const fmt = require('../../utils/format.js');
 
+const VOICE_LIMITS = { title: 60, description: 1000, answer: 1000 };
+const joinVoiceText = (current, addition) => {
+  const left = String(current || '').trim();
+  const right = String(addition || '').trim();
+  if (!right) return left;
+  if (!left) return right;
+  const needsSpace = /[A-Za-z0-9]$/.test(left) && /^[A-Za-z0-9]/.test(right);
+  return `${left}${needsSpace ? ' ' : ''}${right}`;
+};
+
 const decorateQuestion = (question, meId) => {
   const answers = (question.answers || []).map(answer => ({
     ...answer,
@@ -42,7 +52,11 @@ Page({
     publishing: false,
     answerDraft: '',
     answerError: '',
-    answerBusy: false
+    answerBusy: false,
+    voiceTarget: '',
+    voiceRecording: false,
+    voiceBusy: false,
+    voicePartial: ''
   },
   onShow() {
     if (!getToken()) { wx.reLaunch({ url: '/pages/login/login' }); return; }
@@ -73,6 +87,8 @@ Page({
     await this.load();
     wx.stopPullDownRefresh();
   },
+  onHide() { this.cancelVoice(); },
+  onUnload() { this.cancelVoice(); },
   onShareAppMessage() {
     return { title: '同窗问题 · 把没解决好的问题抛出来，一起想办法', path: '/pages/questions/questions', imageUrl: '/assets/share-cover.png' };
   },
@@ -123,16 +139,170 @@ Page({
   openComposer() {
     if (this.data.isTestViewer) return;
     haptic();
+    this.cancelVoice();
     this.setData({ composer: true, form: { title: '', description: '' }, formError: '' });
   },
   closeComposer() {
     if (this.data.publishing) return;
+    this.cancelVoice();
     this.setData({ composer: false, formError: '' });
   },
-  onTitleInput(event) { this.setData({ form: { ...this.data.form, title: event.detail.value }, formError: '' }); },
-  onDescriptionInput(event) { this.setData({ form: { ...this.data.form, description: event.detail.value }, formError: '' }); },
+  initVoiceManager() {
+    if (this._voiceManager !== undefined) return this._voiceManager;
+    if (typeof requirePlugin !== 'function') { this._voiceManager = null; return null; }
+    let plugin = null;
+    try { plugin = requirePlugin('WechatSI'); } catch (error) { plugin = null; }
+    if (!plugin || typeof plugin.getRecordRecognitionManager !== 'function') { this._voiceManager = null; return null; }
+    const manager = plugin.getRecordRecognitionManager();
+    manager.onStart = () => {
+      if (this._voiceDiscard) {
+        try { manager.stop(); } catch (error) {}
+        return;
+      }
+      this.setData({ voiceRecording: true, voiceBusy: false, voicePartial: '' });
+    };
+    manager.onRecognize = res => {
+      const text = String((res && res.result) || '').trim();
+      if (text) this.setData({ voicePartial: text });
+    };
+    manager.onStop = res => {
+      const discard = Boolean(this._voiceDiscard);
+      this._voiceDiscard = false;
+      const target = this.data.voiceTarget;
+      const text = String((res && res.result) || this.data.voicePartial || '').trim();
+      this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
+      if (discard) return;
+      if (!text) { toast('没有听清，请再说一次'); return; }
+      this.applyVoiceText(target, text);
+    };
+    manager.onError = res => {
+      const discard = Boolean(this._voiceDiscard);
+      this._voiceDiscard = false;
+      this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
+      if (discard) return;
+      const code = res && Number(res.retcode != null ? res.retcode : res.errCode);
+      toast(code === -30011 ? '正在录音中，请稍候' : '语音识别失败，请重试');
+    };
+    this._voiceManager = manager;
+    return manager;
+  },
+  ensureRecordPermission() {
+    return new Promise((resolve, reject) => {
+      wx.getSetting({
+        success: res => {
+          const status = res.authSetting ? res.authSetting['scope.record'] : undefined;
+          if (status === true) { resolve(); return; }
+          if (status === false) {
+            wx.showModal({
+              title: '需要麦克风权限',
+              content: '请在设置中允许使用麦克风',
+              confirmText: '去设置',
+              success: modal => {
+                if (!modal.confirm) { reject(new Error('denied')); return; }
+                wx.openSetting({
+                  success: setting => {
+                    if (setting.authSetting && setting.authSetting['scope.record']) resolve();
+                    else reject(new Error('denied'));
+                  },
+                  fail: () => reject(new Error('denied'))
+                });
+              },
+              fail: () => reject(new Error('denied'))
+            });
+            return;
+          }
+          wx.authorize({ scope: 'scope.record', success: () => resolve(), fail: () => reject(new Error('denied')) });
+        },
+        fail: () => reject(new Error('failed'))
+      });
+    });
+  },
+  async toggleVoice(event) {
+    if (this.data.isTestViewer) return;
+    const target = event.currentTarget.dataset.target;
+    if (!target) return;
+    if (this.data.voiceRecording) {
+      if (this.data.voiceTarget === target) this.stopVoice();
+      return;
+    }
+    if (this.data.voiceBusy || this.data.publishing || this.data.answerBusy) return;
+    const manager = this.initVoiceManager();
+    if (!manager) { toast('语音输入暂不可用，请稍后重试'); return; }
+    try {
+      await this.ensureRecordPermission();
+    } catch (error) {
+      toast(error.message === 'denied' ? '请允许使用麦克风权限' : '无法使用麦克风');
+      return;
+    }
+    if (this.data.voiceRecording || this.data.voiceBusy) return;
+    haptic();
+    this._voiceDiscard = false;
+    this.setData({ voiceTarget: target, voiceBusy: true, voiceRecording: false, voicePartial: '' });
+    try {
+      manager.start({ duration: 60000, lang: 'zh_CN' });
+    } catch (error) {
+      this.setData({ voiceTarget: '', voiceBusy: false, voiceRecording: false, voicePartial: '' });
+      toast('语音识别启动失败，请重试');
+    }
+  },
+  stopVoice() {
+    const manager = this._voiceManager;
+    if (!this.data.voiceRecording || !manager) {
+      if (this.data.voiceRecording) this.setData({ voiceRecording: false });
+      return;
+    }
+    haptic();
+    this.setData({ voiceRecording: false, voiceBusy: true });
+    try {
+      manager.stop();
+    } catch (error) {
+      this.setData({ voiceBusy: false, voiceTarget: '', voicePartial: '' });
+      toast('语音识别失败，请重试');
+    }
+  },
+  cancelVoice() {
+    const manager = this._voiceManager;
+    const active = this.data.voiceRecording || this.data.voiceBusy;
+    if (!active) return;
+    this._voiceDiscard = true;
+    if (manager && this.data.voiceRecording) {
+      try { manager.stop(); } catch (error) {}
+    }
+    this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
+  },
+  clearVoiceField(event) {
+    const target = event.currentTarget.dataset.target;
+    if (!target) return;
+    if (this.data.voiceTarget === target) this.cancelVoice();
+    if (target === 'title') this.setData({ 'form.title': '', formError: '' });
+    else if (target === 'description') this.setData({ 'form.description': '', formError: '' });
+    else if (target === 'answer') this.setData({ answerDraft: '', answerError: '' });
+  },
+  applyVoiceText(target, rawText) {
+    const text = String(rawText || '').replace(/\s+/g, ' ').trim();
+    if (!target || !text) return;
+    haptic();
+    if (target === 'title') {
+      const current = String(this.data.form.title || '').trim();
+      const next = joinVoiceText(current, text).slice(0, VOICE_LIMITS.title);
+      this.setData({ 'form.title': next, formError: '' });
+      return;
+    }
+    if (target === 'description') {
+      const current = String(this.data.form.description || '').trim();
+      const next = (current ? `${current}\n${text}` : text).slice(0, VOICE_LIMITS.description);
+      this.setData({ 'form.description': next, formError: '' });
+      return;
+    }
+    if (target === 'answer') {
+      const current = String(this.data.answerDraft || '').trim();
+      const next = (current ? `${current}\n${text}` : text).slice(0, VOICE_LIMITS.answer);
+      this.setData({ answerDraft: next, answerError: '' });
+    }
+  },
   async submitQuestion() {
     if (this.data.publishing || this.data.isTestViewer) return;
+    if (this.data.voiceRecording || this.data.voiceBusy) { toast('请先结束语音输入'); return; }
     const title = this.data.form.title.trim();
     const description = this.data.form.description.trim();
     if (!title) { this.setData({ formError: '请用一句话概括你的问题' }); return; }
@@ -155,15 +325,17 @@ Page({
     const selected = (this.data.questions || []).find(item => item.id === id);
     if (!selected) return;
     haptic();
+    this.cancelVoice();
     this.setData({ selected, selectedId: id, answerDraft: '', answerError: '' });
   },
   closeDetail() {
     if (this.data.answerBusy) return;
+    this.cancelVoice();
     this.setData({ selected: null, selectedId: '', answerDraft: '', answerError: '' });
   },
-  onAnswerInput(event) { this.setData({ answerDraft: event.detail.value, answerError: '' }); },
   async submitAnswer() {
     if (this.data.answerBusy || this.data.isTestViewer) return;
+    if (this.data.voiceRecording || this.data.voiceBusy) { toast('请先结束语音输入'); return; }
     const selected = this.data.selected;
     if (!selected) return;
     const content = this.data.answerDraft.trim();

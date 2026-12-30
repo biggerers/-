@@ -45,8 +45,21 @@
 .q-accept-btn.is-active { background: #eef3f6; color: #62788a; }
 .q-delete-link { padding: 6rpx 8rpx; font-size: 23rpx; color: #b54444; }
 .q-answer-composer { margin-top: 24rpx; padding-top: 22rpx; border-top: 1rpx solid #edf1f3; }
-.q-answer-input { min-height: 150rpx; margin-top: 6rpx; }
 .q-answer-submit { justify-content: space-between; align-items: center; margin-top: 16rpx; }
 .q-modal-foot { justify-content: space-between; }
 
-.q-composer-textarea { min-height: 220rpx; }
+.voice-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.voice-clear { padding: 4rpx 8rpx; font-size: 22rpx; color: #93a2ad; line-height: 1.4; }
+.voice-clear:active { color: #53677a; }
+.voice-box { margin-top: 10rpx; padding: 18rpx; border-radius: 18rpx; background: #f7fafb; border: 1rpx solid #dce5e9; transition: border-color .18s ease, background .18s ease, box-shadow .18s ease; }
+.voice-box.is-recording { border-color: #9fdcd5; background: #f4fbf9; box-shadow: 0 0 0 6rpx rgba(11, 143, 135, 0.08); }
+.voice-text { font-size: 27rpx; line-height: 1.68; color: #1c2b3f; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+.voice-text.is-live { color: #0b8f87; }
+.voice-ctl { display: flex; align-items: center; gap: 14rpx; }
+.voice-text + .voice-ctl { margin-top: 16rpx; padding-top: 14rpx; border-top: 1rpx dashed #e4ebef; }
+.voice-mic { width: 88rpx; height: 88rpx; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #e9f7f4; border: 1rpx solid #cfeae6; flex-shrink: 0; transition: background .18s ease, border-color .18s ease, transform .15s ease, box-shadow .18s ease; }
+.voice-mic:active { transform: scale(0.94); }
+.voice-mic.is-recording { background: #0b8f87; border-color: #0b8f87; animation: voice-pulse 1.4s ease-out infinite; }
+.voice-label { font-size: 24rpx; font-weight: 600; color: #5b7183; line-height: 1.4; }
+.voice-box.is-recording .voice-label { color: #0b8f87; }
+@keyframes voice-pulse { 0% { box-shadow: 0 0 0 0 rgba(11, 143, 135, 0.28); } 100% { box-shadow: 0 0 0 18rpx rgba(11, 143, 135, 0); } }
