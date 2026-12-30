@@ -43,6 +43,7 @@ const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '头像仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
 } });
+const speechUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
 const bookUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (req, file, callback) => {
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   callback(allowed.includes(file.mimetype) ? null : new HttpError(400, '封面仅支持 JPG、PNG 或 WebP 图片', 'INVALID_FILE_TYPE'), allowed.includes(file.mimetype));
@@ -234,6 +235,92 @@ export async function createApp(options = {}) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload.errcode || !payload.openid) fail(502, `微信登录失败：${payload.errmsg || '无法获取用户标识'}`, 'WECHAT_AUTH_FAILED');
     return { openid: payload.openid, unionid: payload.unionid || null };
+  };
+  let speechAccessToken = { token: '', expiresAt: 0 };
+  const fetchWechatAccessToken = async force => {
+    const appid = wechatAppId(); const secret = wechatSecret();
+    if (!appid || !secret) fail(503, '语音识别服务尚未配置，请联系管理员', 'SPEECH_NOT_CONFIGURED');
+    if (!force && speechAccessToken.token && Date.now() < speechAccessToken.expiresAt) return speechAccessToken.token;
+    let response;
+    try {
+      const url = new URL('https://api.weixin.qq.com/cgi-bin/token');
+      url.searchParams.set('grant_type', 'client_credential');
+      url.searchParams.set('appid', appid);
+      url.searchParams.set('secret', secret);
+      response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    } catch {
+      fail(502, '语音识别服务暂时不可用，请稍后重试', 'SPEECH_UNAVAILABLE');
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.access_token) {
+      console.error('[speech] access_token failed', payload.errcode, payload.errmsg);
+      fail(502, '语音识别服务暂时不可用，请稍后重试', 'SPEECH_UNAVAILABLE');
+    }
+    const ttl = Math.max(60, (Number(payload.expires_in) || 7200) - 300);
+    speechAccessToken = { token: payload.access_token, expiresAt: Date.now() + ttl * 1000 };
+    return speechAccessToken.token;
+  };
+  const recognizeSpeech = async buffer => {
+    const voiceId = crypto.randomBytes(12).toString('hex');
+    const uploadAudio = async token => {
+      const url = new URL('https://api.weixin.qq.com/cgi-bin/media/voice/addvoicetorecofortext');
+      url.searchParams.set('access_token', token);
+      url.searchParams.set('format', 'mp3');
+      url.searchParams.set('voice_id', voiceId);
+      url.searchParams.set('lang', 'zh_CN');
+      const form = new FormData();
+      form.append('media', new Blob([buffer], { type: 'audio/mpeg' }), `${voiceId}.mp3`);
+      return fetch(url, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
+    };
+    let token = await fetchWechatAccessToken(false);
+    let response;
+    try {
+      response = await uploadAudio(token);
+    } catch {
+      fail(502, '语音识别服务暂时不可用，请稍后重试', 'SPEECH_UNAVAILABLE');
+    }
+    let payload = await response.json().catch(() => ({}));
+    if (payload.errcode === 40001 || payload.errcode === 42001) {
+      token = await fetchWechatAccessToken(true);
+      try {
+        response = await uploadAudio(token);
+      } catch {
+        fail(502, '语音识别服务暂时不可用，请稍后重试', 'SPEECH_UNAVAILABLE');
+      }
+      payload = await response.json().catch(() => ({}));
+    }
+    if (!response.ok || (payload.errcode && payload.errcode !== 0)) {
+      console.error('[speech] add voice failed', payload.errcode, payload.errmsg);
+      if (payload.errcode === 40010) fail(400, '录音文件不符合要求，请缩短后重试', 'SPEECH_AUDIO_INVALID');
+      fail(502, '语音识别失败，请重试', 'SPEECH_FAILED');
+    }
+    const deadline = Date.now() + 9500;
+    let recognized = '';
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 400));
+      let result = null;
+      try {
+        const url = new URL('https://api.weixin.qq.com/cgi-bin/media/voice/queryrecoresultfortext');
+        url.searchParams.set('access_token', token);
+        url.searchParams.set('voice_id', voiceId);
+        url.searchParams.set('lang', 'zh_CN');
+        const queryResponse = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(6000) });
+        result = await queryResponse.json().catch(() => ({}));
+      } catch {
+        continue;
+      }
+      if (result && result.errcode === 40001) {
+        try {
+          token = await fetchWechatAccessToken(true);
+        } catch {
+          break;
+        }
+        continue;
+      }
+      if (result && typeof result.result === 'string' && result.result.trim()) recognized = result.result.trim();
+      if (result && result.is_end) break;
+    }
+    return recognized;
   };
   const startSession = async user => {
     const token = crypto.randomBytes(32).toString('hex');
@@ -2838,6 +2925,18 @@ export async function createApp(options = {}) {
       addAudit(data, req.user.id, 'PEER_QUESTION_DELETED', 'PEER_QUESTION', question.id, '删除问题', { title: question.title, answers: answerCount }, null);
     });
     send(res, { id: question.id, deleted: true });
+  }));
+
+  app.post('/api/speech/recognize', auth, (req, res, next) => {
+    if (isTestAccount(req.user)) return next(new HttpError(403, '测试账号仅可查看问题，不能使用语音输入', 'TEST_READ_ONLY'));
+    return next();
+  }, speechUpload.single('file'), asyncRoute(async (req, res) => {
+    const file = req.file;
+    if (!file || !file.buffer || !file.buffer.length) fail(400, '请先录音后再提交', 'AUDIO_REQUIRED');
+    if (file.size > 1024 * 1024) fail(400, '录音时间过长，请缩短后重试', 'AUDIO_TOO_LARGE');
+    const recognized = await recognizeSpeech(file.buffer);
+    if (!recognized) fail(422, '没有听清，请再说一次', 'SPEECH_EMPTY');
+    send(res, { text: recognized });
   }));
 
   app.get('/api/audit-logs', auth, adminOnly, (req, res) => {

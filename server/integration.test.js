@@ -2082,6 +2082,91 @@ test('同窗问题：发布、解答、采纳、权限与 test 隔离', async t 
   assert.equal(app.locals.store.data.peerAnswerFeedbacks.some(item => item.questionId === questionId), false);
 });
 
+test('语音识别接口：鉴权、test 隔离、文件校验与微信识别流程', { timeout: 30000 }, async t => {
+  const { base } = await startServer(t);
+  const admin = await login(base, 'admin', 'Admin@2026');
+  const student = await login(base, 'wangsy', '1');
+  const createdUser = await request(base, '/api/users', { token: admin, method: 'POST', body: { account: 'test', displayName: '测试用户', role: 'STUDENT', initialPassword: 'Test@1234' } });
+  assert.equal(createdUser.status, 201, JSON.stringify(createdUser.body));
+  const testToken = await login(base, 'test', 'Test@1234');
+
+  const unauthorized = await request(base, '/api/speech/recognize', { method: 'POST' });
+  assert.equal(unauthorized.status, 401);
+
+  const testForm = new FormData();
+  testForm.append('file', new Blob([Buffer.alloc(2048)], { type: 'audio/mpeg' }), 'voice.mp3');
+  const testDenied = await request(base, '/api/speech/recognize', { token: testToken, method: 'POST', body: testForm });
+  assert.equal(testDenied.status, 403);
+  assert.equal(testDenied.body.error.code, 'TEST_READ_ONLY');
+
+  const noFile = await request(base, '/api/speech/recognize', { token: student, method: 'POST' });
+  assert.equal(noFile.status, 400);
+  assert.equal(noFile.body.error.code, 'AUDIO_REQUIRED');
+
+  const savedAppId = process.env.WECHAT_MINI_APPID;
+  const savedSecret = process.env.WECHAT_MINI_SECRET;
+  delete process.env.WECHAT_MINI_APPID;
+  delete process.env.WECHAT_MINI_SECRET;
+  const restoreEnv = () => {
+    if (savedAppId === undefined) delete process.env.WECHAT_MINI_APPID; else process.env.WECHAT_MINI_APPID = savedAppId;
+    if (savedSecret === undefined) delete process.env.WECHAT_MINI_SECRET; else process.env.WECHAT_MINI_SECRET = savedSecret;
+  };
+  t.after(restoreEnv);
+
+  const audioForm = () => {
+    const form = new FormData();
+    form.append('file', new Blob([Buffer.alloc(2048)], { type: 'audio/mpeg' }), 'voice.mp3');
+    return form;
+  };
+  const unconfigured = await request(base, '/api/speech/recognize', { token: student, method: 'POST', body: audioForm() });
+  assert.equal(unconfigured.status, 503);
+  assert.equal(unconfigured.body.error.code, 'SPEECH_NOT_CONFIGURED');
+
+  process.env.WECHAT_MINI_APPID = 'wx_speech_test';
+  process.env.WECHAT_MINI_SECRET = 'wx_speech_secret';
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  let queryResult = { result: '周末计划总落空怎么办', is_end: true };
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url);
+    calls.push(href);
+    if (href.includes('/cgi-bin/token')) {
+      return new Response(JSON.stringify({ access_token: 'speech_token_1', expires_in: 7200 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (href.includes('addvoicetorecofortext')) {
+      return new Response(JSON.stringify({ errcode: 0, errmsg: 'ok' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (href.includes('queryrecoresultfortext')) {
+      return new Response(JSON.stringify(queryResult), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(url, options);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const ok = await request(base, '/api/speech/recognize', { token: student, method: 'POST', body: audioForm() });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.data.text, '周末计划总落空怎么办');
+  assert.ok(calls.some(url => url.includes('addvoicetorecofortext') && url.includes('format=mp3') && url.includes('lang=zh_CN')));
+  assert.ok(calls.some(url => url.includes('queryrecoresultfortext')));
+  const tokenCalls = () => calls.filter(url => url.includes('/cgi-bin/token')).length;
+  assert.equal(tokenCalls(), 1);
+
+  const cached = await request(base, '/api/speech/recognize', { token: student, method: 'POST', body: audioForm() });
+  assert.equal(cached.status, 200);
+  assert.equal(tokenCalls(), 1);
+
+  queryResult = { result: '', is_end: true };
+  const empty = await request(base, '/api/speech/recognize', { token: student, method: 'POST', body: audioForm() });
+  assert.equal(empty.status, 422);
+  assert.equal(empty.body.error.code, 'SPEECH_EMPTY');
+
+  const tooLargeForm = new FormData();
+  tooLargeForm.append('file', new Blob([Buffer.alloc(1024 * 1024 + 16)], { type: 'audio/mpeg' }), 'voice.mp3');
+  const tooLarge = await request(base, '/api/speech/recognize', { token: student, method: 'POST', body: tooLargeForm });
+  assert.equal(tooLarge.status, 400);
+  assert.equal(tooLarge.body.error.code, 'AUDIO_TOO_LARGE');
+});
+
 test('权限加固：互助请求仅可指向其他在校学生，组卷可用题校验目标学生', async t => {
   const { base } = await startServer(t);
   const admin = await login(base, 'admin', 'Admin@2026');

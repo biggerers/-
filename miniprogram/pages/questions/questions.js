@@ -1,4 +1,4 @@
-const { request, getToken } = require('../../utils/request.js');
+const { request, uploadFile, getToken } = require('../../utils/request.js');
 const cache = require('../../utils/cache.js');
 const { haptic, toast } = require('../../utils/ui.js');
 const { isTestAccount } = require('../../utils/access.js');
@@ -149,42 +149,57 @@ Page({
   },
   initVoiceManager() {
     if (this._voiceManager !== undefined) return this._voiceManager;
-    if (typeof requirePlugin !== 'function') { this._voiceManager = null; return null; }
-    let plugin = null;
-    try { plugin = requirePlugin('WechatSI'); } catch (error) { plugin = null; }
-    if (!plugin || typeof plugin.getRecordRecognitionManager !== 'function') { this._voiceManager = null; return null; }
-    const manager = plugin.getRecordRecognitionManager();
-    manager.onStart = () => {
+    if (typeof wx.getRecorderManager !== 'function') { this._voiceManager = null; return null; }
+    const manager = wx.getRecorderManager();
+    manager.onStart(() => {
       if (this._voiceDiscard) {
         try { manager.stop(); } catch (error) {}
         return;
       }
       this.setData({ voiceRecording: true, voiceBusy: false, voicePartial: '' });
-    };
-    manager.onRecognize = res => {
-      const text = String((res && res.result) || '').trim();
-      if (text) this.setData({ voicePartial: text });
-    };
-    manager.onStop = res => {
+    });
+    manager.onStop(res => {
       const discard = Boolean(this._voiceDiscard);
       this._voiceDiscard = false;
       const target = this.data.voiceTarget;
-      const text = String((res && res.result) || this.data.voicePartial || '').trim();
-      this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
-      if (discard) return;
-      if (!text) { toast('没有听清，请再说一次'); return; }
-      this.applyVoiceText(target, text);
-    };
-    manager.onError = res => {
+      const tempFilePath = res && res.tempFilePath;
+      if (discard) {
+        this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
+        return;
+      }
+      if (!tempFilePath) {
+        this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
+        toast('语音识别失败，请重试');
+        return;
+      }
+      this.setData({ voiceRecording: false, voiceBusy: true, voicePartial: '' });
+      this.recognizeVoiceFile(tempFilePath, target);
+    });
+    manager.onError(res => {
       const discard = Boolean(this._voiceDiscard);
       this._voiceDiscard = false;
       this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
       if (discard) return;
-      const code = res && Number(res.retcode != null ? res.retcode : res.errCode);
-      toast(code === -30011 ? '正在录音中，请稍候' : '语音识别失败，请重试');
-    };
+      const message = String((res && res.errMsg) || '');
+      toast(/auth|permission|deny/i.test(message) ? '请允许使用麦克风权限' : '语音输入启动失败，请重试');
+    });
     this._voiceManager = manager;
     return manager;
+  },
+  async recognizeVoiceFile(filePath, target) {
+    const requestId = (this._voiceRequestId = (this._voiceRequestId || 0) + 1);
+    try {
+      const result = await uploadFile('/api/speech/recognize', { filePath, name: 'file', timeout: 40000 });
+      if (requestId !== this._voiceRequestId) return;
+      const text = String((result && result.text) || '').trim();
+      this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
+      if (!text) { toast('没有听清，请再说一次'); return; }
+      this.applyVoiceText(target, text);
+    } catch (error) {
+      if (requestId !== this._voiceRequestId) return;
+      this.setData({ voiceRecording: false, voiceBusy: false, voicePartial: '', voiceTarget: '' });
+      toast((error && error.message) || '语音识别失败，请重试');
+    }
   },
   ensureRecordPermission() {
     return new Promise((resolve, reject) => {
@@ -239,7 +254,7 @@ Page({
     this._voiceDiscard = false;
     this.setData({ voiceTarget: target, voiceBusy: true, voiceRecording: false, voicePartial: '' });
     try {
-      manager.start({ duration: 60000, lang: 'zh_CN' });
+      manager.start({ duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 48000, format: 'mp3' });
     } catch (error) {
       this.setData({ voiceTarget: '', voiceBusy: false, voiceRecording: false, voicePartial: '' });
       toast('语音识别启动失败，请重试');
@@ -265,6 +280,7 @@ Page({
     const active = this.data.voiceRecording || this.data.voiceBusy;
     if (!active) return;
     this._voiceDiscard = true;
+    this._voiceRequestId = (this._voiceRequestId || 0) + 1;
     if (manager && this.data.voiceRecording) {
       try { manager.stop(); } catch (error) {}
     }
