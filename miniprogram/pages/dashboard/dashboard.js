@@ -1,6 +1,7 @@
 const { request, getToken } = require('../../utils/request.js');
 const cache = require('../../utils/cache.js');
 const { haptic, toast } = require('../../utils/ui.js');
+const { isTestAccount } = require('../../utils/access.js');
 const fmt = require('../../utils/format.js');
 
 const weeklyTaskTone = status => ({ DONE: 'success', DONE_BEFORE_WEEK: 'muted', SUBMITTED: 'blue', PENDING: 'warning' }[status] || 'soft');
@@ -144,7 +145,7 @@ Page({
       draftPercent: selectedTask ? selectedTask.percent : 0,
       draftTone: progressToneOf(selectedTask ? selectedTask.percent : 0),
       canUpdate: this.computeCanUpdate(selectedTask, dashboard),
-      canLike: this.computeCanLike(selectedTask, selectedLeader, dashboard),
+      canLike: this.computeCanLike(selectedTask, dashboard),
       selectedTaskMeta: selectedTask ? { deadlineText: fmt.date(selectedTask.deadline, true) } : null,
       weeklyStartText: weekly ? weekly.weekStart : ''
     }, () => {
@@ -310,7 +311,10 @@ Page({
     return !task.recipientIds || !task.recipientIds.length || task.recipientIds.includes(dashboard.user.id);
   },
   computeCanLike(task, dashboard) {
-    return Boolean(task && dashboard && dashboard.user && task.ownerId !== dashboard.user.id);
+    const user = dashboard && dashboard.user;
+    if (!task || !user) return false;
+    if (isTestAccount(user)) return false;
+    return task.ownerId !== user.id;
   },
   refresh() { if (!this.data.dashboard) this.setData({ loading: true }); this.load(); },
   openScore(event) {
@@ -339,7 +343,7 @@ Page({
       draftTone: progressToneOf(task.percent),
       taskError: '',
       canUpdate: this.computeCanUpdate(task, dashboard),
-      canLike: this.computeCanLike(task, selectedLeader, dashboard)
+      canLike: this.computeCanLike(task, dashboard)
     });
   },
   closeTask() { this.setData({ selectedTask: null, taskError: '' }); },
